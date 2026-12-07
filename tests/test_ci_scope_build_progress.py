@@ -140,6 +140,21 @@ class BuildProgressTests(unittest.TestCase):
         self.assertEqual(got[-1]["current"], 2)
         self.assertEqual(got[-1]["detail"], "b")
 
+    def test_a_runner_without_a_total_counts_against_its_last_passing_run(self):
+        script = "import sys\nfor n in range(3): print(f'ok {n + 1} - t{n}', flush=True)\nsys.exit(int(sys.argv[1]))"
+
+        def last_total(cache, code):
+            def go():
+                os.environ["XDG_CACHE_HOME"] = cache
+                run.CURRENT.update(check="project-tests", command="")
+                run.run_command([sys.executable, "-c", script, str(code)], Path(cache))
+
+            return events(go)[-1].get("total")
+
+        with tempfile.TemporaryDirectory() as cache:
+            got = [last_total(cache, code) for code in (1, 0, 0)]
+            self.assertEqual(got, [None, None, 3], "a failed run is not remembered; a passing one is the next total")
+
     def test_cargo_is_asked_for_its_bar_only_while_listened_to(self):
         with mock.patch.dict(os.environ, {"CI_SCOPE_ACTIVITY": "1"}, clear=True):
             self.assertEqual(activity.listen_env(["cargo"], {})["CARGO_TERM_PROGRESS_WHEN"], "always")

@@ -16,6 +16,7 @@ try:
     from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from ci_scope_adapters import commands_for
     from cargo_test_total import listed_total
+    from remembered_total import remember_total, remembered_total
     from check_commands import tracked
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -27,6 +28,7 @@ except ModuleNotFoundError:
     from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from .ci_scope_adapters import commands_for
     from .cargo_test_total import listed_total
+    from .remembered_total import remember_total, remembered_total
     from .check_commands import tracked
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -131,7 +133,8 @@ def _check_env(command: list[str]) -> dict[str, str]:
 def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
     # Output goes to a size-watched temporary file, so a noisy or hostile command cannot fill this process's memory.
     env = _check_env(command)
-    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), listed_total(command, cwd, env)):
+    total = listed_total(command, cwd, env) or remembered_total(command, cwd)
+    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), total) as tail:
         try:
             process = subprocess.Popen(
                 command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True, env=env
@@ -140,9 +143,11 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
                 _wait_within_limits(process, sink)
         except (OSError, subprocess.TimeoutExpired) as error:
             return 127, str(error)
-        size = sink.seek(0, 2)
-        sink.seek(max(0, size - MAX_OUTPUT * 16))  # generous: cargo's redrawn build bar is dropped before the cut
-        return process.returncode, without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
+        sink.seek(max(0, sink.seek(0, 2) - MAX_OUTPUT * 16))  # generous: cargo's bar redraws are dropped later
+        output = without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
+    if process.returncode == 0 and tail.counter.done:  # after the tail's last read, so every test is counted
+        remember_total(command, cwd, tail.counter.done)
+    return process.returncode, output
 
 
 def clip(text: str, limit: int = MAX_DETAIL) -> str:
