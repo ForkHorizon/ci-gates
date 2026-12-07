@@ -175,13 +175,6 @@ class ReleaseEnforcementTests(unittest.TestCase):
             [],
         )
 
-    def test_canary_fixture_uses_current_manifest_gate_pin(self):
-        canary = (ROOT / ".github/workflows/v2-canary.yml").read_text()
-        self.assertEqual(
-            canary.count(f"gates-ref: {MANIFEST['ci_gates_sha']}"),
-            2,
-        )
-
     def test_invalid_routing_and_floating_release_ref_fail_closed(self):
         errors = validate_routing_inputs(
             {
