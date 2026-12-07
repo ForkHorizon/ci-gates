@@ -61,6 +61,19 @@ class TestCounterTests(unittest.TestCase):
             [(item["step"], item["current"]) for item in got], [("node test", 1), ("vitest", 15), ("vitest", 18)]
         )
 
+    def test_node_failures_listed_again_at_the_end_are_not_counted_twice(self):
+        lines = [
+            "\u2716 a (0.2ms)",
+            "\u2714 b (0.1ms)",
+            "\u2139 tests 2",
+            "\u2716 failing tests:",
+            "",
+            "test at tests/a.test.ts:1:1",
+            "\u2716 a (0.2ms)",
+            "  Error: x",
+        ]
+        self.assertEqual([item["current"] for item in feed_all(lines) if item], [1, 2])
+
     def test_swift_testing_counts_each_test_once(self):
         lines = [
             "✘ Test foo() recorded an issue at A.swift:3:5: Expectation failed",
