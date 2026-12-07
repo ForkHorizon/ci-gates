@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 try:
+    from check_commands import stop_with_the_gate
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_run import RunRequest, TIERS, git, repository_slug, run_checks_versioned, run_command, verdict_line
     from ci_scope_server import (
@@ -24,6 +25,7 @@ try:
         http_fetch,
     )
 except ModuleNotFoundError:
+    from .check_commands import stop_with_the_gate
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_run import RunRequest, TIERS, git, repository_slug, run_checks_versioned, run_command, verdict_line
     from .ci_scope_server import (
@@ -132,4 +134,5 @@ def main(argv: list[str], fetch: Fetch = http_fetch, runner=run_command) -> int:
 
 
 if __name__ == "__main__":
+    stop_with_the_gate()
     sys.exit(main(sys.argv[1:]))

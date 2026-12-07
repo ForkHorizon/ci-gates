@@ -16,6 +16,7 @@ try:
     from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from ci_scope_adapters import commands_for
     from cargo_test_total import listed_total
+    from check_commands import tracked
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from failure_digest import digest
@@ -26,6 +27,7 @@ except ModuleNotFoundError:
     from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from .ci_scope_adapters import commands_for
     from .cargo_test_total import listed_total
+    from .check_commands import tracked
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from .failure_digest import digest
@@ -134,7 +136,8 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
             process = subprocess.Popen(
                 command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True, env=env
             )
-            _wait_within_limits(process, sink)
+            with tracked(process):
+                _wait_within_limits(process, sink)
         except (OSError, subprocess.TimeoutExpired) as error:
             return 127, str(error)
         size = sink.seek(0, 2)

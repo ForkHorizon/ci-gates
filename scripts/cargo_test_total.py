@@ -15,8 +15,10 @@ import tempfile
 from pathlib import Path
 
 try:
+    from check_commands import tracked
     from ci_scope_activity import ASSIGNMENT, SHELL_SETUP, MarkerTail
 except ModuleNotFoundError:
+    from .check_commands import tracked
     from .ci_scope_activity import ASSIGNMENT, SHELL_SETUP, MarkerTail
 
 CARGO_TEST = re.compile(r"\bcargo\s+(?:\+\S+\s+)?test\b[^&|;]*")
@@ -57,7 +59,8 @@ def listed_total(command: list[str], cwd: Path, env: dict[str, str]) -> int | No
             process = subprocess.Popen(
                 ["/bin/sh", "-c", script], cwd=cwd, env=env, stdout=listing, stderr=progress, start_new_session=True
             )
-            code = process.wait(TIMEOUT_SECONDS)
+            with tracked(process):
+                code = process.wait(TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
