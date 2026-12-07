@@ -1,4 +1,5 @@
 """Tests that server reads are retried while the CI Scope server restarts."""
+
 import io
 import json
 import unittest
