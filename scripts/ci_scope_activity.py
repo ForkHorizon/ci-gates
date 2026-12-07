@@ -14,8 +14,16 @@ import sys
 import threading
 from pathlib import Path
 
+try:
+    from _progress import redact
+except ModuleNotFoundError:
+    from ._progress import redact
+
 MARKER = "::ci-scope-progress::"
-CURRENT = {"check": ""}  # the check whose command is running; markers are credited to it
+# The check whose command is running (markers are credited to it) and, when the check runs several commands,
+# which one ("cargo clippy 2/3"): that stays the step, so the bar only ever counts what the command itself reports.
+CURRENT = {"check": "", "command": ""}
+MAX_PENDING = 4096  # a longer unfinished line is no progress line; keeping it would grow without bound
 POLL_SECONDS = 1.0
 
 
@@ -38,32 +46,41 @@ def parse_marker(line: str) -> dict | None:
 
 
 def marker_event(check: str, payload: dict) -> dict:
-    event = {"check": check, "state": "running", "step": payload["step"]}
-    for key in ("current", "total", "detail"):
+    step, detail = payload["step"], payload.get("detail")
+    if CURRENT["command"]:
+        step, detail = CURRENT["command"], " · ".join(filter(None, [payload["step"], detail]))
+    event = {"check": check, "state": "running", "step": redact(step, field="step")}
+    for key in ("current", "total"):
         if key in payload:
             event[key] = payload[key]
+    if detail:
+        event["detail"] = redact(detail, field="detail")
     return event
 
 
 # One finished test per matching line, whatever the runner: (runner name, pattern of a finished test).
 FINISHED = (
     ("cargo test", re.compile(r"^test \S.* \.\.\. (?:ok|FAILED|ignored)\b")),
-    ("go test", re.compile(r"^\s*--- (?:PASS|FAIL|SKIP): ")),
+    ("go test", re.compile(r"^--- (?:PASS|FAIL|SKIP): ")),  # indented lines are subtests
     ("unittest", re.compile(r"^\S.* \.\.\. (?:ok|FAIL|ERROR|skipped\b)")),
     ("xcodebuild", re.compile(r"^Test [Cc]ase '.*' (?:passed|failed)")),
-    ("swift test", re.compile(r"^[✔✘] Test .* (?:passed|failed)")),
-    ("node test", re.compile(r"^\s*(?:ok|not ok) \d+ - |^\s*[✔✖] .* \(\d")),
+    ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
+    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖] .* \(\d")),
 )
 ANNOUNCED = re.compile(r"^running (\d+) tests?$")  # cargo says how many tests a binary will run before it runs them
+CARGO_BINARY = re.compile(r"^\s+(?:Running (?:unittests )?(?P<path>\S+)|Doc-tests (?P<crate>\S+))")
 
 # Compiler progress, so a build is not a blank row: (step, pattern with current, total and detail groups).
 BUILDING = (
     ("cargo build", re.compile(r"^\s*Building \[[^\]]*\] (?P<current>\d+)/(?P<total>\d+): (?P<detail>.*?)\s*$")),
-    ("swift build", re.compile(r"^\[(?P<current>\d+)/(?P<total>\d+)\] (?P<detail>.+)$")),
+    # SwiftPM finds more work as it builds, so its [n/N] total grows: only the file is shown. Its verbs keep
+    # yarn's "[1/4] Resolving packages" and ninja's "[12/40] Building CXX object" out.
     (
-        "xcodebuild",
-        re.compile(r"^(?:CompileSwift|SwiftCompile|CompileC) \S+ \S+ .*?(?P<detail>[^\s/]+\.(?:swift|mm?|c|cpp))\b"),
+        "swift build",
+        re.compile(r"^\[\d+/\d+\] (?P<detail>(?:Compiling|Linking|Emitting|Write|Planning|Applying|Copying)\b.*)$"),
     ),
+    ("xcodebuild", re.compile(r"^(?:CompileSwift|SwiftCompile) \S+ \S+ .*?(?P<detail>[^\s/]+\.swift)\b")),
+    ("xcodebuild", re.compile(r"^CompileC \S+ (?P<detail>\S+\.(?:mm?|c|cpp))\b")),  # object file first, then source
 )
 
 
@@ -80,40 +97,67 @@ def building(line: str) -> dict | None:
     return None
 
 
-SHELL_SETUP = re.compile(r"^(?:export|cd|set|source|\.)$|=")
+SHELL_SETUP = {"export", "cd", "set", "source", ".", "pushd", "unset"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def _shell_label(script: str) -> str:
-    """A project's shell command named by its first real step, past `export`/`cd` and variable assignments."""
+    """A project's shell command named by its first real step, past `export`/`cd`, `env` and `NAME=value`."""
     for segment in re.split(r"&&|\|\||;|\|", script):
-        words = segment.split()
-        if words and not SHELL_SETUP.search(words[0]):
+        words = segment.replace("(", " ").replace(")", " ").split()
+        while words and (words[0] == "env" or ASSIGNMENT.match(words[0])):
+            words = words[1:]
+        if words and words[0] not in SHELL_SETUP:
             return command_label(words)
     return "command"
 
 
+def _python_label(arguments: list[str]) -> str:
+    """`python -c ...` → python, `-m pytest` → pytest, a gate script → its name and stage."""
+    if arguments[0] == "-c":
+        return "python"
+    if arguments[0] == "-m" and len(arguments) > 1:
+        return arguments[1]
+    name, rest = Path(arguments[0]).stem, arguments[1:]
+    return f"{name} {rest[rest.index('--stage') + 1]}" if "--stage" in rest[:-1] else name
+
+
 def command_label(command: list[str]) -> str:
     """A short name for a check's command: "ruff check", "go vet (agent)", "swift-quality-gate build", "swift test"."""
+    if not command:
+        return "command"
     if command[:2] == ["sh", "-c"] and len(command) > 4:  # go-quality runs each tool inside its module directory
-        return f"{command_label(command[4:])} ({Path(command[3]).name})"
+        module = Path(command[3]).name
+        return f"{command_label(command[4:])} ({module})" if module else command_label(command[4:])
     if len(command) == 3 and Path(command[0]).name in {"sh", "bash", "zsh"} and command[1] == "-c":
         return _shell_label(command[2])
     name = Path(command[0]).name
     rest = command[1:]
     if name.startswith("python") and rest:
-        name, rest = (rest[1], rest[2:]) if rest[0] == "-m" and len(rest) > 1 else (Path(rest[0]).stem, rest[1:])
-        if "--stage" in rest[:-1]:
-            return f"{name} {rest[rest.index('--stage') + 1]}"
-        return name
+        return _python_label(rest)
     if name == "node" and rest:
         return Path(rest[0]).stem
     return " ".join([name, *(word for word in rest[:1] if re.fullmatch(r"[a-z][a-z-]*", word))])
 
 
 def command_step(check: str, index: int, total: int, command: list[str]) -> None:
-    """Tells the agent which of a check's commands starts now; the count only when there is more than one."""
-    event = {"check": check, "state": "running", "step": command_label(command)}
-    emit(event | ({"current": index, "total": total} if total > 1 else {}))
+    """Tells the agent which of a check's commands starts now ("ruff check 1/2"; no count when it is the only one).
+    The position is part of the step text, so the bar only counts what the command reports itself."""
+    label = command_label(command)
+    CURRENT["command"] = f"{label} {index}/{total}" if total > 1 else ""
+    emit({"check": check, "state": "running", "step": CURRENT["command"] or label})
+
+
+def without_redraws(text: str) -> str:
+    """Output without the progress lines a tool redrew in place (cargo's build bar ends each with a bare \r):
+    of each line only what follows its last bare \r. Linear, so one endless line cannot stall it."""
+    if "\r" not in text:
+        return text
+    lines = []
+    for line in text.split("\n"):
+        crlf = line.endswith("\r")
+        lines.append(line[: -1 if crlf else None].rsplit("\r", 1)[-1] + ("\r" if crlf else ""))
+    return "\n".join(lines)
 
 
 def listen_env(command: list[str], env: dict[str, str]) -> dict[str, str]:
@@ -130,17 +174,24 @@ def listen_env(command: list[str], env: dict[str, str]) -> dict[str, str]:
 
 
 class TestCounter:
-    """Counts the finished tests in a command's output, so any project's test run can show "n done (of total)"."""
+    """Counts the finished tests in a command's output, so any project's test run can show "n done (of total)".
+
+    cargo announces its tests one binary at a time, so its count is per binary ("it.rs 3/40"): adding each
+    binary's tests to one total would make the total grow while the run goes on."""
 
     __test__ = False  # not a pytest test class
 
     def __init__(self) -> None:
-        self.done, self.total, self.runner = 0, 0, ""
+        self.done, self.total, self.runner, self.binary = 0, 0, "", ""
 
     def feed(self, line: str) -> dict | None:
+        binary = CARGO_BINARY.match(line)
+        if binary:
+            self.binary = Path(binary["path"]).name if binary["path"] else f"doc-tests {binary['crate']}"
+            return None
         announced = ANNOUNCED.match(line)
         if announced:
-            self.total += int(announced.group(1))
+            self.done, self.total = 0, int(announced.group(1))
             return None
         compiled = building(line)
         if compiled:
@@ -149,6 +200,8 @@ class TestCounter:
             if pattern.match(line):
                 self.done, self.runner = self.done + 1, runner
                 payload = {"step": runner, "current": self.done}
+                if runner == "cargo test" and self.binary:
+                    payload["detail"] = self.binary
                 if self.total >= self.done:  # a total below the count would be a lie; show the count alone
                     payload["total"] = self.total
                 return payload
@@ -185,8 +238,9 @@ class MarkerTail:
         chunk = os.pread(self.fd, 1 << 16, self.offset)
         while chunk:
             self.offset += len(chunk)
-            self.pending += chunk
-            *lines, self.pending = re.split(rb"[\r\n]", self.pending)  # cargo redraws its bar with \r
+            self.pending += chunk.replace(b"\r", b"\n")  # cargo redraws its bar with \r
+            *lines, self.pending = self.pending.split(b"\n")
+            self.pending = self.pending[-MAX_PENDING:]
             last = None
             for raw in lines:
                 text = raw.decode("utf-8", errors="replace")
