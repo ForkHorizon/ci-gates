@@ -193,7 +193,7 @@ class TestCounter:
     __test__ = False  # not a pytest test class
 
     def __init__(self, total: int | None = None) -> None:
-        self.done, self.total, self.runner, self.binary = 0, total or 0, "", ""
+        self.done, self.total, self.runner, self.binary, self.previous = 0, total or 0, "", "", ""
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
@@ -205,7 +205,9 @@ class TestCounter:
             return compiled
         summary = VITEST_SUMMARY.match(COLOR.sub("", line))
         runner, count = ("vitest", int(summary["count"])) if summary else (finished_runner(line), 1)
-        if not runner:
+        # node's closing "failing tests:" list repeats each failure under a "test at <file>:<line>" line.
+        recap, self.previous = self.previous.startswith("test at "), line
+        if not runner or (runner == "node test" and recap):
             return None
         self.done, self.runner = self.done + count, runner
         payload = {"step": runner, "current": self.done}
