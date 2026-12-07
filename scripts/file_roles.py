@@ -11,6 +11,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+try:
+    from _progress import each
+except ModuleNotFoundError:
+    from ._progress import each
+
 EXCLUDED_PARTS = {".git", "node_modules", "vendor", "Pods", "build", "dist", "out", "target", "obj", "bin"}
 SLASH_FAMILY = {".swift", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cs", ".java", ".kt", ".kts", ".go"}
 SUPPORTED = SLASH_FAMILY | {".py"}
@@ -97,7 +102,7 @@ def source_files(root: Path) -> list[Path]:
 def tree(root: Path) -> list[tuple[str, str | None]]:
     root = root.resolve()
     rows = []
-    for path in source_files(root):
+    for path in each("read", source_files(root)):
         text = path.read_text(encoding="utf-8", errors="replace")
         if is_generated(text):
             continue

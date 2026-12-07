@@ -10,8 +10,10 @@ import re
 import sys
 
 try:
+    from _progress import each
     from added_lines import added_lines
 except ModuleNotFoundError:
+    from ._progress import each
     from .added_lines import added_lines
 
 
@@ -152,7 +154,7 @@ def check(root: Path, request: CheckOptions):
         raise ValueError("exclude must be strings and min_lines must be between 2 and 100")
     files = {
         name: path.read_text(encoding="utf-8", errors="replace").splitlines()
-        for name, path in _source_files(root, excludes)
+        for name, path in each("read", _source_files(root, excludes), label=lambda item: item[0])
     }
     additions = (
         added_lines(root, request.git_mode, request.base, request.head)

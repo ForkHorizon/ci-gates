@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_activity import CURRENT, MarkerTail, emit
+    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env
     from ci_scope_adapters import commands_for
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -22,7 +22,7 @@ try:
     from protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
 except ModuleNotFoundError:
-    from .ci_scope_activity import CURRENT, MarkerTail, emit
+    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env
     from .ci_scope_adapters import commands_for
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -120,14 +120,8 @@ GIT_LOCATION_VARS = (
 
 
 def _check_env(command: list[str]) -> dict[str, str]:
-    """This process's env without git's hook location variables; pytest also reports "test n of total" when listened to."""
-    env = {key: value for key, value in os.environ.items() if key not in GIT_LOCATION_VARS}
-    if os.environ.get("CI_SCOPE_ACTIVITY") != "1" or not any("pytest" in part for part in command):
-        return env
-    env["CI_SCOPE_PYTEST_PROGRESS"] = "1"
-    env["PYTEST_ADDOPTS"] = f"{env.get('PYTEST_ADDOPTS', '')} -p ci_scope_pytest_progress".strip()
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent), env.get("PYTHONPATH")]))
-    return env
+    """This process's env without git's hook location variables; its tools report progress when listened to."""
+    return listen_env(command, {key: value for key, value in os.environ.items() if key not in GIT_LOCATION_VARS})
 
 
 def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
@@ -281,12 +275,12 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
             emit({"check": item["id"], "state": item["status"]})
         for spec in specs:
             CURRENT["check"] = spec.id
-            emit({"check": spec.id, "state": "running"})
             outcome, detail = 0, ""
             commands = commands_for(spec, root, request.gates, (base, head), request.event)
             if spec.type == "test-protection":
                 commands = _with_test_files(commands, test_files)
-            for command in commands:
+            for index, command in enumerate(commands, start=1):
+                command_step(spec.id, index, len(commands), command)  # also marks the check running
                 code, output = runner(command, root)
                 if code != 0:
                     outcome, detail = code, output
