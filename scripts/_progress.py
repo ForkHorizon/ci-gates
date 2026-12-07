@@ -49,7 +49,7 @@ class ProgressContractError(ValueError):
     """Raised when a progress marker cannot be represented safely."""
 
 
-def _redact(value, *, field, limit=MAX_TEXT_LENGTH):
+def redact(value, *, field, limit=MAX_TEXT_LENGTH):
     if not isinstance(value, str):
         raise ProgressContractError(f"{field} must be a string")
 
@@ -67,7 +67,7 @@ def _validate_integer(value, *, field):
 
 
 def progress(step, current=None, total=None, detail=None):
-    step = _redact(step, field="step")
+    step = redact(step, field="step")
     if not step.strip():
         raise ProgressContractError("step must not be empty")
 
@@ -84,7 +84,7 @@ def progress(step, current=None, total=None, detail=None):
     if total is not None:
         payload["total"] = total
     if detail is not None:
-        payload["detail"] = _redact(detail, field="detail")
+        payload["detail"] = redact(detail, field="detail")
     payload["version"] = SCHEMA_VERSION
     print(
         format_github_command("ci-scope-progress", data=f" {json.dumps(payload)}"),
@@ -100,7 +100,7 @@ def each(step, items, label=str):
         return
     every = max(1, len(items) // 20)
     for index, item in enumerate(items, start=1):
-        if index == 1 or index % every == 0:
+        if index == 1 or index % every == 0 or index == len(items):
             progress(step, current=index, total=len(items), detail=Path(label(item)).name)
         yield item
 

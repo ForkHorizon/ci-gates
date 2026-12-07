@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env
+    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from ci_scope_adapters import commands_for
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -22,7 +22,7 @@ try:
     from protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
 except ModuleNotFoundError:
-    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env
+    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from .ci_scope_adapters import commands_for
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
@@ -140,8 +140,8 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
         except (OSError, subprocess.TimeoutExpired) as error:
             return 127, str(error)
         size = sink.seek(0, 2)
-        sink.seek(max(0, size - MAX_OUTPUT * 4))
-        return process.returncode, sink.read().decode("utf-8", errors="replace")[-MAX_OUTPUT:]
+        sink.seek(max(0, size - MAX_OUTPUT * 16))  # generous: cargo's redrawn build bar is dropped before the cut
+        return process.returncode, without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
 
 
 def clip(text: str, limit: int = MAX_DETAIL) -> str:
