@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,6 +25,18 @@ Post = Callable[[str, str, dict], dict]
 
 class ServerUnavailableError(CliError):
     """The server could not be reached or answered with an error."""
+
+
+def _restarting(message: str) -> ServerUnavailableError:
+    """Unreachable, or its proxy says the app behind it is down: usually a deploy, worth asking again."""
+    error = ServerUnavailableError(message)
+    error.restarting = True
+    return error
+
+
+# ponytail: about 7 s of retries covers a server restart; a longer outage still fails the gate.
+RETRY_DELAYS = (2, 5)
+RESTART_STATUSES = {502, 503, 504}
 
 
 def http_post(url: str, token: str, body: dict) -> dict:
@@ -82,7 +95,19 @@ def _not_found_message(error: urllib.error.HTTPError) -> str:
     return "this repository is not registered with CI Scope"
 
 
-def http_fetch(url: str, token: str) -> dict:
+def http_fetch(url: str, token: str, sleep: Callable[[float], None] = time.sleep) -> dict:
+    """A read is safe to repeat, so one that hits a restarting server is asked again before the gate fails."""
+    for delay in RETRY_DELAYS:
+        try:
+            return _fetch_once(url, token)
+        except ServerUnavailableError as error:
+            if not getattr(error, "restarting", False):
+                raise
+            sleep(delay)
+    return _fetch_once(url, token)
+
+
+def _fetch_once(url: str, token: str) -> dict:
     request = urllib.request.Request(url, headers={TOKEN_HEADER: token, "accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
@@ -90,9 +115,10 @@ def http_fetch(url: str, token: str) -> dict:
     except urllib.error.HTTPError as error:
         if error.code == 404:
             raise NotRegisteredError(_not_found_message(error)) from error
-        raise ServerUnavailableError(f"the server refused the request ({error.code})") from error
+        failure = _restarting if error.code in RESTART_STATUSES else ServerUnavailableError
+        raise failure(f"the server refused the request ({error.code})") from error
     except OSError as error:
-        raise ServerUnavailableError(f"cannot reach the CI Scope server: {error}") from error
+        raise _restarting(f"cannot reach the CI Scope server: {error}") from error
 
 
 def fetch_project(server: Server, repository: str, version: int | None = None) -> tuple[dict, dict[str, str]]:
