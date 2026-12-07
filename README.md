@@ -133,8 +133,6 @@ policy, checks Ruff lint/format, and validates all workflow files. The public
 `scripts/code-linter.py` entry point remains stable; its implementation is split
 across the small modules in `scripts/code_linter/`.
 
-The manual `CI Scope v2 Canary` workflow runs two same-label v2 jobs against
-the `ci-scope-v2-canary` runner group with isolated routing validation.
 Release provenance and manifest enforcement are validated fail-closed via
 `scripts/release_enforcement.py` and `scripts/release_manifest.py`.
 
