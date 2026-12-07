@@ -15,6 +15,7 @@ from pathlib import Path
 try:
     from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from ci_scope_adapters import commands_for
+    from cargo_test_total import listed_total
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from failure_digest import digest
@@ -24,6 +25,7 @@ try:
 except ModuleNotFoundError:
     from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
     from .ci_scope_adapters import commands_for
+    from .cargo_test_total import listed_total
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from .failure_digest import digest
@@ -126,15 +128,11 @@ def _check_env(command: list[str]) -> dict[str, str]:
 
 def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
     # Output goes to a size-watched temporary file, so a noisy or hostile command cannot fill this process's memory.
-    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno()):
+    env = _check_env(command)
+    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), listed_total(command, cwd, env)):
         try:
             process = subprocess.Popen(
-                command,
-                cwd=cwd,
-                stdout=sink,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                env=_check_env(command),
+                command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True, env=env
             )
             _wait_within_limits(process, sink)
         except (OSError, subprocess.TimeoutExpired) as error:

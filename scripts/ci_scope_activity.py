@@ -67,7 +67,6 @@ FINISHED = (
     ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
     ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖] .* \(\d")),
 )
-ANNOUNCED = re.compile(r"^running (\d+) tests?$")  # cargo says how many tests a binary will run before it runs them
 CARGO_BINARY = re.compile(r"^\s+(?:Running (?:unittests )?(?P<path>\S+)|Doc-tests (?P<crate>\S+))")
 
 # Compiler progress, so a build is not a blank row: (step, pattern with current, total and detail groups).
@@ -176,22 +175,19 @@ def listen_env(command: list[str], env: dict[str, str]) -> dict[str, str]:
 class TestCounter:
     """Counts the finished tests in a command's output, so any project's test run can show "n done (of total)".
 
-    cargo announces its tests one binary at a time, so its count is per binary ("it.rs 3/40"): adding each
-    binary's tests to one total would make the total grow while the run goes on."""
+    The total is the whole run's, known before the first test ends (cargo_test_total lists cargo's tests up front),
+    or none: cargo announces each binary's tests only when that binary starts, and a total that changes while
+    the run goes on is worse than none. The detail names the cargo binary that is running."""
 
     __test__ = False  # not a pytest test class
 
-    def __init__(self) -> None:
-        self.done, self.total, self.runner, self.binary = 0, 0, "", ""
+    def __init__(self, total: int | None = None) -> None:
+        self.done, self.total, self.runner, self.binary = 0, total or 0, "", ""
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
         if binary:
             self.binary = Path(binary["path"]).name if binary["path"] else f"doc-tests {binary['crate']}"
-            return None
-        announced = ANNOUNCED.match(line)
-        if announced:
-            self.done, self.total = 0, int(announced.group(1))
             return None
         compiled = building(line)
         if compiled:
@@ -211,9 +207,9 @@ class TestCounter:
 class MarkerTail:
     """Relays the markers a running command writes to its output file `fd`; `stop()` after the command ends."""
 
-    def __init__(self, fd: int) -> None:
+    def __init__(self, fd: int, total: int | None = None) -> None:
         self.fd, self.offset, self.pending = fd, 0, b""
-        self.counter = TestCounter()
+        self.counter = TestCounter(total)
         self.done = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
 

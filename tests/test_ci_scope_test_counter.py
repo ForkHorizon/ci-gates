@@ -11,40 +11,29 @@ def feed_all(lines):
 
 
 class TestCounterTests(unittest.TestCase):
-    def test_cargo_counts_against_the_announced_total(self):
-        got = feed_all(["running 3 tests", "test a ... ok", "test b ... FAILED"])
+    def test_cargo_counts_the_whole_run_against_the_listed_total(self):
+        lines = [
+            "     Running unittests src/main.rs (target/debug/deps/cp-7818)",
+            "running 2 tests",
+            "test a ... ok",
+            "test b ... ok",
+            "     Running tests/it.rs (target/debug/deps/it-49bd)",
+            "running 1 test",
+            "test c ... ok",
+            "   Doc-tests cp",
+            "running 1 test",
+            "test src/lib.rs - f (line 3) ... ok",
+        ]
+        counter = TestCounter(4)
+        got = [item for item in (counter.feed(line) for line in lines) if item]
         self.assertEqual(
-            got[1:],
-            [
-                {"step": "cargo test", "current": 1, "total": 3},
-                {"step": "cargo test", "current": 2, "total": 3},
-            ],
+            [(item["current"], item["total"], item["detail"]) for item in got],
+            [(1, 4, "main.rs"), (2, 4, "main.rs"), (3, 4, "it.rs"), (4, 4, "doc-tests cp")],
         )
 
-    def test_cargo_total_is_per_binary_and_never_grows_mid_binary(self):
-        got = feed_all(
-            [
-                "     Running unittests src/main.rs (target/debug/deps/cp-7818)",
-                "running 2 tests",
-                "test a ... ok",
-                "test b ... ok",
-                "     Running tests/it.rs (target/debug/deps/it-49bd)",
-                "running 1 test",
-                "test c ... ok",
-                "   Doc-tests cp",
-                "running 1 test",
-                "test src/lib.rs - f (line 3) ... ok",
-            ]
-        )
-        self.assertEqual(
-            [item for item in got if item],
-            [
-                {"step": "cargo test", "current": 1, "total": 2, "detail": "main.rs"},
-                {"step": "cargo test", "current": 2, "total": 2, "detail": "main.rs"},
-                {"step": "cargo test", "current": 1, "total": 1, "detail": "it.rs"},
-                {"step": "cargo test", "current": 1, "total": 1, "detail": "doc-tests cp"},
-            ],
-        )
+    def test_without_a_listed_total_cargo_shows_the_count_alone_never_a_per_binary_total(self):
+        got = feed_all(["running 1 test", "test a ... ok", "running 5 tests", "test b ... ok"])
+        self.assertEqual([item for item in got if item][-1], {"step": "cargo test", "current": 2})
 
     def test_runners_without_a_total_show_only_the_count(self):
         lines = {
