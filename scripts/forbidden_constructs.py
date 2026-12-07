@@ -10,12 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
+    from _progress import each
     from added_lines import added_lines
     from forbidden_rust_attributes import join_attributes
     from forbidden_rust_rules import RUST_RULES
     from forbidden_yaml_rules import YAML_RULES
     from source_comments import split_comments
 except ModuleNotFoundError:
+    from ._progress import each
     from .added_lines import added_lines
     from .forbidden_rust_attributes import join_attributes
     from .forbidden_rust_rules import RUST_RULES
@@ -258,7 +260,7 @@ def check(root: Path, options: ScanOptions) -> list[Violation]:
     rules, excludes = _config(options.config)
     additions = added_lines(root, options.git_mode, options.base, options.head) if options.mode == "new" else {}
     results = []
-    for path in _files(root):
+    for path in each("scan", _files(root)):
         relative = path.relative_to(root).as_posix()
         if any(Path(relative).match(pattern) for pattern in excludes):
             continue

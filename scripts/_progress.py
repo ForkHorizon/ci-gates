@@ -9,9 +9,21 @@ job's local log file.
 
 import argparse
 import json
+import os
 import re
+from pathlib import Path
 
-from code_linter.github import format_github_command
+try:
+    from code_linter.github import format_github_command
+except ModuleNotFoundError:  # imported as scripts._progress: load the stdlib-only module, not its package's imports
+    import importlib.util
+
+    _spec = importlib.util.spec_from_file_location(
+        "_ci_scope_github", Path(__file__).with_name("code_linter") / "github.py"
+    )
+    _github = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_github)
+    format_github_command = _github.format_github_command
 
 
 SCHEMA_VERSION = 1
@@ -78,6 +90,19 @@ def progress(step, current=None, total=None, detail=None):
         format_github_command("ci-scope-progress", data=f" {json.dumps(payload)}"),
         flush=True,
     )
+
+
+def each(step, items, label=str):
+    """Yields `items`, reporting "n of total" about 20 times on the way, only while the CI Scope agent listens."""
+    items = list(items)
+    if os.environ.get("CI_SCOPE_ACTIVITY") != "1":
+        yield from items
+        return
+    every = max(1, len(items) // 20)
+    for index, item in enumerate(items, start=1):
+        if index == 1 or index % every == 0:
+            progress(step, current=index, total=len(items), detail=Path(label(item)).name)
+        yield item
 
 
 def main(argv=None):

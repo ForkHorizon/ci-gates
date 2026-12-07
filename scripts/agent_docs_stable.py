@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
+    from _progress import each
     from added_lines import added_lines
 except ModuleNotFoundError:
+    from ._progress import each
     from .added_lines import added_lines
 
 DOC_NAMES = {"agents.md", "claude.md"}
@@ -51,7 +53,7 @@ def check(root: Path, mode: str, git_mode: str, base: str, head: str) -> list[Fi
     root = root.resolve()
     additions = added_lines(root, git_mode, base, head) if mode == "new" else {}
     results = []
-    for path in sorted(root.rglob("*.md")):
+    for path in each("docs", sorted(root.rglob("*.md"))):
         if path.name.lower() not in DOC_NAMES or path.is_symlink() or ".git" in path.parts:
             continue
         relative = path.relative_to(root).as_posix()
