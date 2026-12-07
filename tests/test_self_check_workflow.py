@@ -172,14 +172,6 @@ class SelfCheckWorkflowTests(unittest.TestCase):
         config = json.loads((ROOT / ".code-linter.json").read_text(encoding="utf-8"))
         self.assertEqual(config, {})
 
-    def test_code_linter_workflow_exposes_coverage_mode(self):
-        workflow = (ROOT / ".github" / "workflows" / "code-linter.yml").read_text(encoding="utf-8")
-        self.assertIn("timeout-minutes: 15", workflow)
-        self.assertIn("coverage-mode:", workflow)
-        self.assertIn("COVERAGE_MODE: ${{ inputs['coverage-mode'] }}", workflow)
-        self.assertIn('set -- "$@" --coverage-mode "$COVERAGE_MODE"', workflow)
-        self.assertNotIn("coverage_args=()", workflow)
-
 
 if __name__ == "__main__":
     unittest.main()

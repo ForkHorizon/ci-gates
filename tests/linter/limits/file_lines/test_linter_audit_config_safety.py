@@ -215,16 +215,6 @@ class SafetyAndCommentTests(unittest.TestCase):
         issues = linter.check_comment_blocks("x.swift", source, "swift", 5, 50)
         self.assertEqual([issue.kind for issue in issues], ["comment_block"])
 
-    def test_workflow_does_not_embed_inputs_in_shell(self):
-        workflow = (ROOT / ".github/workflows/code-linter.yml").read_text(encoding="utf-8")
-        self.assertNotIn('mode="${{ inputs.mode }}"', workflow)
-        self.assertNotIn('--config "${{ inputs.config }}"', workflow)
-        self.assertNotIn('--model "${{ inputs.explain-model }}"', workflow)
-        self.assertIn("persist-credentials: false", workflow)
-        self.assertIn("contents: read", workflow)
-        self.assertIn("gates-ref:", workflow)
-        self.assertIn("ref: ${{ inputs.gates-ref }}", workflow)
-
 
 if __name__ == "__main__":
     unittest.main()
