@@ -67,6 +67,17 @@ FINISHED = (
     ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
     ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖] .* \(\d")),
 )
+# vitest prints no line per passing test when its output is not a terminal, only its run's summary at the end:
+# "Tests  5 failed | 9 passed (14)". The whole run's tests are counted at once.
+VITEST_SUMMARY = re.compile(r"^\s*Tests\s+\d+ \w+.*\((?P<count>\d+)\)\s*$")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def finished_runner(line: str) -> str | None:
+    """The runner whose finished test `line` reports, or None."""
+    return next((runner for runner, pattern in FINISHED if pattern.match(line)), None)
+
+
 CARGO_BINARY = re.compile(r"^\s+(?:Running (?:unittests )?(?P<path>\S+)|Doc-tests (?P<crate>\S+))")
 
 # Compiler progress, so a build is not a blank row: (step, pattern with current, total and detail groups).
@@ -192,16 +203,17 @@ class TestCounter:
         compiled = building(line)
         if compiled:
             return compiled
-        for runner, pattern in FINISHED:
-            if pattern.match(line):
-                self.done, self.runner = self.done + 1, runner
-                payload = {"step": runner, "current": self.done}
-                if runner == "cargo test" and self.binary:
-                    payload["detail"] = self.binary
-                if self.total >= self.done:  # a total below the count would be a lie; show the count alone
-                    payload["total"] = self.total
-                return payload
-        return None
+        summary = VITEST_SUMMARY.match(COLOR.sub("", line))
+        runner, count = ("vitest", int(summary["count"])) if summary else (finished_runner(line), 1)
+        if not runner:
+            return None
+        self.done, self.runner = self.done + count, runner
+        payload = {"step": runner, "current": self.done}
+        if runner == "cargo test" and self.binary:
+            payload["detail"] = self.binary
+        if self.total >= self.done:  # a total below the count would be a lie; show the count alone
+            payload["total"] = self.total
+        return payload
 
 
 class MarkerTail:

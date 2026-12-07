@@ -47,6 +47,20 @@ class TestCounterTests(unittest.TestCase):
             with self.subTest(runner):
                 self.assertEqual(feed_all([line])[0], {"step": runner, "current": 1})
 
+    def test_vitest_counts_its_whole_run_from_the_summary(self):
+        lines = [
+            "ok 1 - a",
+            " \u276f tests/b.spec.ts (5 tests | 5 failed) 19ms",
+            "     \u00d7 fails 3ms",
+            "      Tests  5 failed | 9 passed (14)",
+            "\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m3 passed\x1b[39m\x1b[22m\x1b[90m (3)\x1b[39m",
+            " Test Files  2 passed (2)",
+        ]
+        got = [item for item in feed_all(lines) if item]
+        self.assertEqual(
+            [(item["step"], item["current"]) for item in got], [("node test", 1), ("vitest", 15), ("vitest", 18)]
+        )
+
     def test_swift_testing_counts_each_test_once(self):
         lines = [
             "✘ Test foo() recorded an issue at A.swift:3:5: Expectation failed",
