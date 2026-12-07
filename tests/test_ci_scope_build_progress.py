@@ -22,7 +22,7 @@ def events(action):
     return [json.loads(line.removeprefix("@@activity ")) for line in err.getvalue().splitlines()]
 
 
-class CommandLabelTests(unittest.TestCase):
+class StepTests(unittest.TestCase):
     def test_labels_name_the_tool_not_its_paths(self):
         cases = {
             ("ruff", "check", "--config", "/x/ruff.toml", "."): "ruff check",
@@ -47,6 +47,18 @@ class CommandLabelTests(unittest.TestCase):
         )
         self.assertEqual(got[0], {"check": "go", "state": "running", "step": "go vet", "current": 2, "total": 4})
         self.assertEqual(got[1], {"check": "t", "state": "running", "step": "x"})
+
+    def test_reports_about_twenty_times_and_only_when_listened_to(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=True), contextlib.redirect_stdout(out):
+            self.assertEqual(list(_progress.each("scan", range(3))), [0, 1, 2])
+        self.assertEqual(out.getvalue(), "")
+        with mock.patch.dict(os.environ, {"CI_SCOPE_ACTIVITY": "1"}), contextlib.redirect_stdout(out):
+            items = list(_progress.each("scan", [f"/abs/src/f{n}.py" for n in range(100)]))
+        marks = [activity.parse_marker(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(items), 100)
+        self.assertEqual(len(marks), 21)
+        self.assertEqual((marks[-1]["current"], marks[-1]["total"], marks[-1]["detail"]), (100, 100, "f99.py"))
 
 
 class BuildProgressTests(unittest.TestCase):
@@ -81,20 +93,6 @@ class BuildProgressTests(unittest.TestCase):
             self.assertEqual(activity.listen_env(["cargo"], {})["CARGO_TERM_PROGRESS_WHEN"], "always")
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(activity.listen_env(["cargo"], {}), {})
-
-
-class EachTests(unittest.TestCase):
-    def test_reports_about_twenty_times_and_only_when_listened_to(self):
-        out = io.StringIO()
-        with mock.patch.dict(os.environ, {}, clear=True), contextlib.redirect_stdout(out):
-            self.assertEqual(list(_progress.each("scan", range(3))), [0, 1, 2])
-        self.assertEqual(out.getvalue(), "")
-        with mock.patch.dict(os.environ, {"CI_SCOPE_ACTIVITY": "1"}), contextlib.redirect_stdout(out):
-            items = list(_progress.each("scan", [f"/abs/src/f{n}.py" for n in range(100)]))
-        marks = [activity.parse_marker(line) for line in out.getvalue().splitlines()]
-        self.assertEqual(len(items), 100)
-        self.assertEqual(len(marks), 21)
-        self.assertEqual((marks[-1]["current"], marks[-1]["total"], marks[-1]["detail"]), (100, 100, "f99.py"))
 
 
 if __name__ == "__main__":
