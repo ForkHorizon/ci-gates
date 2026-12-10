@@ -14,35 +14,46 @@ from pathlib import Path
 
 try:
     from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
-    from ci_scope_adapters import commands_for
+    from ci_scope_adapters import commands_for, skip_reason
     from cargo_test_total import listed_total
     from remembered_total import remember_total, remembered_total
     from check_commands import tracked
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from failure_digest import digest
+    from ci_scope_results import MAX_RAW_DETAIL, check_result, clip, verdict_line
     from legacy_gates import legacy_gate_workflows
     from protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
 except ModuleNotFoundError:
     from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
-    from .ci_scope_adapters import commands_for
+    from .ci_scope_adapters import commands_for, skip_reason
     from .cargo_test_total import listed_total
     from .remembered_total import remember_total, remembered_total
     from .check_commands import tracked
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from .failure_digest import digest
+    from .ci_scope_results import MAX_RAW_DETAIL, check_result, clip, verdict_line
     from .legacy_gates import legacy_gate_workflows
     from .protected_files import check_protected_files, select_protected_paths
     from .server_config import build_check_specs
 
+__all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
+    "MAX_RAW_DETAIL",
+    "TESTS_RUN",
+    "RunRequest",
+    "check_result",
+    "clip",
+    "run_checks",
+    "run_checks_versioned",
+    "run_command",
+    "verdict_line",
+]
 TIERS = {"edit": {"fast"}, "commit": {"fast"}, "push": {"fast", "full"}}
-MAX_DETAIL = 160
 MAX_OUTPUT = 16_000  # enough of a check's output for failure_digest to see every reported location
-MAX_RAW_DETAIL = 4_000
 REASON_ENV = "CI_SCOPE_TEST_EDIT_REASON"
 Runner = Callable[[list[str], Path], tuple[int, str]]
+# Set by run_command: tests counted in its last run and the total they were counted against (listed or remembered).
+TESTS_RUN: dict[str, int] = {}
 
 
 @dataclass(frozen=True)
@@ -145,51 +156,10 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
             return 127, str(error)
         sink.seek(max(0, sink.seek(0, 2) - MAX_OUTPUT * 16))  # generous: cargo's bar redraws are dropped later
         output = without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
-    if process.returncode == 0 and tail.counter.done:  # after the tail's last read, so every test is counted
+    TESTS_RUN.update(done=tail.counter.done, total=total or 0)  # after the tail's last read: every test counted
+    if process.returncode == 0 and tail.counter.done:
         remember_total(command, cwd, tail.counter.done)
     return process.returncode, output
-
-
-def clip(text: str, limit: int = MAX_DETAIL) -> str:
-    flat = " ".join(text.split())
-    if len(flat) <= limit:
-        return flat
-    # The cause of a failed command is at the end of its output, so keep the tail and only a short head.
-    head = limit // 4
-    return flat[:head] + "…" + flat[len(flat) - (limit - head - 1) :]
-
-
-PROTECTED_HINT = " | Protected files need the owner's approval: push the branch and open a PR, then approve it in the CI Scope Inbox."
-
-
-def verdict_line(results: list[dict]) -> str:
-    failed = [item for item in results if item["status"] == "failed"]
-    ran = [item for item in results if item["status"] in {"passed", "failed"}]
-    if failed:
-        shown = "; ".join(f"{item['id']}: {clip(item['detail'] or 'failed')}" for item in failed[:3])
-        more = f" (+{len(failed) - 3} more)" if len(failed) > 3 else ""
-        hint = PROTECTED_HINT if any(item["id"] == "protected-files" or item.get("deferred") for item in failed) else ""
-        return f"CI Scope: FAILED — {shown}{more}{hint}"
-    if not ran:
-        return "CI Scope: FAILED — no check produced a result"
-    return f"CI Scope: PASSED — {len(ran)} of {len(results)} checks passed"
-
-
-def check_result(check_id: str, outcome: int, output: str) -> dict:
-    """The result item for one check. A failure carries a digest line, or a cleaned excerpt when no format matched."""
-    if outcome == 0:
-        return {"id": check_id, "status": "passed", "detail": ""}
-    found = digest(output)
-    if found.structured:
-        return {"id": check_id, "status": "failed", "detail": found.line()}
-    # Unstructured: `excerpt` is for an optional model step on the agent and never leaves the agent's machine.
-    return {
-        "id": check_id,
-        "status": "failed",
-        "detail": found.excerpt[-MAX_RAW_DETAIL:],
-        "unstructured": True,
-        "excerpt": found.excerpt,
-    }
 
 
 def _test_edit_files(
@@ -250,6 +220,27 @@ def _only_runner_config(output: str) -> bool:
     return bool(rules) and all(rule in {"runner-config-changed", "test-build-config-changed"} for rule in rules)
 
 
+def _run_spec(spec, commands: list[list[str]], root: Path, runner: Runner) -> dict:
+    """One check's result: skipped with the adapter's reason, or passed with its test count, or failed."""
+    reason = skip_reason(commands)
+    if reason:
+        return {"id": spec.id, "status": "skipped", "detail": reason}
+    outcome, detail, done, expected = 0, "", 0, 0
+    for index, command in enumerate(commands, start=1):
+        command_step(spec.id, index, len(commands), command)  # also marks the check running
+        TESTS_RUN.clear()
+        code, output = runner(command, root)
+        done += TESTS_RUN.get("done", 0)
+        expected += max(TESTS_RUN.get("done", 0), TESTS_RUN.get("total", 0))
+        if code != 0:
+            outcome, detail = code, output
+            break
+    result = check_result(spec.id, outcome, detail, (done, expected))
+    if outcome and spec.type == "test-protection" and _only_runner_config(detail):
+        result["deferred"] = True  # the PR gate blocks it; a local hook must not stop the commit before
+    return result
+
+
 def run_checks(request: RunRequest, server: Server, runner: Runner = run_command) -> list[dict]:
     return run_checks_versioned(request, server, runner)[0]
 
@@ -281,20 +272,11 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
             emit({"check": item["id"], "state": item["status"]})
         for spec in specs:
             CURRENT["check"] = spec.id
-            outcome, detail = 0, ""
             commands = commands_for(spec, root, request.gates, (base, head), request.event)
             if spec.type == "test-protection":
                 commands = _with_test_files(commands, test_files)
-            for index, command in enumerate(commands, start=1):
-                command_step(spec.id, index, len(commands), command)  # also marks the check running
-                code, output = runner(command, root)
-                if code != 0:
-                    outcome, detail = code, output
-                    break
-            results.append(check_result(spec.id, outcome, detail))
-            if outcome and spec.type == "test-protection" and _only_runner_config(detail):
-                results[-1]["deferred"] = True  # the PR gate blocks it; a local hook must not stop the commit before
-            if outcome and spec.type == "test-protection" and request.event == "local":
+            results.append(_run_spec(spec, commands, root, runner))
+            if results[-1]["status"] == "failed" and spec.type == "test-protection" and request.event == "local":
                 _ask_owner(server, repository, test_files[1], results[-1])
             emit({"check": spec.id, "state": results[-1]["status"]})
     return results, int(config["version"])

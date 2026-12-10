@@ -11,13 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 try:
-    from added_lines import added_lines
     from rust_tests import cargo_test_keys, rust_tests, tests_lost
     from test_approvals import ApprovalState, all_approved, change_item, load_approvals
+    from test_skips import skip_findings
 except ModuleNotFoundError:
-    from .added_lines import added_lines
     from .rust_tests import cargo_test_keys, rust_tests, tests_lost
     from .test_approvals import ApprovalState, all_approved, change_item, load_approvals
+    from .test_skips import skip_findings
 
 TEST_PATTERNS = (
     r"(^|/)tests?/",
@@ -36,11 +36,6 @@ RUNNER_FILES = (
     r"(^|/)(jest|vitest)\.config\.[a-z]+$",
     r"(^|/)Makefile$",
 )
-SKIP_MARKERS = re.compile(
-    r"\.skip\(|\b(?:xit|xdescribe|xtest)\(|@Disabled\b|\bt\.Skip(?:Now|f)?\(|pytest\.mark\.skip|@unittest\.skip|XCTSkip\b"
-    r"|#\[ignore\b|#\[cfg\(any\(\)\)\]"
-)
-ALLOW = re.compile(r"allow-skip:\s*\S")
 
 
 @dataclass(frozen=True)
@@ -172,7 +167,7 @@ def _runner_finding(
         findings.append(
             Finding("high", new, "test-build-config-changed", "Cargo.toml changes which tests are built or run")
         )
-    elif status in "MR" and any(re.search(pattern, new) for pattern in RUNNER_FILES):
+    elif status in "AMR" and any(re.search(pattern, new) for pattern in RUNNER_FILES):
         findings.append(Finding("high", new, "runner-config-changed", "test runner configuration changed"))
     elif status == "M" and PurePosixPath(new).name == "package.json" and _package_script_changed(root, *revisions, new):
         findings.append(Finding("high", new, "runner-config-changed", "package.json scripts.test changed"))
@@ -215,7 +210,8 @@ def scan_with_approvals(
     extra, excluded = _config(config)
     revision = _revision(git_mode, base, head)
     findings: list[Finding] = []
-    for status, old, new in _changes(root, revision):
+    changes = _changes(root, revision)
+    for status, old, new in changes:
         if status == "M" and is_test_path(new, extra, excluded):
             weakened = bool(_deleted_lines(root, revision, new))
         elif status in "DR" and is_test_path(old, extra, excluded):
@@ -228,24 +224,9 @@ def scan_with_approvals(
             if not all_approved(items, state.approved):
                 findings.append(Finding("high", path, rule, message))
                 state.requests.extend(items)
-    findings.extend(_skip_findings(root, (git_mode, base, head), (extra, excluded)))
-    return findings
-
-
-def _skip_findings(
-    root: Path, revisions: tuple[str, str, str], patterns: tuple[tuple[str, ...], tuple[str, ...]]
-) -> list[Finding]:
-    findings = []
-    for path, numbers in added_lines(root, *revisions).items():
-        if not is_test_path(path, *patterns):
-            continue
-        lines = (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
-        for number in sorted(numbers):
-            line = lines[number - 1] if number <= len(lines) else ""
-            if SKIP_MARKERS.search(line) and not ALLOW.search(line):
-                findings.append(
-                    Finding("medium", f"{path}:{number}", "test-skip-added", "a skip marker was added to a test")
-                )
+    modified = {new for status, _, new in changes if status == "M"}
+    skips = skip_findings(root, revisions, lambda path: is_test_path(path, extra, excluded), modified)
+    findings.extend(Finding("medium", *skip) for skip in skips)
     return findings
 
 

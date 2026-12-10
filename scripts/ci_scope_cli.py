@@ -104,6 +104,14 @@ def print_requests(args: argparse.Namespace, server: Server) -> int:
     return 0
 
 
+def _blocks(item: dict, hook: bool) -> bool:
+    """A hook must not stop the commit behind the PR where the owner approves protected files, nor on a check skipped
+    by the server config (fixed there, not by a commit): the server blocks both."""
+    if item["status"] == "skipped":
+        return not hook
+    return item["status"] == "failed" and not (hook and (item["id"] == "protected-files" or item.get("deferred")))
+
+
 def main(argv: list[str], fetch: Fetch = http_fetch, runner=run_command) -> int:
     args = parse_args(argv)
     try:
@@ -124,12 +132,7 @@ def main(argv: list[str], fetch: Fetch = http_fetch, runner=run_command) -> int:
     print(verdict_line(results))
     if args.json:
         print(json.dumps({"results": results, "configVersion": config_version}, ensure_ascii=False))
-    # A hook must not stop the commit behind the PR where the owner approves protected files; the server blocks there.
-    blocking = [
-        item
-        for item in results
-        if item["status"] == "failed" and not (args.hook and (item["id"] == "protected-files" or item.get("deferred")))
-    ]
+    blocking = [item for item in results if _blocks(item, args.hook)]
     return 1 if blocking or not results else 0
 
 
