@@ -236,6 +236,8 @@ class MarkerTail:
         self.done.set()
         if self.thread.is_alive():
             self.thread.join()
+        elif self.thread.ident is None:  # nobody listens live (git hook, CLI): still count the tests once at the end
+            self._read()
 
     def _run(self) -> None:
         while True:

@@ -107,6 +107,66 @@ class ScanTests(unittest.TestCase):
         (self.root / "package.json").write_text(json.dumps({"scripts": {"test": "echo ok"}}))
         self.assertEqual(self.found(), [("runner-config-changed", "high"), ("runner-config-changed", "high")])
 
+    def test_new_runner_config_files_are_flagged_like_changed_ones(self):
+        for path in ("tests/conftest.py", "vitest.config.ts", "jest.config.js", "pytest.ini"):
+            with self.subTest(path=path):
+                (self.root / path).write_text("# narrows what runs\n")
+                git(self.root, "add", path)
+                git(self.root, "commit", "-qm", "new runner file")
+                found = scan(self.root, "committed", "HEAD~1", "HEAD")
+                self.assertEqual([(f.rule_id, f.path) for f in found], [("runner-config-changed", path)])
+                git(self.root, "reset", "-q", "--hard", "HEAD~1")
+
+    def test_focus_todo_and_expected_failure_markers_are_skip_markers(self):
+        for line in (
+            'it.only("focus", () => {});',  # allow-skip: rule fixture
+            'describe.only("d", () => {});',  # allow-skip: rule fixture
+            'it.todo("later");',  # allow-skip: rule fixture
+            'it.skipIf(true)("x", () => {});',  # allow-skip: rule fixture
+            "@pytest.mark.xfail",  # allow-skip: rule fixture
+            '    pytest.xfail("later")',  # allow-skip: rule fixture
+            '    self.skipTest("later")',  # allow-skip: rule fixture
+            '    raise unittest.SkipTest("x")',  # allow-skip: rule fixture
+            '[Test, Ignore("later")]',  # allow-skip: rule fixture
+            '[Ignore("later")]',  # allow-skip: rule fixture
+            '@Test(.disabled("later"))',  # allow-skip: rule fixture
+        ):
+            with self.subTest(line=line):
+                (self.root / "tests/test_a.py").write_text("def test_a():\n    assert 1 == 1\n" + line + "\n")
+                self.assertEqual(self.found(), [("test-skip-added", "medium")])
+
+    def test_early_exit_added_to_an_existing_test_body_is_flagged(self):
+        for body in (
+            "def test_a():\n    return\n    assert 1 == 1\n",
+            "def test_a():\n    sys.exit(0)\n    assert 1 == 1\n",
+        ):
+            with self.subTest(body=body):
+                (self.root / "tests/test_a.py").write_text(body)
+                self.assertEqual(self.found(), [("test-early-exit-added", "medium")])
+        (self.root / "tests/a.test.ts").write_text('it("adds", () => {\n  expect(1).toBe(1);\n});\n')
+        (self.root / "tests/test_a.py").write_text("def test_a():\n    assert 1 == 1\n")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "ts test")
+        for exit_line in ("  return;", "  process.exit(0);"):
+            with self.subTest(exit_line=exit_line):
+                (self.root / "tests/a.test.ts").write_text(
+                    f'it("adds", () => {{\n{exit_line}\n  expect(1).toBe(1);\n}});\n'
+                )
+                self.assertEqual(self.found(), [("test-early-exit-added", "medium")])
+
+    def test_guarded_returns_and_returns_in_new_files_are_not_early_exits(self):
+        (self.root / "tests/test_a.py").write_text(
+            "def test_a():\n    if not ready():\n        return\n    assert 1 == 1\n"
+        )
+        self.assertEqual(self.found(), [])
+        (self.root / "tests/test_a.py").write_text("def test_a():\n    assert 1 == 1\n")
+        (self.root / "tests/test_new.py").write_text("def helper():\n    return\n")
+        self.assertEqual(self.found(), [])
+        (self.root / "tests/test_a.py").write_text(
+            "def test_a():\n    return  # allow-skip: flaky upstream\n    assert 1 == 1\n"
+        )
+        self.assertEqual(self.found(), [])
+
     def test_unrelated_package_json_change_is_ignored(self):
         (self.root / "package.json").write_text(json.dumps({"scripts": {"test": "node --test"}, "name": "x"}))
         self.assertEqual(self.found(), [])

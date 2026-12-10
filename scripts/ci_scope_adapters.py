@@ -56,6 +56,20 @@ def _code_linter(check: CheckSpec, root: Path, gates: Path, revisions: tuple[str
     return [guard, command] if guarded else [command]
 
 
+SKIP_FLAG = "--ci-scope-skipped"
+
+
+def _skipped(message: str) -> list[list[str]]:
+    """A check with nothing to run: prints why and exits 0 for the manifest worker; `skip_reason` reports it as
+    skipped (not passed) to the server, which fails a required check that did not run."""
+    return [[sys.executable, "-c", f"print({message!r})", SKIP_FLAG, message]]
+
+
+def skip_reason(commands: list[list[str]]) -> str | None:
+    command = commands[0] if len(commands) == 1 else []
+    return command[-1] if len(command) > 1 and command[-2] == SKIP_FLAG else None
+
+
 def _python_quality(check: CheckSpec, root: Path, gates: Path) -> list[list[str]]:
     workdir = root / check.workdir
     has_config = (workdir / "ruff.toml").is_file() or (workdir / ".ruff.toml").is_file()
@@ -73,8 +87,7 @@ def _python_pytest(check: CheckSpec, root: Path) -> list[list[str]]:
     # directory, which would make a toolkit manifest block every edit in repositories whose tests
     # live elsewhere. Skip with a visible message instead.
     if not (root / check.workdir / "tests").is_dir():
-        message = "python-pytest skipped: no tests directory in the project"
-        return [[sys.executable, "-c", f"print({message!r})"]]
+        return _skipped("python-pytest skipped: no tests directory in the project")
     return [["python3", "-m", "pytest", "tests", "-q"]]
 
 
@@ -126,8 +139,7 @@ def _go_quality(workdir: Path) -> list[list[str]]:
     # needs every module checked in its own directory; run from the root it fails with "no modules specified".
     modules = _go_modules(workdir)
     if not modules:
-        message = "go-quality skipped: no go.mod in the project"
-        return [[sys.executable, "-c", f"print({message!r})"]]
+        return _skipped("go-quality skipped: no go.mod in the project")
     commands: list[list[str]] = []
     for module in modules:
 

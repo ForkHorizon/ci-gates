@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +41,15 @@ CONFIG = {
     "mergeGate": {"requireGreen": True, "deleteBranchAfterMerge": False},
     "updatedBy": "owner",
     "updatedAt": 1,
+}
+
+IDS_WITHOUT_TESTS = {
+    "protected-files",
+    "code-linter",
+    "forbidden-constructs",
+    "duplicate-blocks",
+    "file-roles",
+    "rust-quality",
 }
 
 
@@ -182,6 +192,47 @@ class CliTests(unittest.TestCase):
         failed = [r for r in results if r["status"] == "failed"]
         self.assertEqual([r["id"] for r in failed], ["rust-quality"])
         self.assertIn("unused variable", run.verdict_line(results))
+
+    def test_a_passed_test_check_says_how_many_tests_ran_and_how_many_fewer_than_expected(self):
+        config = {**CONFIG, "lanes": {**CONFIG["lanes"], "tests": {"enabled": True, "command": "cargo test"}}}
+
+        def counting(done, total):
+            def run_one(command, cwd):
+                if command[-1] == "cargo test":
+                    run.TESTS_RUN.update(done=done, total=total)
+                return 0, ""
+
+            return run_one
+
+        def tests_result(runner):
+            return [r for r in self.results(config=config, runner=runner) if r["id"] not in IDS_WITHOUT_TESTS]
+
+        passed = [(r["status"], r["detail"]) for r in tests_result(counting(9, 9))]
+        self.assertEqual(passed, [("passed", "9 tests passed")])
+        self.assertEqual(
+            [r["detail"] for r in tests_result(counting(7, 9))], ["7 of 9 tests passed: 2 fewer than expected"]
+        )
+        self.assertEqual({r["detail"] for r in self.results()}, {""})
+
+    def test_run_command_reports_the_tests_it_counted_against_the_remembered_total(self):
+        script = "print('test_a (m.T) ... ok'); print('test_b (m.T) ... ok')"
+        command = [sys.executable, "-c", script]
+        with tempfile.TemporaryDirectory() as cache, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": cache}):
+            run.remember_total(command, self.root, 5)
+            self.assertEqual(run.run_command(command, self.root)[0], 0)
+            self.assertEqual(run.TESTS_RUN, {"done": 2, "total": 5})
+
+    def test_a_check_with_nothing_to_run_is_skipped_with_its_reason_not_passed(self):
+        config = {**CONFIG, "lanes": {**CONFIG["lanes"], "language": {"enabled": True, "adapters": ["go"]}}}
+        go = {r["id"]: r for r in self.results(config=config)}["go-quality"]
+        self.assertEqual((go["status"], go["detail"]), ("skipped", "go-quality skipped: no go.mod in the project"))
+        self.assertFalse(any("golangci-lint" in command for command in self.commands))
+        self.assertIn("go-quality: go-quality skipped", run.verdict_line([go]))
+        env = {"CI_SCOPE_URL": "https://ci.example", "CI_SCOPE_CONFIG_TOKEN": "secret"}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["--root", str(self.root)], fetch=self.fetch(config), runner=self.runner()), 1)
+            hook = ["--root", str(self.root), "--hook"]
+            self.assertEqual(cli.main(hook, fetch=self.fetch(config), runner=self.runner()), 0)
 
     def test_a_tampered_config_digest_is_refused(self):
         with self.assertRaises(srv.CliError):
