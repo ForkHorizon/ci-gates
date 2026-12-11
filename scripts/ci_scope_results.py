@@ -37,16 +37,23 @@ def verdict_line(results: list[dict]) -> str:
     return f"CI Scope: PASSED — {len(ran)} of {len(results)} checks passed"
 
 
-def tests_passed(done: int, expected: int) -> str:
-    """How many tests a passing check ran, and how many fewer than listed or than its last passing run."""
+COUNT_UNKNOWN = "test count unknown: no test result was recognised in the output"
+
+
+def tests_passed(done: int, expected: int, skipped: int = 0) -> str:
+    """How many tests a passing check passed and skipped (`done` is both together), and how many fewer finished
+    than listed or than its last passing run."""
     if not done:
         return ""
-    if done < expected:
-        return f"{done} of {expected} tests passed: {expected - done} fewer than expected"
-    return f"{done} tests passed"
+    passed = f"{done - skipped} of {expected}" if done < expected else str(done - skipped)
+    fewer = f": {expected - done} fewer than expected" if done < expected else ""
+    return f"{passed} tests passed{f', {skipped} skipped' if skipped else ''}{fewer}"
 
 
-def check_result(check_id: str, outcome: int, output: str, tests: tuple[int, int] = (0, 0)) -> dict:
+tests_passed.__test__ = False  # imported into a test module it is not a test: pytest collects names starting "test"
+
+
+def check_result(check_id: str, outcome: int, output: str, tests: tuple[int, ...] = (0, 0)) -> dict:
     """The result item for one check. A pass says how many tests ran; a failure carries a digest line, or a cleaned
     excerpt when no format matched."""
     if outcome == 0:

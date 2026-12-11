@@ -17,10 +17,10 @@ try:
     from ci_scope_adapters import commands_for, skip_reason
     from cargo_test_total import listed_total
     from remembered_total import remember_total, remembered_total
-    from check_commands import tracked
+    from check_commands import started
     from ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from ci_scope_results import MAX_RAW_DETAIL, check_result, clip, verdict_line
+    from ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from legacy_gates import legacy_gate_workflows
     from protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
@@ -29,10 +29,10 @@ except ModuleNotFoundError:
     from .ci_scope_adapters import commands_for, skip_reason
     from .cargo_test_total import listed_total
     from .remembered_total import remember_total, remembered_total
-    from .check_commands import tracked
+    from .check_commands import started
     from .ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from .ci_scope_results import MAX_RAW_DETAIL, check_result, clip, verdict_line
+    from .ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from .legacy_gates import legacy_gate_workflows
     from .protected_files import check_protected_files, select_protected_paths
     from .server_config import build_check_specs
@@ -52,8 +52,10 @@ TIERS = {"edit": {"fast"}, "commit": {"fast"}, "push": {"fast", "full"}}
 MAX_OUTPUT = 16_000  # enough of a check's output for failure_digest to see every reported location
 REASON_ENV = "CI_SCOPE_TEST_EDIT_REASON"
 Runner = Callable[[list[str], Path], tuple[int, str]]
-# Set by run_command: tests counted in its last run and the total they were counted against (listed or remembered).
+# Set by run_command: tests counted in its last run (`done`, of which `skipped` when there were any) and the total
+# they were counted against (listed or remembered).
 TESTS_RUN: dict[str, int] = {}
+TEST_CHECKS = {"project-tests", "python-pytest", "web-test"}  # checks whose whole job is to run tests
 
 
 @dataclass(frozen=True)
@@ -147,18 +149,16 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
     total = listed_total(command, cwd, env) or remembered_total(command, cwd)
     with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), total) as tail:
         try:
-            process = subprocess.Popen(
-                command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True, env=env
-            )
-            with tracked(process):
+            with started(command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, env=env) as process:
                 _wait_within_limits(process, sink)
         except (OSError, subprocess.TimeoutExpired) as error:
             return 127, str(error)
         sink.seek(max(0, sink.seek(0, 2) - MAX_OUTPUT * 16))  # generous: cargo's bar redraws are dropped later
         output = without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
-    TESTS_RUN.update(done=tail.counter.done, total=total or 0)  # after the tail's last read: every test counted
-    if process.returncode == 0 and tail.counter.done:
-        remember_total(command, cwd, tail.counter.done)
+    counter = tail.counter  # after the tail's last read: every test counted
+    TESTS_RUN.update(done=counter.done, total=total or 0, **({"skipped": counter.skipped} if counter.skipped else {}))
+    if process.returncode == 0 and counter.done:
+        remember_total(command, cwd, counter.done)
     return process.returncode, output
 
 
@@ -225,17 +225,20 @@ def _run_spec(spec, commands: list[list[str]], root: Path, runner: Runner) -> di
     reason = skip_reason(commands)
     if reason:
         return {"id": spec.id, "status": "skipped", "detail": reason}
-    outcome, detail, done, expected = 0, "", 0, 0
+    outcome, detail, done, expected, skipped = 0, "", 0, 0, 0
     for index, command in enumerate(commands, start=1):
         command_step(spec.id, index, len(commands), command)  # also marks the check running
         TESTS_RUN.clear()
         code, output = runner(command, root)
         done += TESTS_RUN.get("done", 0)
         expected += max(TESTS_RUN.get("done", 0), TESTS_RUN.get("total", 0))
+        skipped += TESTS_RUN.get("skipped", 0)
         if code != 0:
             outcome, detail = code, output
             break
-    result = check_result(spec.id, outcome, detail, (done, expected))
+    result = check_result(spec.id, outcome, detail, (done, expected, skipped))
+    if not outcome and not done and spec.type in TEST_CHECKS:
+        result["detail"] = COUNT_UNKNOWN  # a pass that cannot show its tests must not look like one that can
     if outcome and spec.type == "test-protection" and _only_runner_config(detail):
         result["deferred"] = True  # the PR gate blocks it; a local hook must not stop the commit before
     return result

@@ -16,8 +16,10 @@ from pathlib import Path
 
 try:
     from _progress import redact
+    from runner_lines import SKIPPED, finished_runner, summary
 except ModuleNotFoundError:
     from ._progress import redact
+    from .runner_lines import SKIPPED, finished_runner, summary
 
 MARKER = "::ci-scope-progress::"
 # The check whose command is running (markers are credited to it) and, when the check runs several commands,
@@ -56,26 +58,6 @@ def marker_event(check: str, payload: dict) -> dict:
     if detail:
         event["detail"] = redact(detail, field="detail")
     return event
-
-
-# One finished test per matching line, whatever the runner: (runner name, pattern of a finished test).
-FINISHED = (
-    ("cargo test", re.compile(r"^test \S.* \.\.\. (?:ok|FAILED|ignored)\b")),
-    ("go test", re.compile(r"^--- (?:PASS|FAIL|SKIP): ")),  # indented lines are subtests
-    ("unittest", re.compile(r"^\S.* \.\.\. (?:ok|FAIL|ERROR|skipped\b)")),
-    ("xcodebuild", re.compile(r"^Test [Cc]ase '.*' (?:passed|failed)")),
-    ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
-    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖] .* \(\d")),
-)
-# vitest prints no line per passing test when its output is not a terminal, only its run's summary at the end:
-# "Tests  5 failed | 9 passed (14)". The whole run's tests are counted at once.
-VITEST_SUMMARY = re.compile(r"^\s*Tests\s+\d+ \w+.*\((?P<count>\d+)\)\s*$")
-COLOR = re.compile(r"\x1b\[[0-9;]*m")
-
-
-def finished_runner(line: str) -> str | None:
-    """The runner whose finished test `line` reports, or None."""
-    return next((runner for runner, pattern in FINISHED if pattern.match(line)), None)
 
 
 CARGO_BINARY = re.compile(r"^\s+(?:Running (?:unittests )?(?P<path>\S+)|Doc-tests (?P<crate>\S+))")
@@ -194,6 +176,9 @@ class TestCounter:
 
     def __init__(self, total: int | None = None) -> None:
         self.done, self.total, self.runner, self.binary, self.previous = 0, total or 0, "", "", ""
+        # Of `done`: finished without running (ignored, skipped, todo). Of an open node suite: (indent, all skipped)
+        # for each depth of inner results not yet folded into their parent; None while no suite is open.
+        self.skipped, self.suite = 0, None
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
@@ -203,19 +188,56 @@ class TestCounter:
         compiled = building(line)
         if compiled:
             return compiled
-        summary = VITEST_SUMMARY.match(COLOR.sub("", line))
-        runner, count = ("vitest", int(summary["count"])) if summary else (finished_runner(line), 1)
+        runner, count, skipped = summary(line) or (finished_runner(line), 1, int(bool(SKIPPED.search(line))))
         # node's closing "failing tests:" list repeats each failure under a "test at <file>:<line>" line.
         recap, self.previous = self.previous.startswith("test at "), line
+        self._track_suite(line)
         if not runner or (runner == "node test" and recap):
             return None
-        self.done, self.runner = self.done + count, runner
+        if runner == "node test":  # a suite whose inner tests were all skipped passed nothing
+            skipped, self.suite = int(self._all_skipped(0) or skipped), None
+        self.done, self.skipped, self.runner = self.done + count, self.skipped + skipped, runner
+        if runner == "pytest":  # its plugin already reports live, with pytest's own total: no second total
+            return None
         payload = {"step": runner, "current": self.done}
         if runner == "cargo test" and self.binary:
             payload["detail"] = self.binary
         if self.total >= self.done:  # a total below the count would be a lie; show the count alone
             payload["total"] = self.total
         return payload
+
+    def _track_suite(self, line: str) -> None:
+        """Keeps the indented results of an open node suite (spec `▶ name`, tap `# Subtest: name`). node's closing
+        summary and failure list close it, so an error message there never decides how a test counts; what a test
+        prints at column 0 (a log line, a warning) does not."""
+        inner = line.strip()
+        if line[:1].isspace() and finished_runner(inner) == "node test":  # a test inside a suite, not counted itself
+            # tap indents only subtest results; a spec-form line counts only inside an opened `▶` suite
+            if self.suite is not None or inner.startswith(("ok ", "not ok ")):
+                self.suite = self.suite or []
+                self._nest(line)
+        elif line.startswith(("▶ ", "# Subtest: ")):
+            self.suite = []
+        elif line.startswith(("\u2139 ", "✖ failing tests:", "test at ")):  # node's closing summary and failure list
+            self.suite = None
+
+    def _nest(self, line: str) -> None:
+        indent = len(line) - len(line.lstrip())
+        skipped = self._all_skipped(indent) or bool(
+            SKIPPED.search(line.strip())
+        )  # a nested suite closes after its tests
+        if self.suite and self.suite[-1][0] == indent:  # one entry per depth: whether all results at it were skipped
+            skipped = self.suite.pop()[1] and skipped
+        self.suite.append((indent, skipped))
+
+    def _all_skipped(self, indent: int) -> bool:
+        """Whether the results nested deeper than `indent` were all skipped; folds them into the line that closes them,
+        so a later test at that depth is judged on its own. ponytail: the spec reporter prints a test with subtests like
+        a suite, so one whose subtests were all skipped reads as skipped too, though its body ran: never more passed."""
+        inner = []  # the kept depths only grow towards the end, so the deeper ones are popped from there
+        while self.suite and self.suite[-1][0] > indent:
+            inner.append(self.suite.pop()[1])
+        return bool(inner) and all(inner)
 
 
 class MarkerTail:
@@ -256,7 +278,10 @@ class MarkerTail:
             last = None
             for raw in lines:
                 text = raw.decode("utf-8", errors="replace")
-                payload = parse_marker(text) or self.counter.feed(text)
+                payload = parse_marker(text)
+                if payload and payload["step"] == "pytest":
+                    self.counter.total = 0  # pytest's own total is on screen: no remembered one beside it
+                payload = payload or self.counter.feed(text)
                 last = payload or last
             if last:  # only the newest of a burst: the screen cannot show more than that anyway
                 emit(marker_event(CURRENT["check"], last))
