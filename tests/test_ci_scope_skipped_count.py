@@ -1,0 +1,128 @@
+"""Tests that a passing check tells passed tests from skipped ones, and says so when it could count none."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Obj
+from unittest import mock
+
+from scripts import ci_scope_run as run
+from scripts.ci_scope_activity import TestCounter
+from scripts.ci_scope_results import COUNT_UNKNOWN, tests_passed
+
+
+def counted(lines):
+    counter = TestCounter()
+    for line in lines:
+        counter.feed(line)
+    return counter.done, counter.skipped
+
+
+def printing(*lines):
+    """A command that prints `lines`, standing in for a test runner's output."""
+    return [sys.executable, "-c", "\n".join(f"print({line!r})" for line in lines)]
+
+
+class SkippedCountTests(unittest.TestCase):
+    def test_a_test_that_did_not_run_is_counted_as_skipped_whatever_the_runner(self):
+        lines = {
+            "cargo": "test tests::slow ... ignored",
+            "cargo with a reason": "test tests::slow ... ignored, needs the network",
+            "go": "--- SKIP: TestX (0.00s)",
+            "unittest": "test_only (test_demo.Case.test_only) ... skipped 'platform'",
+            "node tap skip": "ok 2 - skipped one # SKIP",
+            "node tap todo": "not ok 3 - todo one # TODO",
+            "node spec skip": "﹣ skipped one (0.044833ms) # SKIP",
+            "node spec todo": "⚠ todo one (0.060667ms) # TODO",
+        }
+        for name, line in lines.items():
+            with self.subTest(name):
+                self.assertEqual(counted([line]), (1, 1))
+
+    def test_a_test_that_ran_is_not_skipped(self):
+        lines = [
+            "test a ... ok",
+            "test b ... FAILED",
+            "--- PASS: TestX (0.00s)",
+            "test_x (m.C) ... ok",
+            "ok 1 - foo",
+            "not ok 2 - bar",
+            "✔ b (0.1ms)",
+        ]
+        self.assertEqual(counted(lines), (7, 0))
+
+    def test_vitest_summary_tells_passed_from_skipped_and_todo(self):
+        cases = {
+            "      Tests  9 passed (9)": (9, 0),
+            "      Tests  1 passed | 2 skipped (3)": (3, 2),
+            "      Tests  1 failed | 2 passed | 1 skipped | 1 todo (5)": (5, 2),
+            "      Tests  3 skipped (3)": (3, 3),
+            "\x1b[2m      Tests \x1b[22m \x1b[32m1 passed\x1b[39m\x1b[2m | \x1b[22m\x1b[33m2 skipped\x1b[39m (3)": (
+                3,
+                2,
+            ),
+        }
+        for line, expected in cases.items():
+            with self.subTest(line):
+                self.assertEqual(counted([line]), expected)
+
+    def test_the_live_count_and_its_total_still_include_skipped_tests(self):
+        counter = TestCounter(2)  # cargo's listing counts ignored tests too
+        got = [counter.feed(line) for line in ("test a ... ok", "test b ... ignored")]
+        self.assertEqual(got[-1], {"step": "cargo test", "current": 2, "total": 2})
+
+    def test_the_detail_shows_passed_and_skipped_apart(self):
+        self.assertEqual(tests_passed(4, 4), "4 tests passed")
+        self.assertEqual(tests_passed(4, 4, 1), "3 tests passed, 1 skipped")
+        self.assertEqual(tests_passed(1, 1, 1), "0 tests passed, 1 skipped")
+        self.assertEqual(tests_passed(7, 9, 1), "6 of 9 tests passed, 1 skipped: 2 fewer than expected")
+        self.assertEqual(tests_passed(0, 0), "")
+
+
+class CheckDetailTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        cache = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": folder.name})
+        cache.start()
+        self.addCleanup(cache.stop)
+
+    def check(self, kind, command):
+        return run._run_spec(Obj(id="tests", type=kind), [command], self.root, run.run_command)
+
+    def test_a_passing_run_with_a_skipped_test_reports_both(self):
+        command = printing("test_a (m.T) ... ok", "test_b (m.T) ... skipped 'why'")
+        result = self.check("project-tests", command)
+        self.assertEqual((result["status"], result["detail"]), ("passed", "1 tests passed, 1 skipped"))
+        self.assertEqual(run.TESTS_RUN, {"done": 2, "total": 0, "skipped": 1})
+
+    def test_a_run_of_skipped_tests_only_does_not_say_a_test_passed(self):
+        result = self.check("project-tests", printing("test tests::only ... ignored"))
+        self.assertEqual((result["status"], result["detail"]), ("passed", "0 tests passed, 1 skipped"))
+
+    def test_the_remembered_total_includes_skipped_tests_so_the_next_run_is_not_short(self):
+        command = printing("test_a (m.T) ... ok", "test_b (m.T) ... skipped 'why'")
+        self.check("project-tests", command)
+        self.assertEqual(self.check("project-tests", command)["detail"], "1 tests passed, 1 skipped")
+        self.assertEqual(run.TESTS_RUN["total"], 2)
+
+    def test_a_test_check_whose_output_shows_no_test_says_the_count_is_unknown(self):
+        for kind in ("project-tests", "python-pytest", "web-test"):
+            with self.subTest(kind):
+                result = self.check(kind, printing("..  [100%]"))  # what `pytest -qq` prints: no summary
+                self.assertEqual((result["status"], result["detail"]), ("passed", COUNT_UNKNOWN))
+
+    def test_a_check_that_runs_no_tests_keeps_an_empty_detail(self):
+        self.assertEqual(self.check("rust-quality", printing("all good"))["detail"], "")
+
+    def test_a_failed_test_check_keeps_its_failure_and_not_the_unknown_count(self):
+        result = self.check("project-tests", [sys.executable, "-c", "import sys; print('boom'); sys.exit(1)"])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("boom", result["detail"])
+
+
+if __name__ == "__main__":
+    unittest.main()

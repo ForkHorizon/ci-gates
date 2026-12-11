@@ -12,15 +12,26 @@ import signal
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from typing import Any
 
 RUNNING: set[int] = set()  # process group ids (each command leads its own session)
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+# A command exists before its pid is in RUNNING. A stop signal that arrives in between is kept here and acted on
+# once the pid is registered. (Blocking the signals instead would hand the blocked mask down to the command.)
+STARTING = {"on": False, "signal": 0}
 
 
 @contextmanager
-def tracked(process: subprocess.Popen) -> Iterator[subprocess.Popen]:
-    """Registers `process` (started with start_new_session=True) for as long as it runs."""
-    RUNNING.add(process.pid)
+def started(command: list[str], **options: Any) -> Iterator[subprocess.Popen]:
+    """Starts `command` in its own session and keeps it registered for as long as the block runs."""
+    STARTING["on"] = True
+    try:
+        process = subprocess.Popen(command, start_new_session=True, **options)
+        RUNNING.add(process.pid)
+    finally:
+        STARTING["on"] = False
+        if STARTING["signal"]:
+            stop_all(STARTING["signal"])
     try:
         yield process
     finally:
@@ -29,6 +40,9 @@ def tracked(process: subprocess.Popen) -> Iterator[subprocess.Popen]:
 
 def stop_all(signum: int, _frame: object = None) -> None:
     """Kills every running command's group, then ends the gate with the usual 128+signal status."""
+    if STARTING["on"]:
+        STARTING["signal"] = signum
+        return
     for group in list(RUNNING):
         with suppress(ProcessLookupError, PermissionError):
             os.killpg(group, signal.SIGKILL)

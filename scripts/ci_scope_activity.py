@@ -65,12 +65,33 @@ FINISHED = (
     ("unittest", re.compile(r"^\S.* \.\.\. (?:ok|FAIL|ERROR|skipped\b)")),
     ("xcodebuild", re.compile(r"^Test [Cc]ase '.*' (?:passed|failed)")),
     ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
-    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖] .* \(\d")),
+    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖﹣⚠] .* \(\d")),
 )
-# vitest prints no line per passing test when its output is not a terminal, only its run's summary at the end:
-# "Tests  5 failed | 9 passed (14)". The whole run's tests are counted at once.
-VITEST_SUMMARY = re.compile(r"^\s*Tests\s+\d+ \w+.*\((?P<count>\d+)\)\s*$")
+# Of those, the tests whose body never ran or whose failure does not count: Rust #[ignore], go t.Skip,
+# unittest skips, node's skip and todo. They finish the run's count but are not passed tests.
+SKIPPED = re.compile(r" \.\.\. (?:ignored|skipped)\b|^--- SKIP: | # (?:SKIP|TODO)\b")
+# Runners counted from the summary that closes their run, because they print no line per test when their output
+# is not a terminal. vitest: "Tests  5 failed | 9 passed | 2 skipped (16)". pytest: "== 2 passed, 1 skipped in 0.01s ==".
+VITEST_SUMMARY = re.compile(r"^\s*Tests\s+(?P<parts>\d+ \w+.*)\((?P<count>\d+)\)\s*$")
+PYTEST_SUMMARY = re.compile(r"^(?:=+ )?(?P<parts>\d+ [a-z]+[a-z, \d]*) in \d[\d.]*s(?: \([\d:]+\))?(?: =+)?$")
+RESULT = re.compile(r"(\d+) ([a-z]+(?: [a-z]+)*)")
+PYTEST_RAN, PYTEST_SKIPPED = {"passed", "failed", "xpassed"}, {"skipped", "xfailed"}
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def summary(line: str) -> tuple[str, int, int] | None:
+    """(runner, finished tests, how many of them were skipped) when `line` closes a vitest or pytest run."""
+    plain = COLOR.sub("", line)
+    found = VITEST_SUMMARY.match(plain)
+    if found:  # whatever is neither passed nor failed (skipped, todo) did not run
+        ran = sum(int(count) for count, label in RESULT.findall(found["parts"]) if label in {"passed", "failed"})
+        return "vitest", int(found["count"]), max(0, int(found["count"]) - ran)
+    found = PYTEST_SUMMARY.match(plain)
+    if not found:
+        return None
+    counts = {label: int(count) for count, label in RESULT.findall(found["parts"])}
+    skipped = sum(counts.get(label, 0) for label in PYTEST_SKIPPED)
+    return "pytest", skipped + sum(counts.get(label, 0) for label in PYTEST_RAN), skipped
 
 
 def finished_runner(line: str) -> str | None:
@@ -194,6 +215,7 @@ class TestCounter:
 
     def __init__(self, total: int | None = None) -> None:
         self.done, self.total, self.runner, self.binary, self.previous = 0, total or 0, "", "", ""
+        self.skipped = 0  # of `done`: finished without running (ignored, skipped, todo)
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
@@ -203,13 +225,14 @@ class TestCounter:
         compiled = building(line)
         if compiled:
             return compiled
-        summary = VITEST_SUMMARY.match(COLOR.sub("", line))
-        runner, count = ("vitest", int(summary["count"])) if summary else (finished_runner(line), 1)
+        runner, count, skipped = summary(line) or (finished_runner(line), 1, int(bool(SKIPPED.search(line))))
         # node's closing "failing tests:" list repeats each failure under a "test at <file>:<line>" line.
         recap, self.previous = self.previous.startswith("test at "), line
         if not runner or (runner == "node test" and recap):
             return None
-        self.done, self.runner = self.done + count, runner
+        self.done, self.skipped, self.runner = self.done + count, self.skipped + skipped, runner
+        if runner == "pytest":  # its plugin already reports live, with pytest's own total: no second total
+            return None
         payload = {"step": runner, "current": self.done}
         if runner == "cargo test" and self.binary:
             payload["detail"] = self.binary
