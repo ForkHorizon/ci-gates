@@ -158,6 +158,12 @@ class SkippedCountTests(unittest.TestCase):
         lines = ["▶ s", "  ✔ in (1ms)", "✔ s (1ms)", "  ﹣ quoted (1ms) # SKIP", "✔ b (1ms)"]
         self.assertEqual(counted(lines), (2, 0))
 
+    def test_a_nested_suite_closing_beside_a_skipped_test_folds_only_what_is_deeper(self):
+        all_skipped = ["▶ A", "  ﹣ x (1ms) # SKIP", "  ▶ B", "    ﹣ s (1ms) # SKIP", "  ✔ B (1ms)", "✔ A (2ms)"]
+        one_ran = ["▶ A", "  ✔ real (1ms)", "  ▶ B", "    ✔ r (1ms)", "  ﹣ B (1ms) # SKIP", "✔ A (2ms)"]
+        self.assertEqual(counted(all_skipped), (1, 1))
+        self.assertEqual(counted(one_ran), (1, 0))
+
     def test_a_large_node_suite_keeps_one_entry_per_depth_not_one_per_test(self):
         # One entry per result made every result scan them all: 100,000 results took over a minute.
         counter = TestCounter()
