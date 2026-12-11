@@ -63,6 +63,12 @@ class StopWhileStartingTests(unittest.TestCase):
         cargo = self.folder / "cargo"  # a cargo that never ends by itself, for the listing
         cargo.write_text("#!/bin/sh\nexec sleep 60\n")
         cargo.chmod(0o755)
+        self.addCleanup(self.stop_child)
+
+    def stop_child(self) -> None:
+        """Kills what a gate left behind, also when the gate hung and the test failed before looking."""
+        if self.pidfile.is_file() and self.pidfile.read_text().strip():
+            self.kill(int(self.pidfile.read_text()))
 
     def gate(self, call: str, popen: str = "popen_then_stop") -> int:
         script = GATE.format(

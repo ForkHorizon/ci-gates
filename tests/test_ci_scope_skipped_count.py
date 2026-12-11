@@ -143,6 +143,15 @@ class CheckDetailTests(unittest.TestCase):
         self.assertEqual((result["status"], result["detail"]), ("passed", "1 tests passed, 1 skipped"))
         self.assertEqual(run.TESTS_RUN, {"done": 2, "total": 0, "skipped": 1})
 
+    def test_the_skipped_tests_of_every_command_of_a_check_are_added_up(self):
+        commands = [
+            printing("test a ... ok", "test b ... ignored", "test c ... ignored"),
+            printing("test d ... ok"),
+            printing("test e ... ignored"),
+        ]
+        result = run._run_spec(Obj(id="tests", type="rust-quality"), commands, self.root, run.run_command)
+        self.assertEqual((result["status"], result["detail"]), ("passed", "2 tests passed, 3 skipped"))
+
     def test_a_run_of_skipped_tests_only_does_not_say_a_test_passed(self):
         result = self.check("project-tests", printing("test tests::only ... ignored"))
         self.assertEqual((result["status"], result["detail"]), ("passed", "0 tests passed, 1 skipped"))
