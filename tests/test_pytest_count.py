@@ -63,6 +63,10 @@ class PytestSummaryTests(unittest.TestCase):
         self.assertEqual(counted(f"      Tests  1 passed{' | 1 skipped' * 100} (101)"), (0, 0))
         self.assertEqual(counted("1 passed, 1 warning in 0.01s"), (1, 0))
 
+    def test_a_summary_padded_to_a_wide_terminal_is_still_read(self):
+        bar = "=" * 240  # pytest without -q pads to COLUMNS
+        self.assertEqual(counted(f"{bar} 2 passed, 1 skipped in 0.01s {bar}"), (3, 1))
+
     def test_another_runners_line_in_a_pytest_run_brings_no_second_total(self):
         # The remembered total (9) counts pytest's tests; beside pytest's own total (2) it would change the bar.
         with (

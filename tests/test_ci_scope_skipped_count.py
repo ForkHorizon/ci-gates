@@ -42,6 +42,10 @@ class SkippedCountTests(unittest.TestCase):
             "unittest expected failure": "test_xf (test_m.T.test_xf) ... expected failure",
             "xcodebuild": "Test Case '-[ProbeTests.ProbeTests testSkipped]' skipped (0.000 seconds).",
             "swift testing": '➜ Test swiftDisabled() skipped: "not yet"',
+            "swift testing known issue": "━ Test known() passed after 0.001 seconds with 1 known issue.",
+            "node spec todo that passes": "✔ later (0.041542ms) # TODO",
+            "node spec todo that passes, with a reason": "✔ runtime todo (0.050333ms) # later",
+            "unittest skip whose reason has dots": "test_x (m.C) ... skipped 'waiting ... for the network'",
         }
         for name, line in lines.items():
             with self.subTest(name):
@@ -66,6 +70,21 @@ class SkippedCountTests(unittest.TestCase):
             "test_us (test_m.T.test_us) ... unexpected success",
         ]
         self.assertEqual(counted(lines), (3, 0))
+
+    def test_a_docstring_that_says_ignored_does_not_make_a_passed_test_skipped(self):
+        lines = ["Blank lines are ... ignored by the parser ... ok", "Tabs are ... skipped too ... ok"]
+        self.assertEqual(counted(lines), (2, 0))
+
+    def test_a_node_suite_whose_own_tests_were_all_skipped_passed_nothing(self):
+        spec = ["▶ parser", "  ﹣ a (0.442ms) # SKIP", "  ﹣ b (0.047083ms) # SKIP", "✔ parser (0.857ms)"]
+        tap = ["# Subtest: parser", "    # Subtest: a", "    ok 1 - a # SKIP", "    ok 2 - b # SKIP", "ok 1 - parser"]
+        self.assertEqual(counted(spec), (1, 1))
+        self.assertEqual(counted(tap), (1, 1))
+        self.assertEqual(counted([*spec, "✔ plain (0.1ms)"]), (2, 1))  # the next test is judged on its own
+
+    def test_a_node_suite_with_a_test_that_ran_is_a_passed_one(self):
+        lines = ["▶ parser", "  ✔ a (0.442ms)", "  ﹣ b (0.047083ms) # SKIP", "✔ parser (0.857ms)"]
+        self.assertEqual(counted(lines), (1, 0))
 
     def test_lines_of_other_tools_are_no_tests(self):
         lines = [
