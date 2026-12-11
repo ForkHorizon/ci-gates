@@ -82,6 +82,28 @@ class SkippedCountTests(unittest.TestCase):
         self.assertEqual(counted(tap), (1, 1))
         self.assertEqual(counted([*spec, "✔ plain (0.1ms)"]), (2, 1))  # the next test is judged on its own
 
+    def test_a_node_suite_whose_skipped_tests_sit_in_a_nested_suite_passed_nothing(self):
+        spec = ["▶ outer", "  ▶ deep", "    ﹣ s3 (0.039959ms) # SKIP", "  ✔ deep (0.099625ms)", "✔ outer (0.17ms)"]
+        tap = ["        ok 1 - s3 # SKIP", "    ok 1 - deep", "ok 3 - outer"]
+        self.assertEqual(counted(spec), (1, 1))
+        self.assertEqual(counted(tap), (1, 1))
+
+    def test_a_node_suite_with_a_test_that_ran_in_a_nested_suite_is_a_passed_one(self):
+        lines = [
+            "▶ outer",
+            "  ▶ deep",
+            "    ✔ ran (0.1ms)",
+            "  ✔ deep (0.2ms)",
+            "  ﹣ s (0.1ms) # SKIP",
+            "✔ outer (1ms)",
+        ]
+        self.assertEqual(counted(lines), (1, 0))
+
+    def test_a_node_test_whose_subtests_were_all_skipped_reads_as_skipped_like_a_suite(self):
+        # The spec reporter prints it exactly like a suite: fewer passed tests shown, never more.
+        lines = ["▶ parent", "  ﹣ sub (0.043375ms) # SKIP", "✔ parent (0.164416ms)"]
+        self.assertEqual(counted(lines), (1, 1))
+
     def test_a_node_suite_with_a_test_that_ran_is_a_passed_one(self):
         lines = ["▶ parser", "  ✔ a (0.442ms)", "  ﹣ b (0.047083ms) # SKIP", "✔ parser (0.857ms)"]
         self.assertEqual(counted(lines), (1, 0))

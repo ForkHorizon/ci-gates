@@ -202,9 +202,9 @@ class TestCounter:
 
     def __init__(self, total: int | None = None) -> None:
         self.done, self.total, self.runner, self.binary, self.previous = 0, total or 0, "", "", ""
-        # Of `done`: finished without running (ignored, skipped, todo). Of the node suite being read: whether
-        # each of its own tests was skipped.
-        self.skipped, self.suite = 0, set()
+        # Of `done`: finished without running (ignored, skipped, todo). Of the node suite being read: the indent of
+        # each inner result not yet folded into its parent, and whether it was skipped.
+        self.skipped, self.suite = 0, []
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
@@ -216,13 +216,13 @@ class TestCounter:
             return compiled
         runner, count, skipped = summary(line) or (finished_runner(line), 1, int(bool(SKIPPED.search(line))))
         if not runner and line[:1].isspace() and finished_runner(line.strip()) == "node test":
-            self.suite.add(bool(SKIPPED.search(line.strip())))  # indented: a test of a node suite, not counted itself
+            self._nest(line)  # indented: a test inside a node suite or test, not counted itself
         # node's closing "failing tests:" list repeats each failure under a "test at <file>:<line>" line.
         recap, self.previous = self.previous.startswith("test at "), line
         if not runner or (runner == "node test" and recap):
             return None
-        if runner == "node test":  # a suite whose own tests were all skipped passed nothing
-            skipped, self.suite = int(skipped or self.suite == {True}), set()
+        if runner == "node test":  # a suite whose inner tests were all skipped passed nothing
+            skipped = int(self._all_skipped(0) or skipped)
         self.done, self.skipped, self.runner = self.done + count, self.skipped + skipped, runner
         if runner == "pytest":  # its plugin already reports live, with pytest's own total: no second total
             return None
@@ -232,6 +232,19 @@ class TestCounter:
         if self.total >= self.done:  # a total below the count would be a lie; show the count alone
             payload["total"] = self.total
         return payload
+
+    def _nest(self, line: str) -> None:
+        indent = len(line) - len(line.lstrip())
+        inner = self._all_skipped(indent)  # a nested suite closes after its own tests
+        self.suite.append((indent, inner or bool(SKIPPED.search(line.strip()))))
+
+    def _all_skipped(self, indent: int) -> bool:
+        """Whether the results nested deeper than `indent` were all skipped; folds them into the line that closes them.
+        ponytail: the spec reporter prints a test with subtests like a suite, so one whose subtests were all skipped
+        reads as skipped too, though its own body ran: fewer passed tests shown, never more."""
+        inner = [skipped for depth, skipped in self.suite if depth > indent]
+        self.suite = [entry for entry in self.suite if entry[0] <= indent]
+        return bool(inner) and all(inner)
 
 
 class MarkerTail:
