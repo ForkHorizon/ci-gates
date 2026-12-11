@@ -50,6 +50,9 @@ def tests_passed(done: int, expected: int, skipped: int = 0) -> str:
     return f"{passed} tests passed{f', {skipped} skipped' if skipped else ''}{fewer}"
 
 
+tests_passed.__test__ = False  # imported into a test module it is not a test: pytest collects names starting "test"
+
+
 def check_result(check_id: str, outcome: int, output: str, tests: tuple[int, ...] = (0, 0)) -> dict:
     """The result item for one check. A pass says how many tests ran; a failure carries a digest line, or a cleaned
     excerpt when no format matched."""

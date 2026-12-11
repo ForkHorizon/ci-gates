@@ -36,6 +36,12 @@ class SkippedCountTests(unittest.TestCase):
             "node tap todo": "not ok 3 - todo one # TODO",
             "node spec skip": "﹣ skipped one (0.044833ms) # SKIP",
             "node spec todo": "⚠ todo one (0.060667ms) # TODO",
+            "node spec skip with a reason": "﹣ skip reason (0.03ms) # needs the network",
+            "node spec todo with a reason": "⚠ todo reason failing (0.07ms) # fix later",
+            "node tap skip with a reason": "ok 4 - skip reason # SKIP needs the network",
+            "unittest expected failure": "test_xf (test_m.T.test_xf) ... expected failure",
+            "xcodebuild": "Test Case '-[ProbeTests.ProbeTests testSkipped]' skipped (0.000 seconds).",
+            "swift testing": '➜ Test swiftDisabled() skipped: "not yet"',
         }
         for name, line in lines.items():
             with self.subTest(name):
@@ -52,6 +58,25 @@ class SkippedCountTests(unittest.TestCase):
             "✔ b (0.1ms)",
         ]
         self.assertEqual(counted(lines), (7, 0))
+
+    def test_a_test_that_ran_is_not_skipped_for_what_its_name_says(self):
+        lines = [
+            "✔ keeps # TODO markers (0.1ms)",
+            "ok 3 - keeps \\# TODO markers",  # tap escapes a # in a name
+            "test_us (test_m.T.test_us) ... unexpected success",
+        ]
+        self.assertEqual(counted(lines), (3, 0))
+
+    def test_lines_of_other_tools_are_no_tests(self):
+        lines = [
+            "✖ 2 problems (0 errors, 2 warnings)",  # eslint
+            "➜ Explicit dependency on target 'Probe' in project 'Probe'",  # swift build
+            "⚠ deprecated option (use --new)",
+        ]
+        self.assertEqual(counted(lines), (0, 0))
+
+    def test_the_count_helper_imported_here_is_not_collected_by_pytest_as_a_test(self):
+        self.assertIs(tests_passed.__test__, False)
 
     def test_vitest_summary_tells_passed_from_skipped_and_todo(self):
         cases = {
@@ -117,6 +142,8 @@ class CheckDetailTests(unittest.TestCase):
 
     def test_a_check_that_runs_no_tests_keeps_an_empty_detail(self):
         self.assertEqual(self.check("rust-quality", printing("all good"))["detail"], "")
+        self.assertEqual(self.check("python-quality", printing("all good"))["detail"], "")
+        self.assertEqual(self.check("code-linter", printing("all good"))["detail"], "")
 
     def test_a_failed_test_check_keeps_its_failure_and_not_the_unknown_count(self):
         result = self.check("project-tests", [sys.executable, "-c", "import sys; print('boom'); sys.exit(1)"])

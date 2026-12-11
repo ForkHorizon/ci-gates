@@ -62,14 +62,19 @@ def marker_event(check: str, payload: dict) -> dict:
 FINISHED = (
     ("cargo test", re.compile(r"^test \S.* \.\.\. (?:ok|FAILED|ignored)\b")),
     ("go test", re.compile(r"^--- (?:PASS|FAIL|SKIP): ")),  # indented lines are subtests
-    ("unittest", re.compile(r"^\S.* \.\.\. (?:ok|FAIL|ERROR|skipped\b)")),
-    ("xcodebuild", re.compile(r"^Test [Cc]ase '.*' (?:passed|failed)")),
-    ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after ")),  # not issues, not the summary
-    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖﹣⚠] .* \(\d")),
+    ("unittest", re.compile(r"^\S.* \.\.\. (?:ok|FAIL|ERROR|skipped\b|expected failure|unexpected success)")),
+    ("xcodebuild", re.compile(r"^Test [Cc]ase '.*' (?:passed|failed|skipped)")),
+    # Not issues, not the run's summary.
+    ("swift test", re.compile(r"^[✔✘] Test (?!run with ).* (?:passed|failed) after |^➜ Test .* skipped")),
+    ("node test", re.compile(r"^(?:ok|not ok) \d+ - |^[✔✖﹣⚠] .* \(\d[\d.]*ms\)")),  # not eslint's "✖ 2 problems (0"
 )
-# Of those, the tests whose body never ran or whose failure does not count: Rust #[ignore], go t.Skip,
-# unittest skips, node's skip and todo. They finish the run's count but are not passed tests.
-SKIPPED = re.compile(r" \.\.\. (?:ignored|skipped)\b|^--- SKIP: | # (?:SKIP|TODO)\b")
+# Of those, the tests whose body never ran or whose failure does not count: Rust #[ignore], go t.Skip, unittest
+# skips and expected failures, XCTSkip, disabled swift tests, node's skip and todo (its spec reporter marks them
+# by the symbol alone when a reason is given). They finish the run's count but are not passed tests.
+SKIPPED = re.compile(
+    r" \.\.\. (?:ignored|skipped|expected failure)\b|^--- SKIP: |^Test [Cc]ase '.*' skipped|^➜ Test "
+    r"|^(?:not )?ok \d+ - .* # (?:SKIP|TODO)\b|^[﹣⚠] "
+)
 # Runners counted from the summary that closes their run, because they print no line per test when their output
 # is not a terminal. vitest: "Tests  5 failed | 9 passed | 2 skipped (16)". pytest: "== 2 passed, 1 skipped in 0.01s ==".
 VITEST_SUMMARY = re.compile(r"^\s*Tests\s+(?P<parts>\d+ \w+.*)\((?P<count>\d+)\)\s*$")
@@ -77,10 +82,13 @@ PYTEST_SUMMARY = re.compile(r"^(?:=+ )?(?P<parts>\d+ [a-z]+[a-z, \d]*) in \d[\d.
 RESULT = re.compile(r"(\d+) ([a-z]+(?: [a-z]+)*)")
 PYTEST_RAN, PYTEST_SKIPPED = {"passed", "failed", "xpassed"}, {"skipped", "xfailed"}
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
+MAX_SUMMARY = 400  # no summary is longer; a longer line would only cost the patterns above time
 
 
 def summary(line: str) -> tuple[str, int, int] | None:
     """(runner, finished tests, how many of them were skipped) when `line` closes a vitest or pytest run."""
+    if len(line) > MAX_SUMMARY:
+        return None
     plain = COLOR.sub("", line)
     found = VITEST_SUMMARY.match(plain)
     if found:  # whatever is neither passed nor failed (skipped, todo) did not run
@@ -279,7 +287,10 @@ class MarkerTail:
             last = None
             for raw in lines:
                 text = raw.decode("utf-8", errors="replace")
-                payload = parse_marker(text) or self.counter.feed(text)
+                payload = parse_marker(text)
+                if payload and payload["step"] == "pytest":
+                    self.counter.total = 0  # pytest's own total is on screen: no remembered one beside it
+                payload = payload or self.counter.feed(text)
                 last = payload or last
             if last:  # only the newest of a burst: the screen cannot show more than that anyway
                 emit(marker_event(CURRENT["check"], last))

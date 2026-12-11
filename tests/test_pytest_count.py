@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace as Obj
 from unittest import mock
 
+from scripts import ci_scope_activity as activity
 from scripts import ci_scope_run as run
 from scripts.ci_scope_activity import TestCounter
 
@@ -54,6 +55,31 @@ class PytestSummaryTests(unittest.TestCase):
         for line in lines:
             with self.subTest(line):
                 self.assertEqual(counted(line), (0, 0))
+
+    def test_a_line_too_long_to_be_a_summary_is_not_parsed(self):
+        # The summary patterns backtrack; a huge line must not reach them (it would hold up the gate's stop).
+        warnings = ", 1 warning" * 100
+        self.assertEqual(counted(f"1 passed{warnings} in 0.01s"), (0, 0))
+        self.assertEqual(counted(f"      Tests  1 passed{' | 1 skipped' * 100} (101)"), (0, 0))
+        self.assertEqual(counted("1 passed, 1 warning in 0.01s"), (1, 0))
+
+    def test_another_runners_line_in_a_pytest_run_brings_no_second_total(self):
+        # The remembered total (9) counts pytest's tests; beside pytest's own total (2) it would change the bar.
+        with (
+            tempfile.TemporaryFile() as sink,
+            mock.patch.dict(activity.CURRENT, {"check": "", "command": ""}),
+            mock.patch.object(activity, "emit") as emit,
+        ):
+            tail = activity.MarkerTail(sink.fileno(), 9)
+            for line in (MARKER.format(1), "test_helper (m.C) ... ok", MARKER.format(2)):
+                sink.write(f"{line}\n".encode())
+                sink.flush()
+                tail._read()
+        events = [call.args[0] for call in emit.call_args_list]
+        self.assertEqual(
+            [(event["step"], event.get("total")) for event in events],
+            [("pytest", 2), ("unittest", None), ("pytest", 2)],
+        )
 
     def test_the_summary_adds_no_live_event_of_its_own(self):
         counter = TestCounter(9)  # the plugin already reports live; a remembered total here would change the bar
