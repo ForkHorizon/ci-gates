@@ -99,10 +99,46 @@ class SkippedCountTests(unittest.TestCase):
         ]
         self.assertEqual(counted(lines), (1, 0))
 
+    def test_a_test_after_a_nested_suite_of_skipped_tests_is_judged_on_its_own(self):
+        lines = [
+            "▶ outer",
+            "  ▶ deep",
+            "    ﹣ s (0.1ms) # SKIP",
+            "  ✔ deep (0.2ms)",
+            "  ✔ ran (0.1ms)",
+            "✔ outer (1ms)",
+        ]
+        self.assertEqual(counted(lines), (1, 0))
+
     def test_a_node_test_whose_subtests_were_all_skipped_reads_as_skipped_like_a_suite(self):
         # The spec reporter prints it exactly like a suite: fewer passed tests shown, never more.
         lines = ["▶ parent", "  ﹣ sub (0.043375ms) # SKIP", "✔ parent (0.164416ms)"]
         self.assertEqual(counted(lines), (1, 1))
+
+    def test_what_is_kept_of_a_node_suite_never_decides_a_later_test(self):
+        older_node = [
+            "▶ parser",
+            "  ﹣ a (0.2ms) # SKIP",
+            "▶ parser (0.6ms)",
+            "✔ plain (0.03ms)",
+        ]  # suite close not counted
+        self.assertEqual(counted(older_node), (1, 0))
+        tap_failure_text = [
+            "not ok 1 - flaky # TODO fix",
+            "  error: |-",
+            "      ﹣ fake (1ms) # SKIP",
+            "# Subtest: real",
+            "ok 2 - real",
+        ]
+        self.assertEqual(counted(tap_failure_text), (2, 1))
+        recap_then_next_run = [
+            "✖ failing tests:",
+            "test at a.test.mjs:4:1",
+            "✖ bad (0.3ms)",
+            "      ﹣ fake (1ms) # SKIP",
+            "✔ next run's test (0.1ms)",
+        ]
+        self.assertEqual(counted(recap_then_next_run), (1, 0))
 
     def test_a_node_suite_with_a_test_that_ran_is_a_passed_one(self):
         lines = ["▶ parser", "  ✔ a (0.442ms)", "  ﹣ b (0.047083ms) # SKIP", "✔ parser (0.857ms)"]
