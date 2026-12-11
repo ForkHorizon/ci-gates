@@ -191,7 +191,7 @@ class TestCounter:
         runner, count, skipped = summary(line) or (finished_runner(line), 1, int(bool(SKIPPED.search(line))))
         # node's closing "failing tests:" list repeats each failure under a "test at <file>:<line>" line.
         recap, self.previous = self.previous.startswith("test at "), line
-        self._track_suite(line, runner == "node test" and not recap)
+        self._track_suite(line)
         if not runner or (runner == "node test" and recap):
             return None
         if runner == "node test":  # a suite whose inner tests were all skipped passed nothing
@@ -206,17 +206,20 @@ class TestCounter:
             payload["total"] = self.total
         return payload
 
-    def _track_suite(self, line: str, counted_node: bool) -> None:
-        """Keeps the indented results of an open node suite (spec `▶ name`, tap `# Subtest: name`); any other line at
-        column 0 closes it, so text that was not inside a suite (an error message) never decides how a test counts."""
+    def _track_suite(self, line: str) -> None:
+        """Keeps the indented results of an open node suite (spec `▶ name`, tap `# Subtest: name`). node's closing
+        summary and failure list close it, so an error message there never decides how a test counts; what a test
+        prints at column 0 (a log line, a warning) does not."""
         inner = line.strip()
         if line[:1].isspace() and finished_runner(inner) == "node test":  # a test inside a suite, not counted itself
             # tap indents only subtest results; a spec-form line counts only inside an opened `▶` suite
             if self.suite is not None or inner.startswith(("ok ", "not ok ")):
                 self.suite = self.suite or []
                 self._nest(line)
-        elif line[:1].strip() and not counted_node:
-            self.suite = [] if line.startswith(("▶ ", "# Subtest: ")) else None
+        elif line.startswith(("▶ ", "# Subtest: ")):
+            self.suite = []
+        elif line.startswith(("\u2139 ", "✖ failing tests:", "test at ")):  # node's closing summary and failure list
+            self.suite = None
 
     def _nest(self, line: str) -> None:
         indent = len(line) - len(line.lstrip())

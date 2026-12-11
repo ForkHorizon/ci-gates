@@ -97,6 +97,9 @@ class PytestRunTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.spec = Obj(id="python-pytest", type="python-pytest")
+        current = mock.patch.dict(run.CURRENT, {"check": "", "command": ""})  # a run sets the command label globally
+        current.start()
+        self.addCleanup(current.stop)
 
     def run_check(self, command, **env):
         err = io.StringIO()

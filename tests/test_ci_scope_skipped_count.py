@@ -140,6 +140,42 @@ class SkippedCountTests(unittest.TestCase):
         ]
         self.assertEqual(counted(recap_then_next_run), (1, 0))
 
+    def test_nodes_closing_summary_ends_a_suite_left_open_so_a_later_run_is_not_judged_by_it(self):
+        lines = [
+            "▶ s",
+            "  ✔ a (1ms)",
+            "▶ s (2ms)",  # an older node closes a spec suite like this: it is not counted, the suite stays open
+            "\u2139 tests 1",
+            "\u2716 failing tests:",
+            "test at a.test.mjs:1:1",
+            "\u2716 bad (0.3ms)",
+            "      \ufe63 fake (1ms) # SKIP",  # error text of the failure above
+            "\u2714 next run's test (0.1ms)",
+        ]
+        self.assertEqual(counted(lines), (1, 0))
+
+    def test_what_a_test_prints_at_column_0_inside_a_suite_does_not_end_it(self):
+        spec = ["▶ after-log", "  ﹣ z (0.032ms) # SKIP", "teardown", "✔ after-log (150.478833ms)"]
+        warning = [
+            "▶ s",
+            "  ﹣ z (0.03ms) # SKIP",
+            "(node:123) Warning: something",
+            "  ⚠ t (0.1ms) # TODO",
+            "✔ s (1ms)",
+        ]
+        tap = [
+            "# Subtest: tap-wrong-skip",
+            "    # Subtest: p",
+            "    ok 1 - p",
+            "# todo2 log",
+            "    # Subtest: t2",
+            "    ok 2 - t2 # TODO",
+            "ok 2 - tap-wrong-skip",
+        ]
+        self.assertEqual(counted(spec), (1, 1))
+        self.assertEqual(counted(warning), (1, 1))
+        self.assertEqual(counted(tap), (1, 0))
+
     def test_a_node_suite_with_a_test_that_ran_is_a_passed_one(self):
         lines = ["▶ parser", "  ✔ a (0.442ms)", "  ﹣ b (0.047083ms) # SKIP", "✔ parser (0.857ms)"]
         self.assertEqual(counted(lines), (1, 0))
@@ -191,6 +227,9 @@ class CheckDetailTests(unittest.TestCase):
         cache = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": folder.name})
         cache.start()
         self.addCleanup(cache.stop)
+        current = mock.patch.dict(run.CURRENT, {"check": "", "command": ""})  # a run sets the command label globally
+        current.start()
+        self.addCleanup(current.stop)
 
     def check(self, kind, command):
         return run._run_spec(Obj(id="tests", type=kind), [command], self.root, run.run_command)
