@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -155,8 +156,9 @@ def _go_quality(workdir: Path) -> list[list[str]]:
     return commands
 
 
-def _server_defined(check: CheckSpec, root: Path) -> list[list[str]]:
+def _server_defined(check: CheckSpec, root: Path, revisions: tuple[str, str]) -> list[list[str]]:
     if check.type == "project-tests":
+        os.environ.update(CI_SCOPE_BASE_SHA=revisions[0], CI_SCOPE_HEAD_SHA=revisions[1])  # env: command text is a key
         return [["/bin/sh", "-c", str(check.params["command"])]]
     return _rust_quality(root, check.workdir)
 
@@ -266,7 +268,7 @@ def commands_for(
     event: str = "pull_request",
 ) -> list[list[str]]:
     if check.type in {"rust-quality", "project-tests"}:
-        return _server_defined(check, root)
+        return _server_defined(check, root, revisions)
     if check.type == "code-linter":
         commands = _code_linter(check, root, gates, revisions, event)
     elif check.type == "python-quality":
