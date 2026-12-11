@@ -154,6 +154,20 @@ class SkippedCountTests(unittest.TestCase):
         ]
         self.assertEqual(counted(lines), (1, 0))
 
+    def test_a_counted_node_line_ends_its_suite_so_later_indented_text_is_not_kept(self):
+        lines = ["▶ s", "  ✔ in (1ms)", "✔ s (1ms)", "  ﹣ quoted (1ms) # SKIP", "✔ b (1ms)"]
+        self.assertEqual(counted(lines), (2, 0))
+
+    def test_a_large_node_suite_keeps_one_entry_per_depth_not_one_per_test(self):
+        # One entry per result made every result scan them all: 100,000 results took over a minute.
+        counter = TestCounter()
+        lines = ["# Subtest: s", *(f"    ok {n} - x{n} # SKIP" for n in range(1, 5001)), "    ok 5001 - ran"]
+        for line in lines:
+            counter.feed(line)
+        self.assertEqual(counter.suite, [(4, False)])
+        counter.feed("ok 1 - s")
+        self.assertEqual((counter.done, counter.skipped), (1, 0))
+
     def test_what_a_test_prints_at_column_0_inside_a_suite_does_not_end_it(self):
         spec = ["▶ after-log", "  ﹣ z (0.032ms) # SKIP", "teardown", "✔ after-log (150.478833ms)"]
         warning = [

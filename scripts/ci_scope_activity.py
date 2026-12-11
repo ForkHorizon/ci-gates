@@ -176,8 +176,8 @@ class TestCounter:
 
     def __init__(self, total: int | None = None) -> None:
         self.done, self.total, self.runner, self.binary, self.previous = 0, total or 0, "", "", ""
-        # Of `done`: finished without running (ignored, skipped, todo). Of an open node suite: (indent, skipped) of
-        # each inner result not yet folded into its parent; None while no suite is open.
+        # Of `done`: finished without running (ignored, skipped, todo). Of an open node suite: (indent, all skipped)
+        # for each depth of inner results not yet folded into their parent; None while no suite is open.
         self.skipped, self.suite = 0, None
 
     def feed(self, line: str) -> dict | None:
@@ -223,15 +223,20 @@ class TestCounter:
 
     def _nest(self, line: str) -> None:
         indent = len(line) - len(line.lstrip())
-        inner = self._all_skipped(indent)  # a nested suite closes after its own tests
-        self.suite.append((indent, inner or bool(SKIPPED.search(line.strip()))))
+        skipped = self._all_skipped(indent) or bool(
+            SKIPPED.search(line.strip())
+        )  # a nested suite closes after its tests
+        if self.suite and self.suite[-1][0] == indent:  # one entry per depth: whether all results at it were skipped
+            skipped = self.suite.pop()[1] and skipped
+        self.suite.append((indent, skipped))
 
     def _all_skipped(self, indent: int) -> bool:
         """Whether the results nested deeper than `indent` were all skipped; folds them into the line that closes them,
         so a later test at that depth is judged on its own. ponytail: the spec reporter prints a test with subtests like
         a suite, so one whose subtests were all skipped reads as skipped too, though its body ran: never more passed."""
-        inner = [skipped for depth, skipped in self.suite or () if depth > indent]
-        self.suite = [entry for entry in self.suite or () if entry[0] <= indent]
+        inner = []  # the kept depths only grow towards the end, so the deeper ones are popped from there
+        while self.suite and self.suite[-1][0] > indent:
+            inner.append(self.suite.pop()[1])
         return bool(inner) and all(inner)
 
 
