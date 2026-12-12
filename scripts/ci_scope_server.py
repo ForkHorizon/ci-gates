@@ -65,6 +65,12 @@ def canonical_config(config: dict) -> str:
     return json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
 
 
+def _device_file(path: Path) -> dict:
+    if path.stat().st_mode & 0o077:
+        raise CliError(f"{path} must not be readable by other users (chmod 600)")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def device_settings(environ: dict[str, str] | None = None, home: Path | None = None) -> tuple[str, str]:
     env = os.environ if environ is None else environ
     url, token = env.get("CI_SCOPE_URL", ""), env.get("CI_SCOPE_CONFIG_TOKEN", "")
@@ -72,13 +78,33 @@ def device_settings(environ: dict[str, str] | None = None, home: Path | None = N
         path = (home or Path.home()) / ".config/ci-scope/device.json"
         if not path.is_file():
             raise ServerUnavailableError(f"this device is not set up: missing {path}")
-        if path.stat().st_mode & 0o077:
-            raise CliError(f"{path} must not be readable by other users (chmod 600)")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = _device_file(path)
         url, token = str(data.get("url", "")), str(data.get("token", ""))
     if not url.startswith("https://") and not url.startswith("http://localhost"):
         raise CliError("the CI Scope server URL must use https")
     return url.rstrip("/"), token
+
+
+def agent_settings(environ: dict[str, str] | None = None, home: Path | None = None) -> tuple[str, str, str]:
+    """`device_settings` plus the agent token ("" when this device has none: read commands still work)."""
+    env = os.environ if environ is None else environ
+    url, token = device_settings(env, home)
+    agent = env.get("CI_SCOPE_AGENT_TOKEN", "")
+    path = (home or Path.home()) / ".config/ci-scope/device.json"
+    if not agent and path.is_file():
+        try:
+            agent = str(_device_file(path).get("agentToken", "") or "")
+        except (CliError, AttributeError, OSError, ValueError):
+            # Reachable only when the URL and read token came from the environment (device_settings already read a
+            # bad file otherwise): read commands go on, and the token of an unsafe file is never used.
+            agent = ""
+    return url, token, agent
+
+
+def require_agent_token(agent_token: str) -> str:
+    if not agent_token:
+        raise CliError("this device has no agent token (agentToken in ~/.config/ci-scope/device.json)")
+    return agent_token
 
 
 def _not_found_message(error: urllib.error.HTTPError) -> str:

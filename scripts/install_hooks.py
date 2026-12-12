@@ -38,7 +38,7 @@ def install(hooks_dir: Path, gates: Path = GATES, *, set_config: bool = True) ->
     if set_config and current and Path(current).expanduser().resolve() != hooks_dir.resolve():
         raise InstallError(f"core.hooksPath is already set to {current}; not overwriting it")
     hooks_dir.mkdir(parents=True, exist_ok=True)
-    for name in (*HOOKS, "ci-scope-check"):
+    for name in (*HOOKS, "ci-scope-check", "ci-scope"):
         existing = hooks_dir / name
         if existing.exists() and not _written_by_ci_scope(existing):
             raise InstallError(f"{existing} already exists and was not written by CI Scope; not overwriting it")
@@ -59,13 +59,42 @@ def install(hooks_dir: Path, gates: Path = GATES, *, set_config: bool = True) ->
     return written
 
 
+def install_agent_cli(hooks_dir: Path, gates: Path = GATES, bin_dir: Path | None = None) -> list[Path]:
+    """Write the `ci-scope` wrapper beside `ci-scope-check`, and link it from ~/.local/bin when that folder exists
+    and the name is free or already ours. Refuses to overwrite a wrapper CI Scope did not write."""
+    wrapper = (hooks_dir / "ci-scope").absolute()
+    if wrapper.exists() and not _written_by_ci_scope(wrapper):
+        raise InstallError(f"{wrapper} already exists and was not written by CI Scope; not overwriting it")
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    script = shlex.quote(str(gates / "scripts/ci_scope_agent_cli.py"))
+    # Written beside and renamed over: a crash never leaves a half file that later installs refuse as foreign.
+    partial = wrapper.with_name(".ci-scope.partial")
+    partial.write_text(f'#!/bin/sh\n# ci-scope-managed-hook\nexec python3 {script} "$@"\n', encoding="utf-8")
+    partial.chmod(0o755)
+    os.replace(partial, wrapper)
+    written = [wrapper]
+    folder = Path.home() / ".local/bin" if bin_dir is None else bin_dir
+    link = folder / "ci-scope"
+    if not folder.is_dir():
+        return written
+    if link.is_symlink() and link.resolve() == wrapper.resolve():
+        return [*written, link]
+    try:
+        link.symlink_to(wrapper)  # refuses a name that is taken, so a foreign file or link is left alone
+    except OSError as error:  # the link is a convenience: the hooks and wrappers are already in place
+        print(f"install_hooks: could not link {link}: {error.strerror}", file=sys.stderr)
+        return written
+    return [*written, link]
+
+
 def main(argv: list[str]) -> int:
     hooks_dir = (
         Path(argv[0]) if argv else Path(os.environ.get("CI_SCOPE_HOOKS_DIR", Path.home() / ".config/ci-scope/hooks"))
     )
     try:
         written = install(hooks_dir)
-    except InstallError as error:
+        written += install_agent_cli(hooks_dir)
+    except (InstallError, OSError) as error:
         print(f"install_hooks: {error}", file=sys.stderr)
         return 2
     print(f"Installed {len(written)} files in {hooks_dir}")
