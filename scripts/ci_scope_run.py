@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
+    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
+    from command_output import check_env
     from ci_scope_adapters import commands_for, skip_reason
     from cargo_test_total import listed_total
     from remembered_total import remember_total, remembered_total
@@ -24,8 +25,11 @@ try:
     from legacy_gates import legacy_gate_workflows
     from protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
+    from step_counter import StepCounter
+    from step_plan import ACTIVE, StepPlan, check_steps
 except ModuleNotFoundError:
-    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, listen_env, without_redraws
+    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
+    from .command_output import check_env
     from .ci_scope_adapters import commands_for, skip_reason
     from .cargo_test_total import listed_total
     from .remembered_total import remember_total, remembered_total
@@ -36,6 +40,8 @@ except ModuleNotFoundError:
     from .legacy_gates import legacy_gate_workflows
     from .protected_files import check_protected_files, select_protected_paths
     from .server_config import build_check_specs
+    from .step_counter import StepCounter
+    from .step_plan import ACTIVE, StepPlan, check_steps
 
 __all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
     "MAX_RAW_DETAIL",
@@ -119,35 +125,12 @@ def _wait_within_limits(process: subprocess.Popen, sink: tempfile._TemporaryFile
                 return
 
 
-# Repository-location variables git sets for a hook (`git rev-parse --local-env-vars`). Inherited by a check, they
-# point every `git` call in it at the hook's repository instead of the check's own working directory.
-GIT_LOCATION_VARS = (
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_DIR",
-    "GIT_GRAFT_FILE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_PREFIX",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_SHALLOW_FILE",
-    "GIT_WORK_TREE",
-)
-
-
-def _check_env(command: list[str]) -> dict[str, str]:
-    """This process's env without git's hook location variables; its tools report progress when listened to."""
-    return listen_env(command, {key: value for key, value in os.environ.items() if key not in GIT_LOCATION_VARS})
-
-
 def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
     # Output goes to a size-watched temporary file, so a noisy or hostile command cannot fill this process's memory.
-    env = _check_env(command)
-    total = listed_total(command, cwd, env) or remembered_total(command, cwd)
-    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), total) as tail:
+    env, plan = check_env(command), ACTIVE["plan"]
+    total = plan.exact_total() if plan else listed_total(command, cwd, env) or remembered_total(command, cwd)
+    counter = StepCounter(plan, cwd) if plan else None  # a check's step: counted towards the check's total
+    with tempfile.TemporaryFile() as sink, MarkerTail(sink.fileno(), total, counter) as tail:
         try:
             with started(command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, env=env) as process:
                 _wait_within_limits(process, sink)
@@ -157,7 +140,7 @@ def run_command(command: list[str], cwd: Path) -> tuple[int, str]:
         output = without_redraws(sink.read().decode("utf-8", errors="replace"))[-MAX_OUTPUT:]
     counter = tail.counter  # after the tail's last read: every test counted
     TESTS_RUN.update(done=counter.done, total=total or 0, **({"skipped": counter.skipped} if counter.skipped else {}))
-    if process.returncode == 0 and counter.done:
+    if not plan and process.returncode == 0 and counter.done:  # a step is remembered by StepPlan.end
         remember_total(command, cwd, counter.done)
     return process.returncode, output
 
@@ -220,18 +203,31 @@ def _only_runner_config(output: str) -> bool:
     return bool(rules) and all(rule in {"runner-config-changed", "test-build-config-changed"} for rule in rules)
 
 
-def _run_spec(spec, commands: list[list[str]], root: Path, runner: Runner) -> dict:
+def _run_spec(spec, commands: list[list[str]], root: Path, runner: Runner, plan: StepPlan | None = None) -> dict:
     """One check's result: skipped with the adapter's reason, or passed with its test count, or failed."""
     reason = skip_reason(commands)
     if reason:
         return {"id": spec.id, "status": "skipped", "detail": reason}
+    if plan:
+        plan.prepare(commands, check_env)
+    try:
+        return _run_commands(spec, commands, root, runner, plan)
+    finally:
+        ACTIVE["plan"] = None
+
+
+def _run_commands(spec, commands: list[list[str]], root: Path, runner: Runner, plan: StepPlan | None) -> dict:
     outcome, detail, done, expected, skipped = 0, "", 0, 0, 0
     for index, command in enumerate(commands, start=1):
         command_step(spec.id, index, len(commands), command)  # also marks the check running
+        if plan:
+            plan.begin(index - 1, root)
         TESTS_RUN.clear()
         code, output = runner(command, root)
+        if plan:
+            plan.end(code, TESTS_RUN.get("done", 0), TESTS_RUN.get("skipped", 0))
         done += TESTS_RUN.get("done", 0)
-        expected += max(TESTS_RUN.get("done", 0), TESTS_RUN.get("total", 0))
+        expected += max(TESTS_RUN.get("done", 0), TESTS_RUN.get("total", 0)) if TESTS_RUN.get("done") else 0
         skipped += TESTS_RUN.get("skipped", 0)
         if code != 0:
             outcome, detail = code, output
@@ -278,7 +274,8 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
             commands = commands_for(spec, root, request.gates, (base, head), request.event)
             if spec.type == "test-protection":
                 commands = _with_test_files(commands, test_files)
-            results.append(_run_spec(spec, commands, root, runner))
+            plan = StepPlan(repository, *check_steps(spec, commands))
+            results.append(_run_spec(spec, commands, root, runner, plan))
             if results[-1]["status"] == "failed" and spec.type == "test-protection" and request.event == "local":
                 _ask_owner(server, repository, test_files[1], results[-1])
             emit({"check": spec.id, "state": results[-1]["status"]})

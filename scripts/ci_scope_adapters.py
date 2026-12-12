@@ -159,7 +159,7 @@ def _go_quality(workdir: Path) -> list[list[str]]:
 def _server_defined(check: CheckSpec, root: Path, revisions: tuple[str, str]) -> list[list[str]]:
     if check.type == "project-tests":
         os.environ.update(CI_SCOPE_BASE_SHA=revisions[0], CI_SCOPE_HEAD_SHA=revisions[1])  # env: command text is a key
-        return [["/bin/sh", "-c", str(check.params["command"])]]
+        return [["/bin/sh", "-c", str(step["command"])] for step in check.params.get("steps") or [check.params]]
     return _rust_quality(root, check.workdir)
 
 

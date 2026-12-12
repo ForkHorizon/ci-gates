@@ -191,7 +191,8 @@ def counts(check: dict) -> str:
     current, total = (n if isinstance(n, int) else None for n in (check.get("current"), check.get("total")))
     if current is None and total is None:
         return ""
-    return f"[{'?' if current is None else current}{'' if total is None else f'/{total}'}]"
+    about = "\u2248" if check.get("approx") is True else ""  # part of the total is remembered, not listed
+    return f"[{'?' if current is None else current}{'' if total is None else f'/{about}{total}'}]"
 
 
 def age(ms: int) -> str:
