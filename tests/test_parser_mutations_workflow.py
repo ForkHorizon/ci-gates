@@ -11,7 +11,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "parser-mutations.yml"
 SETUP_PYTHON_SHA = "ece7cb06caefa5fff74198d8649806c4678c61a1"
 CHECKOUT_SHA = "d23441a48e516b6c34aea4fa41551a30e30af803"
 HELPER_SPEC = importlib.util.spec_from_file_location(
-    "parser_mutation_workflow_helper", ROOT / "tests" / "test_self_check_workflow.py"
+    "parser_mutation_workflow_helper", ROOT / "tests" / "workflow_commands.py"
 )
 assert HELPER_SPEC is not None
 assert HELPER_SPEC.loader is not None
