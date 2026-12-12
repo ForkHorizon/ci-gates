@@ -105,6 +105,33 @@ When a check fails, `scripts/explain-failure.py` sends the log tail and diff
 summary to the local Ollama and writes a "Why this failed" analysis. Advisory
 only: it never changes the verdict and silently skips if Ollama is unreachable.
 
+## `ci-scope`: the check of a commit, for AI agents
+
+`scripts/install_hooks.py` writes `~/.config/ci-scope/hooks/ci-scope` (and links it from `~/.local/bin` when that
+folder exists and the name is free) beside the existing `ci-scope-check`. It reads the CI Scope server only, never
+GitHub. Common flags: `--root <checkout>` (default: the current directory), `--repository owner/name`, `--head
+<full sha>`, `--json`. The first line is always `CI Scope: <STATE> — <detail>`, the last one `next: <what to do>`.
+
+| Command | What it does | Status |
+|---|---|---|
+| `ci-scope status` | Print the state of the check once | available |
+| `ci-scope wait [--timeout 540]` | Block until a final state or the timeout | not yet |
+| `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | not yet |
+| `ci-scope doctor [--restart-agent]` | Is the Mac agent alive | not yet |
+| `ci-scope hook stop\|pushed\|premerge` | Hook entry points | not yet |
+| `ci-scope bind`, `review --local`, `answer`, `evidence add` | Review engine | not yet |
+| `ci-scope connect` | Ask the owner to connect a repository | not yet |
+
+| State | Exit code |
+|---|---|
+| `PASSED` | 0 |
+| `FAILED`, `ENVIRONMENT-ERROR`, `CANCELLED`, `REJECTED`, `REVIEW` | 1 |
+| `ERROR` (usage, setup or server error) | 2 |
+| `QUEUED`, `RUNNING`, `AGENT-OFFLINE` | 3 |
+| `NEEDS-OWNER` | 4 |
+| `NOT-TRACKED` | 5 |
+| `INCOMPLETE` | 6 |
+
 ## Versioning
 
 The agent pins a full commit SHA of this repository, so a push here does not
