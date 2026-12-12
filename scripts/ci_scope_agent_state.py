@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -115,7 +117,10 @@ def _failed(job: dict, now: int, requests: list[dict]) -> Verdict:
     report, short = job.get("report") or {}, str(job.get("headSha", ""))[:7]
     mine = owner_requests_for(job, requests)
     failed = [str(c.get("id")) for c in report.get("checks") or [] if c.get("status") == "failed"]
+    # No failed check: the server stopped the run before any check ran, and its summary says why.
+    said = re.sub(r"^(?:CI Scope: [A-Z-]+ — )+", "", str(report.get("summary") or ""))
     detail = f"checks failed for {short}: {', '.join(failed)}" if failed else f"the check failed for {short}"
+    detail += f": {said}" if said and not failed else ""
     pending = [item for item in mine if item.get("status") == "pending"]
     if pending:
         found = max(pending, key=lambda item: item.get("id") or 0)
