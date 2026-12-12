@@ -132,6 +132,29 @@ GitHub. Common flags: `--root <checkout>` (default: the current directory), `--r
 | `NOT-TRACKED` | 5 |
 | `INCOMPLETE` | 6 |
 
+## Test steps and the live test count
+
+A project's tests lane on the CI Scope website is a list of steps `{name, runner, command}`, run in order, each in
+its own shell from the repository root; the first that fails ends the check. Runners: `cargo`, `pytest`,
+`unittest`, `vitest`, `node`, `go`, `swift`, `xcodebuild`, `gradle`, `other`. A config with only the older single
+`tests.command` runs it as one `other` step named `tests`.
+
+Just before each step runs, its total is asked from its runner while the agent listens (`cargo test -- --list`,
+`pytest --collect-only`, `vitest list`, `go test -list`, `swift test --list-tests`, `xcodebuild -enumerate-tests`,
+unittest loaded without running), so an earlier step can install what the listing needs. Before the runner, the
+step's command may only set up (`cd`, `export`, `set`, `NAME=value`, `source`; these run twice), and the runner's
+own command may only start with a launcher and its options (`env A=1`, `uv run --extra dev`, `python3 -m`, `npx`,
+`pnpm exec`, ...; not a script: `npm`, `pnpm`, `yarn` and `bun` need `exec`, `dlx` or `x`; no `-r`/`--workspaces`
+run over several packages); after it, only closing parentheses or the next command (`&&`, `||`, `;`), which the
+listing leaves out and which must not run the runner again. A listing gives up after 10 minutes. A redirect, pipe,
+comment or line continuation after the runner, a filter the listing ignores (`go test -run`/`-skip`/`-json`, `swift
+test --filter`, `xcodebuild -only-testing`), or anything but setup before it, is not listed. A bare `other` command
+still has its `cargo test` listed. Otherwise the total is the count of that step's last finished run on this Mac
+(`~/.cache/ci-scope/test-totals.json`, keyed by repository, lane and step name): a green run sets it (unless it
+counted nothing), a red run only raises it. The agent shows `tests 120/458 · core · cargo`, with `approx` (shown as
+`≈458`) when part of the total is remembered, and a compiler bar as `build 220/222`. Keep installs in their own
+`other` step before the test steps.
+
 ## Versioning
 
 The agent pins a full commit SHA of this repository, so a push here does not

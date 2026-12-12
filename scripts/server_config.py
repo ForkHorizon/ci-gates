@@ -11,8 +11,10 @@ from pathlib import Path
 
 try:
     from ci_scope_models import CheckSpec
+    from step_plan import lane_steps
 except ModuleNotFoundError:
     from .ci_scope_models import CheckSpec
+    from .step_plan import lane_steps
 
 EVENTS = ("pull_request", "merge_group", "push", "local")
 LANGUAGE_CHECKS = {
@@ -143,6 +145,11 @@ def build_check_specs(config: dict, config_dir: Path) -> list[CheckSpec]:
                 specs.append(_spec(check_type, check_type, speed="full"))
     if lanes["tests"]["enabled"]:
         specs.append(
-            _spec("project-tests", "project-tests", params={"command": lanes["tests"]["command"]}, speed="full")
+            _spec(
+                "project-tests",
+                "project-tests",
+                params={"command": lanes["tests"]["command"], "steps": lane_steps(lanes["tests"])},
+                speed="full",
+            )
         )
     return specs

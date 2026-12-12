@@ -16,10 +16,14 @@ from pathlib import Path
 
 try:
     from _progress import redact
+    from command_output import listen_env, without_redraws
     from runner_lines import SKIPPED, finished_runner, summary
 except ModuleNotFoundError:
     from ._progress import redact
+    from .command_output import listen_env, without_redraws
     from .runner_lines import SKIPPED, finished_runner, summary
+
+__all__ = ["listen_env", "without_redraws"]  # moved to command_output; callers still import them from here
 
 MARKER = "::ci-scope-progress::"
 # The check whose command is running (markers are credited to it) and, when the check runs several commands,
@@ -140,31 +144,6 @@ def command_step(check: str, index: int, total: int, command: list[str]) -> None
     emit({"check": check, "state": "running", "step": CURRENT["command"] or label})
 
 
-def without_redraws(text: str) -> str:
-    """Output without the progress lines a tool redrew in place (cargo's build bar ends each with a bare \r):
-    of each line only what follows its last bare \r. Linear, so one endless line cannot stall it."""
-    if "\r" not in text:
-        return text
-    lines = []
-    for line in text.split("\n"):
-        crlf = line.endswith("\r")
-        lines.append(line[: -1 if crlf else None].rsplit("\r", 1)[-1] + ("\r" if crlf else ""))
-    return "\n".join(lines)
-
-
-def listen_env(command: list[str], env: dict[str, str]) -> dict[str, str]:
-    """Makes the tools a command runs report progress: pytest "test n of total", cargo its build bar."""
-    if os.environ.get("CI_SCOPE_ACTIVITY") != "1":
-        return env
-    env.setdefault("CARGO_TERM_PROGRESS_WHEN", "always")  # also when the output is a file, not a terminal
-    env.setdefault("CARGO_TERM_PROGRESS_WIDTH", "200")
-    if any("pytest" in part for part in command):
-        env["CI_SCOPE_PYTEST_PROGRESS"] = "1"
-        env["PYTEST_ADDOPTS"] = f"{env.get('PYTEST_ADDOPTS', '')} -p ci_scope_pytest_progress".strip()
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent), env.get("PYTHONPATH")]))
-    return env
-
-
 class TestCounter:
     """Counts the finished tests in a command's output, so any project's test run can show "n done (of total)".
 
@@ -179,6 +158,19 @@ class TestCounter:
         # Of `done`: finished without running (ignored, skipped, todo). Of an open node suite: (indent, all skipped)
         # for each depth of inner results not yet folded into their parent; None while no suite is open.
         self.skipped, self.suite = 0, None
+
+    def marker(self, payload: dict) -> dict:
+        """A gate's own progress marker, as relayed."""
+        if payload["step"] == "pytest":
+            self.total = 0  # pytest's own total is on screen: no remembered one beside it
+        return payload
+
+    def event(self, payload: dict) -> dict:
+        return marker_event(CURRENT["check"], payload)
+
+    def tick(self, _final: bool = False) -> dict | None:
+        """Progress found outside the output (gradle's reports); `_final` once the command has ended."""
+        return None
 
     def feed(self, line: str) -> dict | None:
         binary = CARGO_BINARY.match(line)
@@ -243,9 +235,9 @@ class TestCounter:
 class MarkerTail:
     """Relays the markers a running command writes to its output file `fd`; `stop()` after the command ends."""
 
-    def __init__(self, fd: int, total: int | None = None) -> None:
+    def __init__(self, fd: int, total: int | None = None, counter: TestCounter | None = None) -> None:
         self.fd, self.offset, self.pending = fd, 0, b""
-        self.counter = TestCounter(total)
+        self.counter = counter or TestCounter(total)
         self.done = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
 
@@ -260,11 +252,15 @@ class MarkerTail:
             self.thread.join()
         elif self.thread.ident is None:  # nobody listens live (git hook, CLI): still count the tests once at the end
             self._read()
+        self.counter.tick(True)
 
     def _run(self) -> None:
         while True:
             finished = self.done.wait(POLL_SECONDS)
             self._read()  # one last pass after the command ended, so the final marker is not lost
+            found = self.counter.tick()
+            if found:
+                emit(self.counter.event(found))
             if finished:
                 return
 
@@ -279,10 +275,8 @@ class MarkerTail:
             for raw in lines:
                 text = raw.decode("utf-8", errors="replace")
                 payload = parse_marker(text)
-                if payload and payload["step"] == "pytest":
-                    self.counter.total = 0  # pytest's own total is on screen: no remembered one beside it
-                payload = payload or self.counter.feed(text)
+                payload = self.counter.marker(payload) if payload else self.counter.feed(text)
                 last = payload or last
             if last:  # only the newest of a burst: the screen cannot show more than that anyway
-                emit(marker_event(CURRENT["check"], last))
+                emit(self.counter.event(last))
             chunk = os.pread(self.fd, 1 << 16, self.offset)

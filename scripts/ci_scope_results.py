@@ -42,7 +42,7 @@ COUNT_UNKNOWN = "test count unknown: no test result was recognised in the output
 
 def tests_passed(done: int, expected: int, skipped: int = 0) -> str:
     """How many tests a passing check passed and skipped (`done` is both together), and how many fewer finished
-    than listed or than its last passing run."""
+    than its runner listed (a bare command outside a check: than its last passing run)."""
     if not done:
         return ""
     passed = f"{done - skipped} of {expected}" if done < expected else str(done - skipped)
