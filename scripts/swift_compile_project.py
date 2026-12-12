@@ -115,7 +115,10 @@ def derived_data_path(root: Path) -> Path:
 
 
 def xcodebuild_base_command(project: SwiftProject, config: dict, root: Path) -> list[str]:
-    command = ["xcodebuild", "-derivedDataPath", str(derived_data_path(root))]
+    command = ["xcodebuild"]
+    # xcodebuild refuses a second -derivedDataPath (exit 64), so the project's own wins.
+    if "-derivedDataPath" not in config.get("xcodebuild_arguments", []):
+        command.extend(["-derivedDataPath", str(derived_data_path(root))])
     if project.kind == "xcode-workspace":
         command.extend(["-workspace", project.project_path or ""])
     else:
