@@ -27,7 +27,7 @@ Actions workflows any more.
 | `rust-quality` | Rust lint and format checks. |
 | `forbidden-constructs`, `duplicate-blocks` | See below. |
 | `file-roles`, `agent-docs-stable`, `test-protection` | Repository policy checks. |
-| `project-tests` | The project's own test command. |
+| `project-tests` | The project's own test command. It sees `CI_SCOPE_BASE_SHA` and `CI_SCOPE_HEAD_SHA`, the commits being checked (for example `scripts/check-version.sh bump "$CI_SCOPE_BASE_SHA"`). |
 | `slop-review` | **Advisory, non-blocking.** Sends each changed file's diff to a local Ollama model to flag semantic AI-slop that linters miss, with a 3-vote adversarial refutation pass. Never affects the verdict. |
 
 Per-repo tuning stays in the project via config files:
