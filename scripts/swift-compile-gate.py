@@ -171,7 +171,7 @@ def build_command(root: Path, config: dict) -> list[str]:
     if project.kind == "spm":
         return ["swift", "build", *config["swift_build_arguments"]]
 
-    command = xcodebuild_base_command(project, config)
+    command = xcodebuild_base_command(project, config, root)
     command.extend(config["xcodebuild_arguments"])
     command.append("build")
     return command
