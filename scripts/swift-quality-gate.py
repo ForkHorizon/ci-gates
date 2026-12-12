@@ -146,7 +146,7 @@ def run_build(root: Path, config: dict) -> None:
         run(["swift", "build"], root)
         return
 
-    cmd = xcodebuild_base_command(project)
+    cmd = xcodebuild_base_command(project, root)
     cmd.append("build")
     run(cmd, root)
 
@@ -194,6 +194,8 @@ def run_dead_code(root: Path, config: dict) -> None:
             xcode_args.extend(["-destination", project.destination])
         if project.configuration:
             xcode_args.extend(["-configuration", project.configuration])
+        # ponytail: periphery passes its own -derivedDataPath (~/Library/Caches/com.github.peripheryapp, one reused
+        # folder per project+scheme) and xcodebuild rejects a second one; build ourselves + --skip-build if it grows.
         xcode_args.append("CODE_SIGNING_ALLOWED=NO")
     if project.kind == "spm":
         # Periphery reads the index store of SwiftPM's native build; newer toolchains default to another backend.

@@ -109,8 +109,13 @@ def detect_scheme(root: Path, flag: str, project_path: str) -> str:
     )
 
 
-def xcodebuild_base_command(project: SwiftProject, config: dict) -> list[str]:
-    command = ["xcodebuild"]
+def derived_data_path(root: Path) -> Path:
+    """Inside the checkout's .build, so the agent's disk guard counts it and git clean removes it."""
+    return root.resolve() / ".build" / "DerivedData"
+
+
+def xcodebuild_base_command(project: SwiftProject, config: dict, root: Path) -> list[str]:
+    command = ["xcodebuild", "-derivedDataPath", str(derived_data_path(root))]
     if project.kind == "xcode-workspace":
         command.extend(["-workspace", project.project_path or ""])
     else:
