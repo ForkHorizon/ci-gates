@@ -161,3 +161,4 @@ The agent pins a full commit SHA of this repository, so a push here does not
 change any verdict until the pin is moved. If a rollout misbehaves, move the pin
 back or revert the commit.
 
+This branch exercises the CI Scope CLI against its own pull request.
