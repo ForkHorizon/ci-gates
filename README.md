@@ -163,3 +163,4 @@ back or revert the commit.
 
 <!-- Temporary line for the Task 05 Go CLI live verification; this PR is closed unmerged. -->
 <!-- second commit for the cancel check -->
+<!-- third commit, queued then cancelled -->
