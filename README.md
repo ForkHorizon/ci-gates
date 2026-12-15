@@ -107,17 +107,18 @@ only: it never changes the verdict and silently skips if Ollama is unreachable.
 
 ## `ci-scope`: the check of a commit, for AI agents
 
-`scripts/install_hooks.py` writes `~/.config/ci-scope/hooks/ci-scope` (and links it from `~/.local/bin` when that
-folder exists and the name is free) beside the existing `ci-scope-check`. It reads the CI Scope server only, never
+`scripts/install_hooks.py` builds the Go CLI into `~/.config/ci-scope/hooks/ci-scope` (and links it from `~/.local/bin` when that
+folder exists and the name is free) beside the existing `ci-scope-check`. Go must be installed when hooks are installed.
+It reads the CI Scope server only, never
 GitHub. Common flags: `--root <checkout>` (default: the current directory), `--repository owner/name`, `--head
 <full sha>`, `--json`. The first line is always `CI Scope: <STATE> — <detail>`, the last one `next: <what to do>`.
 
 | Command | What it does | Status |
 |---|---|---|
 | `ci-scope status` | Print the state of the check once | available |
-| `ci-scope wait [--timeout 540]` | Block until a final state or the timeout | not yet |
-| `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | not yet |
-| `ci-scope doctor [--restart-agent]` | Is the Mac agent alive | not yet |
+| `ci-scope wait [--timeout 540]` | Block until a final state or the timeout | available |
+| `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | available |
+| `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline | available |
 | `ci-scope hook stop\|pushed\|premerge` | Hook entry points | not yet |
 | `ci-scope bind`, `review --local`, `answer`, `evidence add` | Review engine | not yet |
 | `ci-scope connect` | Ask the owner to connect a repository | not yet |
@@ -131,6 +132,19 @@ GitHub. Common flags: `--root <checkout>` (default: the current directory), `--r
 | `NEEDS-OWNER` | 4 |
 | `NOT-TRACKED` | 5 |
 | `INCOMPLETE` | 6 |
+
+`wait` polls every 3 seconds and prints changes to progress. Give the Bash tool a timeout of 600000 ms
+when running it. It reports a final verdict within 5 seconds when server reads are prompt; slow server
+responses can extend that time. A wait that times out exits 3. Use `--json` to receive one object at the end
+of the wait.
+
+`rerun` and `cancel` use the agent token in `~/.config/ci-scope/device.json` (or
+`CI_SCOPE_AGENT_TOKEN`). An accepted action exits 0. Its first line tells you whether a job was requeued,
+asked to stop, or already in the requested state.
+
+`doctor` reports the last contact, launchd state, and up to 20 redacted lines from the agent error log.
+A restart requires an installed LaunchAgent and a heartbeat older than 120 seconds or 45 seconds of
+confirmed absent contact. Continuing server errors prevent a restart.
 
 ## Test steps and the live test count
 

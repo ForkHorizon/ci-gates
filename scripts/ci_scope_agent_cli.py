@@ -153,4 +153,10 @@ def main(argv: list[str], request: Request = default_request, clock: Callable[[]
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # The ci-scope command is the Go CLI; a direct legacy invocation builds and runs it.
+    try:
+        from ci_scope_go_cli import main as go_main
+    except ModuleNotFoundError:
+        from .ci_scope_go_cli import main as go_main
+
+    sys.exit(go_main(sys.argv[1:]))
