@@ -162,3 +162,4 @@ change any verdict until the pin is moved. If a rollout misbehaves, move the pin
 back or revert the commit.
 
 <!-- Temporary line for the Task 05 Go CLI live verification; this PR is closed unmerged. -->
+<!-- second commit for the cancel check -->
