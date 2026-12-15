@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,7 +82,10 @@ class AgentCliInstallTests(unittest.TestCase):
         self.assertEqual(install_hooks.main([str(self.hooks)]), 0)
         wrapper = self.hooks / "ci-scope"
         self.assertTrue(os.access(wrapper, os.X_OK))
-        self.assertIn("scripts/ci_scope_agent_cli.py", wrapper.read_text(encoding="utf-8"))
+        check = subprocess.run(
+            [wrapper], env={**os.environ, "CI_SCOPE_INSTALL_CHECK": "1"}, capture_output=True, text=True, check=True
+        )
+        self.assertEqual(check.stdout.strip(), "ci-scope-managed-hook")
         self.assertEqual(os.readlink(self.bin / "ci-scope"), str(wrapper))
         self.assertTrue((self.hooks / "ci-scope-check").exists())
         self.assertEqual(install_hooks.main([str(self.hooks)]), 0)
@@ -123,18 +127,16 @@ class AgentCliInstallTests(unittest.TestCase):
         ):
             self.assertEqual(install_hooks.main([str(self.hooks)]), 2)
 
-    def test_a_failed_write_never_leaves_a_half_wrapper(self):
+    def test_a_failed_build_never_replaces_the_installed_binary(self):
         install_hooks.install_agent_cli(self.hooks)
-        before = (self.hooks / "ci-scope").read_text(encoding="utf-8")
-        real = Path.write_text
-
-        def disk_full(path, text, **kwargs):
-            real(path, text[:10], **kwargs)
-            raise OSError(28, "No space left on device")
-
-        with mock.patch.object(Path, "write_text", disk_full), self.assertRaises(OSError):
+        before = (self.hooks / "ci-scope").read_bytes()
+        failed_build = subprocess.CompletedProcess(args=["go", "build"], returncode=1, stdout="", stderr="build failed")
+        with (
+            mock.patch.object(install_hooks.subprocess, "run", return_value=failed_build),
+            self.assertRaises(install_hooks.InstallError),
+        ):
             install_hooks.install_agent_cli(self.hooks, Path("/elsewhere"))
-        self.assertEqual((self.hooks / "ci-scope").read_text(encoding="utf-8"), before)
+        self.assertEqual((self.hooks / "ci-scope").read_bytes(), before)
         install_hooks.install_agent_cli(self.hooks)
         self.assertEqual(sorted(p.name for p in self.hooks.iterdir()), ["ci-scope"])
 

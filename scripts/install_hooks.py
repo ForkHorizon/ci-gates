@@ -9,6 +9,8 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 HOOKS = ("pre-commit", "pre-push")
@@ -27,9 +29,20 @@ def global_hooks_path() -> str:
 
 
 def _written_by_ci_scope(path: Path) -> bool:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = path.read_bytes().decode("utf-8", errors="replace")
     # The marker is in every file we write; the other two phrases cover files from the first release.
     return "ci-scope-managed-hook" in text or "install_hooks.py" in text or "ci_scope_cli.py" in text
+
+
+def install_built_cli(partial: Path, wrapper: Path) -> None:
+    try:
+        os.link(partial, wrapper)  # Atomically create an absent destination.
+    except FileExistsError:
+        if not wrapper.is_file() or not _written_by_ci_scope(wrapper):
+            raise InstallError(
+                f"{wrapper} already exists and was not written by CI Scope; not overwriting it"
+            ) from None
+        os.replace(partial, wrapper)
 
 
 def install(hooks_dir: Path, gates: Path = GATES, *, set_config: bool = True) -> list[Path]:
@@ -59,6 +72,17 @@ def install(hooks_dir: Path, gates: Path = GATES, *, set_config: bool = True) ->
     return written
 
 
+def _remove_stale_partials(hooks_dir: Path, max_age: float = 3600) -> None:
+    """Delete half-built binaries left by an install that was killed; a running build is far younger than an hour."""
+    for partial in hooks_dir.glob(".ci-scope.*.partial"):
+        try:
+            info = partial.lstat()
+            if stat.S_ISREG(info.st_mode) and time.time() - info.st_mtime > max_age:
+                partial.unlink()
+        except OSError:
+            continue
+
+
 def install_agent_cli(hooks_dir: Path, gates: Path = GATES, bin_dir: Path | None = None) -> list[Path]:
     """Write the `ci-scope` wrapper beside `ci-scope-check`, and link it from ~/.local/bin when that folder exists
     and the name is free or already ours. Refuses to overwrite a wrapper CI Scope did not write."""
@@ -66,12 +90,34 @@ def install_agent_cli(hooks_dir: Path, gates: Path = GATES, bin_dir: Path | None
     if wrapper.exists() and not _written_by_ci_scope(wrapper):
         raise InstallError(f"{wrapper} already exists and was not written by CI Scope; not overwriting it")
     hooks_dir.mkdir(parents=True, exist_ok=True)
-    script = shlex.quote(str(gates / "scripts/ci_scope_agent_cli.py"))
-    # Written beside and renamed over: a crash never leaves a half file that later installs refuse as foreign.
-    partial = wrapper.with_name(".ci-scope.partial")
-    partial.write_text(f'#!/bin/sh\n# ci-scope-managed-hook\nexec python3 {script} "$@"\n', encoding="utf-8")
-    partial.chmod(0o755)
-    os.replace(partial, wrapper)
+    _remove_stale_partials(hooks_dir)
+    # Build beside the final path and rename atomically so an interrupted update leaves the last working CLI.
+    fd, name = tempfile.mkstemp(prefix=".ci-scope.", suffix=".partial", dir=hooks_dir)
+    os.close(fd)
+    partial = Path(name)
+    try:
+        result = subprocess.run(
+            [
+                "go",
+                "build",
+                "-trimpath",
+                "-ldflags",
+                "-X main.installMarker=ci-scope-managed-hook",
+                "-o",
+                str(partial),
+                "./cmd/ci-scope",
+            ],
+            cwd=gates,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode:
+            raise InstallError("could not build the Go ci-scope CLI; install Go and retry")
+        partial.chmod(0o755)
+        install_built_cli(partial, wrapper)
+    finally:
+        partial.unlink(missing_ok=True)
     written = [wrapper]
     folder = Path.home() / ".local/bin" if bin_dir is None else bin_dir
     link = folder / "ci-scope"

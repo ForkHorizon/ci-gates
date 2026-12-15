@@ -18,6 +18,11 @@
       "speed": "fast"
     },
     {
+      "id": "go-quality",
+      "type": "go-quality",
+      "speed": "fast"
+    },
+    {
       "id": "forbidden-constructs",
       "type": "forbidden-constructs",
       "params": {"mode": "new"},
