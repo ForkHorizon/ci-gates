@@ -101,10 +101,9 @@ func waitLoop(opts options, t target, out io.Writer, services waitServices) int 
 			return output(out, verdict{state: "ERROR", detail: err.Error(), reason: "auth"}, &t, outputView{reply: reply, now: now.UnixMilli(), json: opts.json})
 		}
 		if err != nil || boolValue(reply["unavailable"]) || v.state == "ERROR" && v.reason == "server" {
-			if tracker.boundaryProbe == "NOT-TRACKED" {
-				return output(out, tracker.lastVerdict, &t, outputView{reply: tracker.lastReply, now: now.UnixMilli(), json: opts.json})
+			if v, done := tracker.failedPoll(started, now); done {
+				return output(out, v, &t, outputView{reply: tracker.lastReply, now: now.UnixMilli(), json: opts.json})
 			}
-			tracker.noteFailure(started)
 		} else {
 			tracker.lastReply = reply
 			tracker.boundaryProbe = ""
@@ -129,6 +128,16 @@ func finishWait(out io.Writer, opts options, t target, tracker *waitTracker, now
 		return output(out, v, &t, outputView{reply: tracker.lastReply, now: now.UnixMilli(), json: opts.json})
 	}
 	return stoppedWait(out, opts, t, tracker.lastVerdict, tracker.lastReply)
+}
+
+// failedPoll records a failed read. A failed final probe ends the wait with the window's verdict (never a second probe).
+func (w *waitTracker) failedPoll(started, now time.Time) (verdict, bool) {
+	if w.boundaryProbe != "" {
+		v, _ := w.graceVerdict(now)
+		return v, true
+	}
+	w.noteFailure(started)
+	return verdict{}, false
 }
 
 func (w *waitTracker) noteFailure(started time.Time) {
@@ -168,23 +177,24 @@ func timeoutVerdict(last verdict) verdict {
 
 func (w *waitTracker) pollBudget(deadline, now time.Time) time.Duration {
 	budget := deadline.Sub(now)
-	if !w.downSince.IsZero() {
-		return minDuration(budget, serverGrace-now.Sub(w.downSince))
-	}
+	// A known NOT-TRACKED keeps its 90 s window even while the server fails.
 	if w.lastVerdict.state == "NOT-TRACKED" {
-		return minDuration(budget, pushGrace-now.Sub(w.start))
+		budget = minDuration(budget, pushGrace-now.Sub(w.start))
+	}
+	if !w.downSince.IsZero() {
+		budget = minDuration(budget, serverGrace-now.Sub(w.downSince))
 	}
 	return budget
 }
 
 func (w *waitTracker) graceVerdict(now time.Time) (verdict, bool) {
-	if !w.downSince.IsZero() {
-		if now.Sub(w.downSince) >= serverGrace {
-			return verdict{state: "ERROR", detail: "the CI Scope server did not answer after 60 seconds", reason: "server"}, true
-		}
-		return verdict{}, false
+	if w.lastVerdict.state == "NOT-TRACKED" && now.Sub(w.start) >= pushGrace {
+		return w.lastVerdict, true
 	}
-	return w.lastVerdict, w.lastVerdict.state == "NOT-TRACKED" && now.Sub(w.start) >= pushGrace
+	if !w.downSince.IsZero() && now.Sub(w.downSince) >= serverGrace {
+		return verdict{state: "ERROR", detail: "the CI Scope server did not answer after 60 seconds", reason: "server"}, true
+	}
+	return verdict{}, false
 }
 
 func interruptedWait(out io.Writer, opts options, t target, job, reply map[string]any) int {
