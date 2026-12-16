@@ -171,7 +171,7 @@ root, `origin` slug, branch, head, push time, block count); files older than 7 d
   Codex cannot be woken, so `--agent codex` (or `--record-only`) only records.
 - `hook stop` blocks the end of a turn while a check of this session is queued, running or not registered yet
   (the first 90 s after a push), telling the agent to run `ci-scope wait --root ... --repository ... --head ...`
-  (Bash timeout 600000 ms). After 12 blocks for one check it lets the turn end with a note and keeps the check, so
+  (Bash timeout 600000 ms). After 7 blocks for one check it lets the turn end with a note and keeps the check, so
   its verdict is still shown at a later stop. A final verdict, or an owner request, is shown once. Any error, a
   slow server (3 s budget) or malformed input lets the turn end silently.
 
