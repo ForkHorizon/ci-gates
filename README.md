@@ -113,6 +113,13 @@ It reads the CI Scope server only, never
 GitHub. Common flags: `--root <checkout>` (default: the current directory), `--repository owner/name`, `--head
 <full sha>`, `--json`. The first line is always `CI Scope: <STATE> — <detail>`, the last one `next: <what to do>`.
 
+`scripts/install_hooks.py --agents` also registers `ci-scope hook pushed` and `ci-scope hook stop` in
+`~/.claude/settings.json` and `~/.codex/hooks.json` (by absolute path, merged with what is there, after a timestamped
+backup) and adds a marked instruction block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. A client whose folder
+is missing is skipped; invalid JSON, a read-only file or `CODEX_HOME` / `CLAUDE_CONFIG_DIR` pointing elsewhere make it
+refuse and change nothing. `--agents --uninstall` removes our entries and block and keeps the files. Codex runs the new
+hooks only after you trust them in `/hooks`.
+
 | Command | What it does | Status |
 |---|---|---|
 | `ci-scope status` | Print the state of the check once | available |
