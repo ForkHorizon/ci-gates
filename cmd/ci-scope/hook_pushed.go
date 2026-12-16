@@ -28,11 +28,15 @@ func runHookPushed(client string, recordOnly bool, input hookInput, env hookEnv,
 		return 0
 	}
 	var last *sessionTarget
-	dirs, background := pushDirectories(input.command, input.cwd)
+	dirs, branches, background := pushesIn(input.command, input.cwd)
+	named := map[string][]string{} // the branches the pushes in each directory named
+	for i, dir := range dirs {
+		named[dir] = append(named[dir], branches[i]...)
+	}
 	dirs = lastDistinct(dirs, maxPushDirectories)
 	background = background || input.background
 	for _, dir := range dirs {
-		if st, ok := pushTarget(dir); ok {
+		if st, ok := pushTarget(dir, named[dir]); ok {
 			st.PushedAt, st.Background = env.now().UnixMilli(), background
 			if updateSession(input.sessionID, func(current []sessionTarget) []sessionTarget { return recordTarget(current, st) }) == nil {
 				last = &st
@@ -61,8 +65,9 @@ func lastDistinct(dirs []string, limit int) []string {
 	return kept
 }
 
-// pushTarget reads the repository root, origin and HEAD of dir. Not a git repository, or no origin: no target.
-func pushTarget(dir string) (sessionTarget, bool) {
+// pushTarget reads the repository root, origin and HEAD of dir, or a local branch the pushes named when HEAD's was
+// not among them (the checkout may have moved off it since). Not a git repository, or no origin: no target.
+func pushTarget(dir string, named []string) (sessionTarget, bool) {
 	if dir == "" {
 		return sessionTarget{}, false
 	}
@@ -77,8 +82,12 @@ func pushTarget(dir string) (sessionTarget, bool) {
 	if err != nil || repository == "" || headErr != nil || !headPattern.MatchString(head) {
 		return sessionTarget{}, false
 	}
-	branch, _ := git(root, "symbolic-ref", "--quiet", "--short", "HEAD") // detached: "", one target for all detached pushes
-	return sessionTarget{RepositoryRoot: root, Repository: repository, Head: head, Branch: strings.TrimSpace(branch)}, true
+	branch, _ := git(root, "symbolic-ref", "--quiet", "HEAD")             // detached: "", one target for all detached pushes
+	branch = strings.TrimPrefix(strings.TrimSpace(branch), "refs/heads/") // not --short: heads/x when a tag is x too
+	if name, pushed := namedTarget(root, branch, named); pushed != "" {
+		head, branch = pushed, name
+	}
+	return sessionTarget{RepositoryRoot: root, Repository: repository, Head: head, Branch: branch}, true
 }
 
 // recordTarget: a newer head replaces the branch's target (kept as Previous until the new head is known to be

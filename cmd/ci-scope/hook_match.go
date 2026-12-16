@@ -12,6 +12,7 @@ import (
 type pushScan struct {
 	dir                  string
 	found, saved, pushed []string
+	branches             [][]string // the local branches each push in found named
 }
 
 // pushDirectories lists the directory each push or PR command in command acted on: git -C <path> (or --work-tree,
@@ -19,13 +20,19 @@ type pushScan struct {
 // relative path without cwd).
 // background is true when part of the command was sent to the background (it may still be pushing).
 func pushDirectories(command, cwd string) (found []string, background bool) {
+	found, _, background = pushesIn(command, cwd)
+	return found, background
+}
+
+// pushesIn is pushDirectories with the local branches each push named (pushedBranches).
+func pushesIn(command, cwd string) (found []string, branches [][]string, background bool) {
 	scan := &pushScan{dir: absoluteDir("", cwd), found: []string{}}
 	commands, background := shellCommands(command)
 	for _, words := range commands {
 		words, chdir := stripWrappers(words)
 		scan.visit(words, chdir)
 	}
-	return scan.found, background
+	return scan.found, scan.branches, background
 }
 
 // visit follows one simple command; chdir is a directory a wrapper (env -C) runs only this command in.
@@ -50,13 +57,42 @@ func (s *pushScan) visit(words []string, chdir string) {
 	case "popd":
 		s.dir, s.pushed = pop(s.pushed, s.dir)
 	case "git":
-		if pushDir, ok := gitPushDirectory(words[1:], dir); ok {
-			s.found = append(s.found, pushDir)
+		gitDir, args := gitCommand(words[1:], dir)
+		switch {
+		case len(args) > 0 && args[0] == "push" && pushesCommits(args[1:]):
+			s.found, s.branches = append(s.found, gitDir), append(s.branches, pushedBranches(args[1:]))
+		case len(args) > 0:
+			if moves, name := branchMove(args); moves {
+				s.forgetHead(gitDir, name)
+			}
 		}
 	case "gh":
 		if ghPullRequestCommand(words[1:]) {
-			s.found = append(s.found, dir)
+			s.found, s.branches = append(s.found, dir), append(s.branches, []string{"HEAD"})
+		} else if len(words) > 2 && words[1] == "pr" && (words[2] == "checkout" || words[2] == "merge" &&
+			(slices.Contains(words, "-d") || slices.Contains(words, "--delete-branch"))) {
+			s.forgetHead(dir, "") // gh pr merge -d switches to the default branch
 		}
+	}
+}
+
+// forgetHead: the checkout of dir may have moved, so its earlier pushes of HEAD no longer name HEAD's branch; after
+// a checkout of a name that may be a file, they name "HEAD?<name>" (HEAD unless name is a local branch).
+func (s *pushScan) forgetHead(dir, checkout string) {
+	for i := range s.found {
+		if s.found[i] != dir {
+			continue
+		}
+		names := []string{}
+		for _, name := range s.branches[i] {
+			switch {
+			case name != "HEAD" && !strings.HasPrefix(name, "HEAD?"):
+				names = append(names, name)
+			case checkout != "":
+				names = append(names, name+"?"+checkout) // HEAD?a?b: HEAD unless a or b is a branch
+			}
+		}
+		s.branches[i] = names
 	}
 }
 
@@ -153,14 +189,15 @@ func changeDirectory(dir string, args []string) string {
 	return absoluteDir(dir, args[0])
 }
 
-// gitPushDirectory reads git's global options and reports a push that sends commits, with the directory it used.
-func gitPushDirectory(args []string, dir string) (string, bool) {
+// gitCommand reads git's global options: the directory the command acts on and its own arguments (from the
+// subcommand on; none when the options are cut short).
+func gitCommand(args []string, dir string) (string, []string) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		name, value, inline := strings.Cut(args[0], "=")
 		takesValue := name == "-C" || name == "-c" || name == "--git-dir" || name == "--work-tree" || name == "--namespace" || name == "--config-env"
 		if takesValue && !inline {
 			if len(args) < 2 {
-				return "", false
+				return dir, nil
 			}
 			value, args = args[1], args[1:]
 		}
@@ -175,10 +212,7 @@ func gitPushDirectory(args []string, dir string) (string, bool) {
 			dir = absoluteDir(dir, value)
 		}
 	}
-	if len(args) == 0 || args[0] != "push" || !pushesCommits(args[1:]) {
-		return "", false
-	}
-	return dir, true
+	return dir, args
 }
 
 // pushesCommits is false for a dry run and for pushes that send no commit: --delete, a bare --tags, or only :ref
