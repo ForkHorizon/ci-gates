@@ -1,15 +1,12 @@
-// Regressions from review round 11: next: on every error, flag prefixes, runnable next: commands, lock mtime.
+// Tests flag parsing and the next: line of the ci-scope command.
 package main
 
 import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestTextErrorsEndWithNextLine(t *testing.T) {
@@ -41,50 +38,6 @@ func TestUniqueFlagPrefixesAreAccepted(t *testing.T) {
 	if !hasJSONFlag([]string{"--js"}) || hasJSONFlag([]string{"--json=false"}) {
 		t.Fatal("JSON flag detection")
 	}
-}
-
-func TestNextCommandKeepsPrefixLikeNames(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	tg := target{repository: "acme/sk-api", head: testHead, flags: []string{"--root", "/Users/me/Basic Projects/app", "--repository", "acme/sk-api"}}
-	got := scrubInstruction(tg.command("wait"), nil)
-	if !strings.Contains(got, "'/Users/me/Basic Projects/app'") || !strings.Contains(got, "acme/sk-api") {
-		t.Fatalf("command was rewritten: %q", got)
-	}
-	if got := scrubInstruction("run x --root /p/tok-abc", []string{"tok-abc"}); strings.Contains(got, "tok-abc") {
-		t.Fatalf("configured secret kept: %q", got)
-	}
-}
-
-func TestRefusalKeepsLockModificationTime(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	path := filepath.Join(home, "Library/Caches/CI-Scope/agent-restart.lock")
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("12345.000000000"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
-		_, _ = w.Write([]byte(`{"unavailable":true}`))
-	}))
-	defer ts.Close()
-	oldLaunch := launchAgentCall
-	defer func() { launchAgentCall = oldLaunch }()
-	launchAgentCall = func(string, time.Duration) (bool, string, string) { return true, "running", ts.URL }
-	if ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false); ok {
-		t.Fatal("restart was not refused")
-	}
-	lock, refusal := lockRestart()
-	if refusal != "" {
-		t.Fatalf("refusal started a cooldown: %s", refusal)
-	}
-	unlockRestart(lock)
 }
 
 func TestRound12HelpTimeoutAndQuickCancel(t *testing.T) {

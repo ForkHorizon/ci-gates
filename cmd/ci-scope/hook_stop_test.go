@@ -239,3 +239,43 @@ func TestStopAnswerAfterBudgetDoesNotBlock(t *testing.T) {
 		t.Fatalf("blocked on a late answer: %q", reason)
 	}
 }
+
+func TestStopPastDeadlineAfterGitDoesNotBlock(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	sessionWith(t, sid, repoTarget("/r", f.now()))
+	env := f.env()
+	env.pushed = func(string, string) (bool, bool) { f.advance(stopBudget + time.Millisecond); return true, true } // git answers late
+	var out bytes.Buffer
+	if code := runHookStop(hookInput{sessionID: sid}, env, &out); code != 0 || out.Len() != 0 || len(readSession(sid)) != 1 {
+		t.Fatalf("code=%d out=%q session=%+v", code, out.String(), readSession(sid))
+	}
+}
+
+func TestStopCrashLetsTurnEnd(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(nil)
+	sessionWith(t, sid, repoTarget("/r", f.now()))
+	judging := f.env()
+	judging.state = func(target, time.Duration) (verdict, error) { panic("judging") }
+	starting := f.env()
+	starting.now = func() time.Time { panic("starting") }
+	for _, env := range []hookEnv{judging, starting} {
+		var out bytes.Buffer
+		if code := runHookStop(hookInput{sessionID: sid}, env, &out); code != 0 || out.Len() != 0 {
+			t.Fatalf("code=%d out=%q", code, out.String())
+		}
+	}
+}
+
+func TestWaiterShowsEarlierVerdictAfterWindow(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(nil)
+	old := jobState("PASSED", 5)
+	old.job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
+	f.answer = answerAlways(old)
+	started := f.now()
+	if code, text := waiterRun(t, f); code != 2 || !strings.HasPrefix(text, "CI Scope: PASSED") || f.now().Sub(started) < notTrackedGrace {
+		t.Fatalf("code=%d text=%q after %s", code, text, f.now().Sub(started))
+	}
+}

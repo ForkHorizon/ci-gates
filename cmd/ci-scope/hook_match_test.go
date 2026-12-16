@@ -123,3 +123,68 @@ func TestParseHookInputCommandShapes(t *testing.T) {
 		t.Fatal("malformed input accepted")
 	}
 }
+
+func TestMatchingPushRefspec(t *testing.T) {
+	for command, want := range map[string][]string{
+		"git push origin :":    {"/work"},
+		"git push origin :old": {},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}
+
+func TestAssignmentWithUnknownValueStillPrefixesPush(t *testing.T) {
+	for command, want := range map[string][]string{
+		`GIT_SSH_COMMAND="ssh -i $HOME/.ssh/k" git push`: {"/work"},
+		"GH_TOKEN=$(cat tok) gh pr create --fill":        {"/work"},
+		"env GH_TOKEN=$T gh pr create --fill":            {"/work"},
+		"$GIT push":                                      {},
+		`git -C "$R" push`:                               {""},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}
+
+func TestPullRequestCommandsNamingAnotherPullRequest(t *testing.T) {
+	for command, want := range map[string][]string{
+		"gh pr ready --undo":                               {},
+		"gh pr ready https://github.com/o/r/pull/5":        {},
+		"gh pr create --head other --fill":                 {},
+		"gh pr create -H other --fill":                     {},
+		"gh pr create --head=other":                        {},
+		`gh pr create --title "Fix it" --body "x" --draft`: {"/work"},
+		"git push -onodeploy origin feat":                  {"/work"},
+		"git push -fonodeploy origin feat":                 {"/work"},
+		"git push -o nodeploy origin feat":                 {"/work"},
+		"git push -no x origin":                            {},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}
+
+func TestTagOnlyPushIsNotACommitPush(t *testing.T) {
+	for command, want := range map[string][]string{
+		"git push origin tag v1":                       {},
+		"git push origin refs/tags/v1":                 {},
+		"git push origin +refs/tags/v1":                {},
+		"git push origin HEAD:refs/tags/v1":            {},
+		"git push origin tag v1 feat":                  {"/work"},
+		"git push origin refs/tags/v1 HEAD":            {"/work"},
+		"git push origin feat":                         {"/work"},
+		"git push origin +feat":                        {"/work"},
+		"git push origin :old":                         {},
+		"git push origin refs/tags/v1:refs/heads/main": {"/work"},
+		"git push origin refs/tags/v1:main":            {"/work"}, // a branch main on the remote takes it
+		"git push origin +tag v1":                      {"/work"},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}
