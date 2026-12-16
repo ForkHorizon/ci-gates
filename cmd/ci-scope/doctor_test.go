@@ -147,3 +147,116 @@ func TestDoctorRestartSafetyMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestRefusedRestartLeavesNoCooldown(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+		_, _ = fmt.Fprint(w, `{"unavailable":true}`)
+	}))
+	defer ts.Close()
+	oldLaunch := launchAgentCall
+	defer func() { launchAgentCall = oldLaunch }()
+	launchAgentCall = func(op string, _ time.Duration) (bool, string, string) {
+		if op == "kickstart" {
+			t.Fatal("kickstart while the server is unavailable")
+		}
+		return true, "running", ts.URL
+	}
+	if ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false); ok {
+		t.Fatal("restart was not refused")
+	}
+	lock, refusal := lockRestart()
+	if refusal != "" {
+		t.Fatalf("refused restart left a cooldown: %s", refusal)
+	}
+	unlockRestart(lock)
+}
+
+func TestRefusalKeepsLockModificationTime(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, "Library/Caches/CI-Scope/agent-restart.lock")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("12345.000000000"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+		_, _ = w.Write([]byte(`{"unavailable":true}`))
+	}))
+	defer ts.Close()
+	oldLaunch := launchAgentCall
+	defer func() { launchAgentCall = oldLaunch }()
+	launchAgentCall = func(string, time.Duration) (bool, string, string) { return true, "running", ts.URL }
+	if ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false); ok {
+		t.Fatal("restart was not refused")
+	}
+	lock, refusal := lockRestart()
+	if refusal != "" {
+		t.Fatalf("refusal started a cooldown: %s", refusal)
+	}
+	unlockRestart(lock)
+}
+
+func doctorRestartCount(t *testing.T, reply func(now, start time.Time) (date time.Time, body string)) (int, string) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	now := time.Now().UTC().Truncate(time.Second)
+	start := now
+	oldNow, oldPause, oldLaunch := doctorNow, doctorPause, launchAgentCall
+	defer func() { doctorNow, doctorPause, launchAgentCall = oldNow, oldPause, oldLaunch }()
+	doctorNow = func() time.Time { return now }
+	doctorPause = func(_ context.Context, d time.Duration) bool { now = now.Add(d); return true }
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		date, body := reply(now, start)
+		w.Header().Set("Date", date.Format(http.TimeFormat))
+		_, _ = fmt.Fprint(w, body)
+	}))
+	defer ts.Close()
+	restarts := 0
+	launchAgentCall = func(op string, _ time.Duration) (bool, string, string) {
+		if op == "kickstart" {
+			restarts++
+		}
+		return true, "running", ts.URL
+	}
+	var out bytes.Buffer
+	_ = doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+	return restarts, out.String()
+}
+
+func TestDoctorJudgesAgeByServerDate(t *testing.T) {
+	// The Mac clock runs 10 minutes ahead; by the server's clock the agent was seen 10 s ago.
+	got, out := doctorRestartCount(t, func(now, _ time.Time) (time.Time, string) {
+		server := now.Add(-10 * time.Minute)
+		return server, fmt.Sprintf(`{"recent":[],"agentSeenAt":%d}`, server.Add(-10*time.Second).UnixMilli())
+	})
+	// Both layers judge by the server's clock: the first decision and the fresh check before kickstart.
+	if got != 0 || !strings.Contains(out, "agentSeenAt: 10s ago") || !strings.Contains(out, "the agent is alive (heard from within 120s)") {
+		t.Fatalf("restarts=%d output=%q", got, out)
+	}
+	ahead := time.Now().Add(-10 * time.Minute)
+	reply := map[string]any{"_date": ahead.UTC().Format(http.TimeFormat), "agentSeenAt": ahead.Add(-10 * time.Second).UnixMilli()}
+	if aliveAtServerTime(reply) == "" {
+		t.Fatal("fresh check judged age by the local clock")
+	}
+}
+
+func TestDoctorNullWaitRefusesOnServerFailure(t *testing.T) {
+	got, _ := doctorRestartCount(t, func(now, start time.Time) (time.Time, string) {
+		if d := now.Sub(start); d >= 20*time.Second && d < 23*time.Second {
+			return now, `{"recent":[],"agentSeenAt":null,"unavailable":true}`
+		}
+		return now, `{"recent":[],"agentSeenAt":null}`
+	})
+	if got != 0 {
+		t.Fatal("restarted although the server was unavailable during the 45 s wait")
+	}
+}

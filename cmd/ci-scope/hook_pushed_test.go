@@ -267,3 +267,33 @@ func TestWaiterAndStopRaceShowOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestHooksWithoutHomeWriteNothing(t *testing.T) {
+	t.Setenv("HOME", "")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	root, _ := pushedRepo(t, filepath.Join(dir, "repo"), true)
+	for _, args := range [][]string{{"pushed", "--agent", "codex"}, {"stop"}} {
+		input := `{"session_id":"` + sid + `","cwd":` + mustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push"}}`
+		if code, out, _, _ := hookRun(args, input); code != 0 || out != "" {
+			t.Fatalf("%v: code=%d out=%q", args, code, out)
+		}
+	}
+	for _, place := range []string{dir, root} {
+		if _, err := os.Stat(filepath.Join(place, ".cache")); !os.IsNotExist(err) {
+			t.Fatalf("state written under %s", place)
+		}
+	}
+}
+
+func TestPushedCrashDoesNotWake(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(nil)
+	env := f.env()
+	env.now = func() time.Time { panic("recording") }
+	var errOut strings.Builder
+	root, _ := pushedRepo(t, t.TempDir(), true)
+	if code := runHookPushed("claude", false, pushedInput("git push", root), env, &errOut); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("code=%d errOut=%q", code, errOut.String())
+	}
+}

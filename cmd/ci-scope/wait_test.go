@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -183,5 +184,100 @@ func TestWaitMarksOnlyFinalAndOwnerVerdicts(t *testing.T) {
 				t.Fatalf("marked=%v entries=%v err=%v", tc.marked, entries, err)
 			}
 		})
+	}
+}
+
+func TestWaitTimeoutKeepsQueuedJob(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	job := map[string]any{"id": "job", "status": "queued"}
+	poll := func(time.Duration) (verdict, map[string]any, error) {
+		return verdict{state: "QUEUED", detail: "waiting", job: job}, map[string]any{}, nil
+	}
+	var out bytes.Buffer
+	code := waitLoop(options{timeout: 6, json: true}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != 3 || got["state"] != "QUEUED" || got["job"] == nil || got["exitCode"] != float64(3) {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestInterruptedWaitJSONHasContractFields(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var out bytes.Buffer
+	code := interruptedWait(&out, options{json: true}, target{repository: "owner/repo", head: testHead}, nil, nil)
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != 130 || got["exitCode"] != float64(130) {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+	for _, key := range []string{"state", "exitCode", "job", "sinceProgressMs", "agentSeenAt", "stallMs", "ownerRequests", "next"} {
+		if _, ok := got[key]; !ok {
+			t.Fatalf("missing %s in %q", key, out.String())
+		}
+	}
+}
+
+func failedJobServer(completedAt int64, gate string, requestsAfter int32) *httptest.Server {
+	var requestCalls atomic.Int32
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/changes/status") {
+			if requestCalls.Add(1) > requestsAfter {
+				_, _ = fmt.Fprintf(w, `{"requests":[{"id":42,"kind":"protected","headSha":%q,"pullRequest":12,"status":"pending"}]}`, testHead)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"requests":[]}`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"recent":[{"id":"job","repository":"owner/repo","headSha":%q,"pullRequest":12,"status":"failed","updatedAt":1,"report":{"status":"failed","completedAt":%d,"checks":[{"id":%q,"status":"failed","required":true}]}}]}`, testHead, completedAt, gate)
+	}))
+}
+
+func TestWaitStopsOnFailedJob(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	ts := failedJobServer(now.UnixMilli()-1000, "unit", 1000)
+	defer ts.Close()
+	sleeps := 0
+	var out bytes.Buffer
+	code := runWaitWith(options{timeout: 30}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { sleeps++; now = now.Add(d) }})
+	if code != 1 || sleeps != 0 || !strings.Contains(out.String(), "CI Scope: FAILED") {
+		t.Fatalf("exit=%d sleeps=%d output=%q", code, sleeps, out.String())
+	}
+}
+
+func TestWaitOwnerGatedFailureBecomesNeedsOwner(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	start := now
+	ts := failedJobServer(now.UnixMilli()-30000, "protected-files", 4)
+	defer ts.Close()
+	var out bytes.Buffer
+	code := runWaitWith(options{timeout: 120}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
+	if code != 4 || now.Sub(start) < 9*time.Second || !strings.Contains(out.String(), "#42") {
+		t.Fatalf("exit=%d elapsed=%s output=%q", code, now.Sub(start), out.String())
+	}
+}
+
+func TestWaitTimeoutKeepsAgentOfflineAndNotYetTracked(t *testing.T) {
+	for _, tc := range []struct{ last, want, next string }{
+		{"AGENT-OFFLINE", "AGENT-OFFLINE", "agent"},
+		{"NOT-TRACKED", "QUEUED", "wait again"},
+		{"RUNNING", "RUNNING", "wait again"},
+	} {
+		t.Setenv("HOME", t.TempDir())
+		now := time.Unix(1_800_000_000, 0)
+		job := map[string]any{"id": "job", "status": "queued"}
+		if tc.last == "NOT-TRACKED" {
+			job = nil
+		}
+		poll := func(time.Duration) (verdict, map[string]any, error) {
+			return verdict{state: tc.last, detail: "seen", job: job}, map[string]any{}, nil
+		}
+		var out bytes.Buffer
+		code := waitLoop(options{timeout: 30}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+		text := out.String()
+		if code != 3 || !strings.Contains(text, "CI Scope: "+tc.want+" — ") || !strings.Contains(text[strings.LastIndex(text, "next:"):], tc.next) {
+			t.Fatalf("%s: exit=%d output=%q", tc.last, code, text)
+		}
 	}
 }
