@@ -281,3 +281,11 @@ func TestWaitTimeoutKeepsAgentOfflineAndNotYetTracked(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitTimeoutDuringOwnerRecordingExitsFour(t *testing.T) {
+	v := timeoutVerdict(verdict{state: "NEEDS-OWNER", reason: "recording"})
+	var out bytes.Buffer
+	if code := output(&out, v, &target{repository: "owner/repo", head: testHead}, outputView{}); code != 4 || !strings.Contains(out.String(), "wait again") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}

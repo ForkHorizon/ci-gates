@@ -3,8 +3,10 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -52,5 +54,65 @@ func TestRound12HelpTimeoutAndQuickCancel(t *testing.T) {
 	job := map[string]any{"id": "job", "status": "cancelled", "report": map[string]any{"status": "cancelled"}}
 	if got, ambiguous := canceledCandidate([]map[string]any{job}, nil, 1, 1); ambiguous || got == nil || !cancelledWhileRunning(got) {
 		t.Fatalf("quick running cancel: got=%v ambiguous=%v", got, ambiguous)
+	}
+}
+
+func TestRootThatIsNotACheckoutNeverUsesTheCurrentRepository(t *testing.T) {
+	cwd := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/cwdowner/cwdrepo.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", cwd}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	t.Chdir(cwd)
+	got, err := resolveTarget(options{root: t.TempDir(), head: testHead})
+	if err == nil || !strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("target=%+v err=%v", got, err)
+	}
+}
+
+func TestStatusRefusalTellsTheOwner(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte(`{"error":"forbidden_thing"}`))
+	}))
+	defer ts.Close()
+	t.Setenv("CI_SCOPE_URL", strings.Replace(ts.URL, "127.0.0.1", "localhost", 1))
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "test-read-token")
+	var out, errOut bytes.Buffer
+	code := runCommand([]string{"status", "--repository", "owner/repo", "--head", testHead}, &out, &errOut)
+	if code != 2 || !strings.Contains(out.String(), "refused the request (403, forbidden_thing): tell the owner") || strings.Contains(out.String(), "request rejected") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestUsageErrorsFollowTheContractOnStdout(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, args := range [][]string{{}, {"frob"}, {"status", "--bogus"}} {
+		var out, errOut bytes.Buffer
+		code := runCommand(args, &out, &errOut)
+		if code != 2 || !strings.HasPrefix(out.String(), "CI Scope: ERROR — ") || !strings.Contains(out.String(), "\nnext: ") {
+			t.Fatalf("%v: exit=%d stdout=%q", args, code, out.String())
+		}
+	}
+}
+
+func TestRefusedOwnerRequestReadIsNotAWait(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/changes/status") {
+			w.WriteHeader(403)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"recent":[{"id":"job","repository":"owner/repo","headSha":%q,"pullRequest":12,"status":"failed","updatedAt":1,"report":{"status":"failed","checks":[{"id":"unit","status":"failed"}]}}]}`, testHead)
+	}))
+	defer ts.Close()
+	t.Setenv("CI_SCOPE_URL", strings.Replace(ts.URL, "127.0.0.1", "localhost", 1))
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "test-read-token")
+	var out, errOut bytes.Buffer
+	code := runCommand([]string{"status", "--repository", "owner/repo", "--head", testHead}, &out, &errOut)
+	if code != 2 || strings.Contains(out.String(), "wait a minute") || !strings.Contains(out.String(), "tell the owner") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
 }
