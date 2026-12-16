@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import shlex
 import shutil
@@ -13,12 +14,24 @@ import tempfile
 import time
 from pathlib import Path
 
+if __package__:  # imported as scripts.install_hooks
+    from . import install_agent_hooks
+else:  # run as a script (also under python -I): always the module beside this file, never one on PYTHONPATH
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import install_agent_hooks
+
 HOOKS = ("pre-commit", "pre-push")
 GATES = Path(__file__).resolve().parents[1]
 
 
 class InstallError(RuntimeError):
     pass
+
+
+def wrapper_python() -> str:
+    """The installer's own interpreter, so the hooks work under an app's PATH; python3 when it is too old to run
+    the checks (they need 3.10)."""
+    return sys.executable if sys.executable and sys.version_info >= (3, 10) else "python3"
 
 
 def global_hooks_path() -> str:
@@ -63,7 +76,10 @@ def install(hooks_dir: Path, gates: Path = GATES, *, set_config: bool = True) ->
         written.append(target)
     wrapper = hooks_dir / "ci-scope-check"
     wrapper.write_text(
-        f'#!/bin/sh\nexec python3 {shlex.quote(str(gates / "scripts/ci_scope_cli.py"))} "$@"\n', encoding="utf-8"
+        f"#!/bin/sh\npy={shlex.quote(wrapper_python())}\n"
+        '[ -x "$py" ] || py=python3  # the installing interpreter is gone (upgraded, venv deleted)\n'
+        f'exec "$py" {shlex.quote(str(gates / "scripts/ci_scope_cli.py"))} "$@"\n',
+        encoding="utf-8",
     )
     wrapper.chmod(0o755)
     written.append(wrapper)
@@ -133,17 +149,40 @@ def install_agent_cli(hooks_dir: Path, gates: Path = GATES, bin_dir: Path | None
     return [*written, link]
 
 
-def main(argv: list[str]) -> int:
-    hooks_dir = (
-        Path(argv[0]) if argv else Path(os.environ.get("CI_SCOPE_HOOKS_DIR", Path.home() / ".config/ci-scope/hooks"))
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="install_hooks.py", description=__doc__)
+    parser.add_argument(
+        "hooks_dir", nargs="?", type=Path, help="default: $CI_SCOPE_HOOKS_DIR or ~/.config/ci-scope/hooks"
     )
+    parser.add_argument("--agents", action="store_true", help="also add the ci-scope hooks to Claude Code and Codex")
+    parser.add_argument("--uninstall", action="store_true", help="with --agents: remove what --agents added")
+    args = parser.parse_args(argv)
+    if args.uninstall and not args.agents:
+        parser.error("--uninstall works only with --agents")
+    if args.hooks_dir is None:
+        args.hooks_dir = Path(os.environ.get("CI_SCOPE_HOOKS_DIR", Path.home() / ".config/ci-scope/hooks"))
+    return args
+
+
+def main(argv: list[str]) -> int:
     try:
-        written = install(hooks_dir)
-        written += install_agent_cli(hooks_dir)
-    except (InstallError, OSError) as error:
+        args = parse_args(argv)
+    except SystemExit as stop:
+        return int(stop.code or 0)
+    hooks_dir = args.hooks_dir
+    try:  # the agent files are read and checked first: a refusal there (bad JSON, read-only, markers) leaves the git hooks untouched too
+        apply = list
+        if args.agents:
+            apply = install_agent_hooks.prepare(Path.home(), hooks_dir / "ci-scope", uninstall=args.uninstall)
+        written = [] if args.uninstall else install(hooks_dir) + install_agent_cli(hooks_dir)
+        lines = apply()
+    except (InstallError, install_agent_hooks.AgentHookError, OSError) as error:
         print(f"install_hooks: {error}", file=sys.stderr)
         return 2
-    print(f"Installed {len(written)} files in {hooks_dir}")
+    if written:
+        print(f"Installed {len(written)} files in {hooks_dir}")
+    for line in lines:
+        print(line)
     return 0
 
 
