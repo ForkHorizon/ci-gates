@@ -13,7 +13,10 @@ import (
 // The Stop hook's 3 s: 2.5 s to judge the targets (server and git), then at most stopLockWait for the file.
 const stopBudget = 2500 * time.Millisecond
 const stopLockWait = 200 * time.Millisecond
-const maxStopBlocks = 12
+
+// Claude Code lets 8 Stop blocks in a row through and overrides the 9th (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP, reset by
+// a tool call): after 7, the 8th stop is still free to show a verdict, or the hook's note with the wait command.
+const maxStopBlocks = 7
 const notTrackedGrace = 90 * time.Second
 
 // stopResult is what one target asks of this stop. A message with needsApply is shown only when this stop's
@@ -226,7 +229,7 @@ func applyEffects(t *sessionTarget, r stopResult) bool {
 }
 
 // writeStopOutput blocks with every message; one that needs its effect saved is shown only when it was, or the
-// 12-block bound and the one-time showing would not hold.
+// block bound and the one-time showing would not hold.
 func writeStopOutput(out io.Writer, results []stopResult, applied []bool) int {
 	messages, notes := []string{}, []string{}
 	for i, r := range results {
