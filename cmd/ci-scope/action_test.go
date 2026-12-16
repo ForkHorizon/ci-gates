@@ -1,0 +1,73 @@
+// Tests the rerun and cancel actions: timeouts, outages and resets that may have been applied.
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestActionTimeoutSaysItMayHaveBeenApplied(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	release := make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			<-release
+		}
+		_, _ = w.Write([]byte(`{"recent":[]}`))
+	}))
+	defer ts.Close()
+	defer close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	var out bytes.Buffer
+	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL, ctx: ctx}, "agent-secret", &out)
+	if code != 2 || !strings.Contains(out.String(), "the rerun may have been applied") || !strings.Contains(out.String(), "next: the CI Scope server did not answer") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestActionProxyErrorIsAnOutage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, status := range []int{502, 504} {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		var out bytes.Buffer
+		code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent-secret", &out)
+		ts.Close()
+		text := out.String()
+		if code != 2 || strings.Contains(text, "tell the owner") || !strings.Contains(text, "may have been applied") || !strings.Contains(text, "next: the CI Scope server did not answer") {
+			t.Fatalf("%d: exit=%d output=%q", status, code, text)
+		}
+	}
+}
+
+func TestResetAfterActionWasSentMayHaveBeenApplied(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"recent":[]}`))
+	}))
+	defer ts.Close()
+	var out bytes.Buffer
+	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent-secret", &out)
+	if code != 2 || !strings.Contains(out.String(), "the rerun may have been applied") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+	closed := httptest.NewServer(http.NotFoundHandler())
+	base := closed.URL
+	closed.Close()
+	out.Reset()
+	if runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: base}, "agent-secret", &out); !strings.Contains(out.String(), "cannot reach the CI Scope server") {
+		t.Fatalf("closed port: %q", out.String())
+	}
+}

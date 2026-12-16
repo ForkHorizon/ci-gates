@@ -54,3 +54,10 @@ func TestFailedVerdictOwnerRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestRunningDetailWithoutCount(t *testing.T) {
+	job := map[string]any{"status": "running", "headSha": testHead, "progressAt": 1000, "progress": []any{map[string]any{"id": "build", "state": "running"}}}
+	if got := runningDetail(job, 4000); got != "build, last progress 3s ago" {
+		t.Fatalf("detail=%q", got)
+	}
+}

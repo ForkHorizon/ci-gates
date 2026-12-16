@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -25,5 +26,19 @@ func TestWaitDoesNotRestartBefore120Seconds(t *testing.T) {
 	})
 	if code != 0 || len(restarts) != 0 {
 		t.Fatalf("exit=%d restarts=%d", code, len(restarts))
+	}
+}
+
+func TestFreshCheckNullContactNeedsTheGraceWait(t *testing.T) {
+	calls := 0
+	got, _ := doctorRestartCount(t, func(now, _ time.Time) (time.Time, string) {
+		calls++
+		if calls == 1 {
+			return now, fmt.Sprintf(`{"recent":[],"agentSeenAt":%d}`, now.Add(-121*time.Second).UnixMilli())
+		}
+		return now, `{"recent":[],"agentSeenAt":null}`
+	})
+	if got != 0 {
+		t.Fatal("kickstart on null contact without the 45 s wait")
 	}
 }

@@ -260,3 +260,28 @@ func TestDoctorNullWaitRefusesOnServerFailure(t *testing.T) {
 		t.Fatal("restarted although the server was unavailable during the 45 s wait")
 	}
 }
+
+func TestLaunchStateIsTheServiceState(t *testing.T) {
+	out := "gui/501/com.forkhorizon.ci-scope.agent = {\n\tactive count = 1\n\tstate = running\n\tendpoints = {\n\t\tstate = active\n\t}\n\tjob state = uninitialized\n}\n"
+	if got := launchState([]byte(out)); got != "running" {
+		t.Fatalf("state=%q", got)
+	}
+}
+
+func TestDoctorRefusesWhenServerPortIsClosed(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.NotFoundHandler())
+	closed := ts.URL
+	ts.Close()
+	oldLaunch := launchAgentCall
+	defer func() { launchAgentCall = oldLaunch }()
+	kicked := false
+	launchAgentCall = func(op string, _ time.Duration) (bool, string, string) {
+		kicked = kicked || op == "kickstart"
+		return true, "running", closed
+	}
+	var out bytes.Buffer
+	if code := doctor(server{base: closed}, nil, options{restartAgent: true}, &out, nil); code == 0 || kicked || !strings.Contains(out.String(), "could not confirm agent contact") {
+		t.Fatalf("exit=%d kicked=%v output=%q", code, kicked, out.String())
+	}
+}
