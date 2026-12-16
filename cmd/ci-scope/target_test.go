@@ -63,3 +63,18 @@ func TestTargetExpandsHomeAndAcceptsOriginAlias(t *testing.T) {
 		t.Fatalf("target=%#v error=%v", got, err)
 	}
 }
+
+func TestSSHRemoteAliasAndJSONSetupError(t *testing.T) {
+	if got := repositoryFromRemote("git@github-work:owner/repo.git"); got != "owner/repo" {
+		t.Fatalf("repo=%q", got)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CI_SCOPE_URL", "")
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "")
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "")
+	var out bytes.Buffer
+	code := execute(options{command: "status", json: true}, &out, &out)
+	if code != 2 || !json.Valid(out.Bytes()) {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}

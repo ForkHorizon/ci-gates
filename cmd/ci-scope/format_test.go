@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -56,5 +57,18 @@ func TestFailedSummaryAndUncountedGuidance(t *testing.T) {
 	running := verdict{state: "RUNNING", job: map[string]any{"progress": []any{map[string]any{"state": "running"}}}}
 	if next := nextLine(running, target{}, 0, ""); !strings.Contains(next, "do not rerun") {
 		t.Fatalf("next=%q", next)
+	}
+}
+
+func TestUnknownProgressTimeDoesNotRecommendRerun(t *testing.T) {
+	v := verdict{state: "RUNNING", job: map[string]any{"progressAt": nil, "progress": []any{map[string]any{"id": "unit", "state": "running", "current": 1}}}}
+	var out bytes.Buffer
+	output(&out, v, &target{head: testHead}, outputView{now: 1_800_000_000_000, json: true})
+	var payload map[string]any
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["sinceProgressMs"] != nil || !strings.Contains(payload["next"].(string), "ci-scope wait") {
+		t.Fatalf("output=%s", out.String())
 	}
 }

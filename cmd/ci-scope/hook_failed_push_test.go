@@ -73,3 +73,40 @@ func TestPushedHeadWithoutJobAfterWindowGoesWithoutRestore(t *testing.T) {
 		t.Fatalf("reason=%q session=%+v", reason, readSession(sid))
 	}
 }
+
+// failedTwice: A's check runs; B and C were recorded by two failed pushes in a row.
+func failedTwice(t *testing.T) (*fakeHook, sessionTarget, sessionTarget) {
+	t.Helper()
+	f, older, _ := failedPush(t, 20*time.Second)
+	c := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(-10*time.Second)), "", strings.Repeat("c", 40))
+	f.heads[c.Head], f.unpushed[c.Head] = verdict{state: "NOT-TRACKED"}, true
+	if err := updateSession(sid, func(cur []sessionTarget) []sessionTarget { return recordTarget(cur, c) }); err != nil {
+		t.Fatal(err)
+	}
+	return f, older, c
+}
+
+func TestTwoFailedPushesStopBlocksForRunningCheck(t *testing.T) {
+	f, older, _ := failedTwice(t)
+	if reason, _ := stopOnce(t, f); !strings.Contains(reason, "still running") || !strings.Contains(reason, older.Head) {
+		t.Fatalf("no block for the running check: %q", reason)
+	}
+	if got := readSession(sid); len(got) != 1 || got[0].Head != older.Head || got[0].Blocks != 1 {
+		t.Fatalf("running check not restored: %+v", got)
+	}
+}
+
+func TestTwoFailedPushesWaiterWaitsForRunningCheck(t *testing.T) {
+	f, older, c := failedTwice(t)
+	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	polls := 0
+	f.onSleep = func(time.Duration) {
+		if polls++; polls == 3 {
+			delete(f.heads, older.Head) // A finishes once the waiter got back to it
+		}
+	}
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, c, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}

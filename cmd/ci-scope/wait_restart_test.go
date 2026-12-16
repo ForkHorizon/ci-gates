@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -66,5 +67,41 @@ func TestRestartWorkerJoinsBeforeExit(t *testing.T) {
 	case <-joined:
 	case <-time.After(time.Second):
 		t.Fatal("restart worker did not finish")
+	}
+}
+
+func TestWaitGraceAtDeadlineAndSlowRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout float64
+		slow    bool
+		want    int
+	}{
+		{"missing at grace", 90, false, 5}, {"outage crosses grace", 90, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			start := time.Unix(1_800_000_000, 0)
+			now := start
+			poll := func(time.Duration) (verdict, map[string]any, error) {
+				if tc.slow {
+					if now.Sub(start) >= 56*time.Second {
+						now = now.Add(4 * time.Second)
+						return verdict{state: "PASSED"}, nil, nil
+					}
+					now = now.Add(4 * time.Second)
+					return verdict{}, nil, context.DeadlineExceeded
+				}
+				return verdict{state: "NOT-TRACKED"}, nil, nil
+			}
+			var out bytes.Buffer
+			code := waitLoop(options{timeout: tc.timeout}, target{}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+			if code != tc.want {
+				t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
+			}
+			if !tc.slow && strings.Count(out.String(), "CI Scope: NOT-TRACKED") != 1 {
+				t.Fatalf("duplicate output=%q", out.String())
+			}
+		})
 	}
 }

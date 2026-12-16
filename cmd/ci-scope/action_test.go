@@ -121,3 +121,24 @@ func TestQueuedCancellationAfterLeaseExpiry(t *testing.T) {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
+
+func TestCancelAfterFailedPreflight(t *testing.T) {
+	jobs := []map[string]any{{"id": "job", "status": "running", "stopping": "cancel"}}
+	got, ambiguous := canceledCandidate(jobs, nil, 1, 1)
+	if ambiguous || got == nil {
+		t.Fatal("single running cancellation should be reported")
+	}
+}
+
+func TestRefusalStatusSurvivesTruncatedBody(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(404)
+	}))
+	defer ts.Close()
+	var out bytes.Buffer
+	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent", &out)
+	if code != 5 || !strings.Contains(out.String(), "NOT-TRACKED") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}

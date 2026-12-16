@@ -214,3 +214,25 @@ func TestOneLinePreservesUnicodeCharacters(t *testing.T) {
 		t.Fatalf("invalid clipped text: %q", got)
 	}
 }
+
+func TestProgressAndJSONKeysScrubConfiguredSecrets(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "privateValue")
+	var out bytes.Buffer
+	printProgress(&out, verdict{state: "RUNNING", job: map[string]any{"activity": "privateValue running"}}, 1, 0, map[string]firstCount{})
+	if strings.Contains(out.String(), "privateValue") {
+		t.Fatal("progress exposed token")
+	}
+	raw := mustJSON(scrubValue(map[string]any{"privateValue": "value"}, []string{"privateValue"}, ""))
+	if strings.Contains(raw, "privateValue") {
+		t.Fatal("JSON key exposed token")
+	}
+}
+
+func TestLabeledCredentialsInLogsAreRedacted(t *testing.T) {
+	for _, line := range []string{"x-ci-scope-agent-token: oldShortCredential", "password=oldShortCredential"} {
+		if got := redact(line, nil); strings.Contains(got, "oldShortCredential") {
+			t.Fatalf("leaked log=%q", got)
+		}
+	}
+}

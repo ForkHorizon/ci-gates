@@ -268,3 +268,23 @@ func TestWaiterNeverClaimsUntrackedHeadIsRunning(t *testing.T) {
 		t.Fatalf("code=%d text=%q", code, errOut.String())
 	}
 }
+
+func TestWaiterFollowsRestoreBetweenReadAndRemove(t *testing.T) {
+	f, older, newer := failedPush(t, 10*time.Second)
+	env := f.env()
+	restored := false
+	env.pushed = func(string, string) (bool, bool) { // a stop restores the older check while git runs
+		if !restored {
+			restored = true
+			if _, _, err := replaceTarget(sid, readSession(sid)[0], true); err != nil {
+				t.Error(err)
+			}
+			f.heads[older.Head] = jobState("PASSED", 5)
+		}
+		return false, true
+	}
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, newer, env, &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}
