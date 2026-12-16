@@ -37,12 +37,12 @@ def parse_hunks(diff_text: str) -> set[int]:
 def added_lines(root: Path, mode: str, base: str = "HEAD~1", head: str = "HEAD") -> dict[str, set[int]]:
     root = Path(root).resolve()
     revision = f"{base}...{head}" if mode == "committed" else "HEAD"
-    names = _git(root, "diff", "--name-only", "-z", "--diff-filter=ACMRT", revision, "--").split("\0")
     result = {}
-    for name in filter(None, names):
+    for name, paths in _changed_files(root, revision):
         path = root / name
         if path.is_file() and not path.is_symlink():
-            diff = _git(root, "diff", "--no-ext-diff", "--unified=0", revision, "--", name)
+            # A renamed file is diffed with its old path too, so only lines that really changed count as added.
+            diff = _git(root, "diff", "--no-ext-diff", "-M", "--unified=0", revision, "--", *paths)
             result[name] = parse_hunks(diff)
     if mode == "worktree":
         untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
@@ -51,6 +51,18 @@ def added_lines(root: Path, mode: str, base: str = "HEAD~1", head: str = "HEAD")
             if path.is_file() and not path.is_symlink():
                 result[name] = set(range(1, len(path.read_text(encoding="utf-8", errors="replace").splitlines()) + 1))
     return result
+
+
+def _changed_files(root: Path, revision: str) -> list[tuple[str, list[str]]]:
+    """(path, [path, and the old path when it was renamed or copied]) of every added, changed or renamed file."""
+    tokens = _git(root, "diff", "--name-status", "-z", "-M", "--diff-filter=ACMRT", revision, "--").split("\0")
+    files = []
+    position = 0
+    while position < len(tokens) and tokens[position]:
+        paths = tokens[position + 1 : position + (3 if tokens[position][0] in "RC" else 2)]
+        files.append((paths[-1], paths))
+        position += 1 + len(paths)
+    return files
 
 
 def _git(root: Path, *args: str) -> str:
