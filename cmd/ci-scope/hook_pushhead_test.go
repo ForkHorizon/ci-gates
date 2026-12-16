@@ -173,3 +173,22 @@ func TestPushedHeadParenthesesInText(t *testing.T) {
 		t.Fatalf("recorded %s on %q, want feature %s", got.Head, got.Branch, feature)
 	}
 }
+
+func TestHeadOnRemoteInSingleBranchClone(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	root, _ := pushedRepo(t, t.TempDir(), true)
+	runGit(t, root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+	runGit(t, root, "checkout", "-q", "-b", "feat")
+	runGit(t, root, "commit", "-q", "--allow-empty", "-m", "two")
+	runGit(t, root, "push", "-q", "-u", "origin", "feat")
+	if pushed, known := headOnRemote(t.Context(), root, runGit(t, root, "rev-parse", "HEAD")); !pushed || !known {
+		t.Fatalf("pushed=%v known=%v", pushed, known)
+	}
+	if pushed := isPushed(target{root: root, head: runGit(t, root, "rev-parse", "HEAD")}); pushed == nil || !*pushed {
+		t.Fatal("ci-scope wait disagrees with the hooks in a single-branch clone")
+	}
+	full, _ := pushedRepo(t, t.TempDir(), false) // every branch fetched: an unpushed commit is not on the remote
+	if pushed, known := headOnRemote(t.Context(), full, runGit(t, full, "rev-parse", "HEAD")); pushed || !known {
+		t.Fatalf("unpushed: pushed=%v known=%v", pushed, known)
+	}
+}

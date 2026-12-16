@@ -206,3 +206,27 @@ func TestDeeplyNestedSubstitutionIsBounded(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 }
+
+func TestLongCdChainStaysFast(t *testing.T) {
+	got, _ := pushDirectories(strings.Repeat("cd a/b/c && ", 1<<10)+"git push", "/work")
+	if len(got) != 1 || got[0] != "" {
+		t.Fatalf("got %q", got)
+	}
+	assertLinear(t, "cd a/b/c && true") // a time ratio, not a fixed bound: holds on a loaded machine under -race
+}
+
+func TestLexerSubshellsAndProcessSubstitution(t *testing.T) {
+	for command, want := range map[string][]string{
+		"((cd /r && git push) || true)":               {"/r"},
+		"diff <(git push) x":                          {"/work"},
+		"cat >(git push)":                             {"/work"},
+		"(( n = 1 )) && git push":                     {"/work"},
+		"((cd /r && git push) ; (cd /s && git push))": {"/r", "/s"},
+		"gh pr create -R o/r":                         {},
+		"gh pr ready 3 --repo o/r":                    {},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}

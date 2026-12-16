@@ -257,3 +257,38 @@ func TestPushedFailedCommandWithoutPushDropsTarget(t *testing.T) {
 		t.Fatalf("code=%d session=%+v", code, readSession(sid))
 	}
 }
+
+func onBranch(st sessionTarget, branch, head string) sessionTarget {
+	st.Branch, st.Head = branch, head
+	return st
+}
+
+func TestTwoBranchesOfOneRepositoryAreTrackedSideBySide(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	base := repoTarget("/r", time.Unix(1_800_000_000, 0))
+	a, b := onBranch(base, "feat-a", strings.Repeat("a", 40)), onBranch(base, "feat-b", strings.Repeat("c", 40))
+	sessionWith(t, sid, a)
+	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, b) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSession(sid); len(got) != 2 || superseded(sid, a) || superseded(sid, b) || targetKey(a) == targetKey(b) {
+		t.Fatalf("one branch replaced the other: %+v", got)
+	}
+}
+
+func TestStoredPreviousTargetIsValidated(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	sessionWith(t, sid, repoTarget("/r", time.Now()))
+	path := filepath.Join(sessionsDir(), sid+".json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Replace(string(raw), `"blocks":0`, `"blocks":0,"previous":{"repositoryRoot":"relative","repository":"owner/repo","head":"`+testHead+`"}`, 1)
+	if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSession(sid); len(got) != 1 || got[0].Previous != nil {
+		t.Fatalf("invalid previous kept: %+v", got)
+	}
+}

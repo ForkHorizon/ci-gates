@@ -1,7 +1,11 @@
 // Tests job and owner request classification.
 package main
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
 
 func TestClassifyTerminalAndQueueStates(t *testing.T) {
 	passed := classify(map[string]any{"recent": []any{map[string]any{"repository": "owner/repo", "headSha": testHead, "status": "succeeded"}}}, target{repository: "owner/repo", head: testHead}, 10, nil)
@@ -65,5 +69,21 @@ func TestRunningDetailWithoutCount(t *testing.T) {
 func TestLargeCountsPrintAsIntegers(t *testing.T) {
 	if got := counts(map[string]any{"current": 1000000.0, "total": 1234567.0}); got != "[1000000/1234567]" {
 		t.Fatalf("counts=%q", got)
+	}
+}
+
+func TestMalformedJobsAndEmptyOwnerRequests(t *testing.T) {
+	v := classify(map[string]any{"recent": []any{nil}}, target{repository: "owner/repo", head: testHead}, 1, nil)
+	if v.state != "ERROR" || v.reason != "server" {
+		t.Fatalf("verdict=%#v", v)
+	}
+	var out bytes.Buffer
+	output(&out, verdict{state: "PASSED"}, &target{head: testHead}, outputView{json: true})
+	var payload map[string]any
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := payload["ownerRequests"].([]any); !ok {
+		t.Fatalf("ownerRequests=%v", payload["ownerRequests"])
 	}
 }

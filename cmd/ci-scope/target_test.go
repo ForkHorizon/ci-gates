@@ -28,3 +28,38 @@ func TestWaitTimeoutBoundsGitDiscovery(t *testing.T) {
 		t.Fatalf("exit=%d elapsed=%v output=%q", code, time.Since(start), out.String())
 	}
 }
+
+func TestExplicitRepositoryRequiresVerifiableOrigin(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := git(dir, "init"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveTarget(options{root: dir, repository: "owner/other"}); err == nil {
+		t.Fatal("unverified repository accepted")
+	}
+}
+
+func TestTargetExpandsHomeAndAcceptsOriginAlias(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "checkout")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init"}, {"remote", "add", "origin", "https://git.company.test/Owner/Repo.git"},
+		{"-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "test"},
+	} {
+		if _, err := git(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := resolveTarget(options{root: "~/checkout"})
+	canonical, canonicalErr := filepath.EvalSymlinks(dir)
+	if err != nil || canonicalErr != nil || got.root != canonical || got.repository != "Owner/Repo" {
+		t.Fatalf("target=%#v error=%v", got, err)
+	}
+}

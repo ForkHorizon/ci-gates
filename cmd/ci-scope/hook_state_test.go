@@ -96,3 +96,126 @@ func TestInterruptedWaiterStopsAtOnce(t *testing.T) {
 		t.Fatalf("code=%d polls=%d", code, f.calls)
 	}
 }
+
+func TestInterruptDuringPauseClaimsNothing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	previous := commandContext
+	commandContext = ctx
+	defer func() { commandContext = previous; cancel() }()
+	f := newFakeHook(answerAlways(jobState("FAILED", 5)))
+	f.onSleep = func(d time.Duration) {
+		if d == waiterPause {
+			cancel()
+		}
+	}
+	if code, text := waiterRun(t, f); code != 0 || text != "" || markerExists(jobState("FAILED", 5)) {
+		t.Fatalf("code=%d text=%q marker=%v", code, text, markerExists(jobState("FAILED", 5)))
+	}
+}
+
+func TestSameHeadPushTakesOverFromExitingWaiter(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	st := repoTarget("/r", time.Now())
+	sessionWith(t, sid, st)
+	old, err := lockFile(filepath.Join(sessionsDir(), sid+"-"+targetKey(st)+".wait"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.WriteAt([]byte(st.Head), 0); err != nil {
+		t.Fatal(err)
+	}
+	f := newFakeHook(nil)
+	f.onSleep = func(time.Duration) { _ = old.Close() } // the old waiter for the same head exits
+	lock := takeWaiterLock(sid, st, f.env())
+	if lock == nil {
+		t.Fatal("the new waiter gave up although the old one exited")
+	}
+	_ = lock.Close()
+}
+
+func TestTimeoutAfterNewerPushStaysSilent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	start := time.Unix(1_800_000_000, 0)
+	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+		if now.Sub(start) >= waiterLimit-waiterPoll {
+			newer := repoTarget("/repos/CI Scope Swift", now)
+			newer.Head = strings.Repeat("e", 40)
+			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newer) }); err != nil {
+				t.Error(err)
+			}
+		}
+		return jobState("RUNNING", 3), nil
+	})
+	if code, text := waiterRun(t, f); code != 0 || text != "" {
+		t.Fatalf("stale timeout wake: code=%d text=%q", code, text)
+	}
+}
+
+func TestWaiterOwnerVerdictResetsBlocks(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(func(time.Time, int) (verdict, error) {
+		if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { c[0].Blocks = maxStopBlocks; return c }); err != nil {
+			t.Error(err)
+		}
+		return jobState("NEEDS-OWNER", 5), nil
+	})
+	if code, _ := waiterRun(t, f); code != 2 {
+		t.Fatalf("code=%d", code)
+	}
+	if s := readSession(sid); len(s) != 1 || s[0].Blocks != 0 {
+		t.Fatalf("blocks not reset: %+v", s)
+	}
+}
+
+func TestWaiterDownTimeRestartsAfterAnyAnswer(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	start := time.Unix(1_800_000_000, 0)
+	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+		switch at := now.Sub(start); {
+		case at < 4*time.Minute, at > 4*time.Minute+waiterPoll && at < 8*time.Minute:
+			return verdict{}, errors.New("server down")
+		case at <= 4*time.Minute+waiterPoll: // one answer between the outages; the push was recorded again just now
+			again := repoTarget("/repos/CI Scope Swift", now)
+			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, again) }); err != nil {
+				t.Error(err)
+			}
+			return verdict{state: "NOT-TRACKED"}, nil
+		}
+		return jobState("PASSED", 5), nil
+	})
+	if code, text := waiterRun(t, f); code != 2 || !strings.HasPrefix(text, "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, text)
+	}
+}
+
+func TestWaiterAsksServerBeforeGit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(func(_ time.Time, calls int) (verdict, error) {
+		if calls < 3 {
+			return jobState("RUNNING", 3), nil
+		}
+		return jobState("PASSED", 5), nil
+	})
+	f.isPushed = false // git cannot see the push (single-branch clone); the server can
+	if code, text := waiterRun(t, f); code != 2 || !strings.HasPrefix(text, "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, text)
+	}
+}
+
+func TestWaiterKeepsReplacedCheckWhileGitHasNoAnswer(t *testing.T) {
+	f, older, newer := failedPush(t, 2*notTrackedGrace)
+	f.pushedUnknown = true
+	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	f.onSleep = func(time.Duration) {
+		if f.pushedUnknown {
+			f.pushedUnknown = false // git answers at the next poll
+			return
+		}
+		delete(f.heads, older.Head)
+	}
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}
