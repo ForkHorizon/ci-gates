@@ -42,3 +42,29 @@ func TestFreshCheckNullContactNeedsTheGraceWait(t *testing.T) {
 		t.Fatal("kickstart on null contact without the 45 s wait")
 	}
 }
+
+func TestRestartWorkerJoinsBeforeExit(t *testing.T) {
+	var worker restartWorker
+	started, release, joined := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	worker.start(context.Background(), func(context.Context) {
+		close(started)
+		<-release
+	})
+	<-started
+	go func() {
+		worker.join()
+		close(joined)
+	}()
+	select {
+	case <-joined:
+		close(release)
+		t.Fatal("join returned while restart was still running")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-joined:
+	case <-time.After(time.Second):
+		t.Fatal("restart worker did not finish")
+	}
+}

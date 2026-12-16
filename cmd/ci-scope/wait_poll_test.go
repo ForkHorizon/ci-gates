@@ -242,3 +242,28 @@ func TestWaitGraceUsesCommandStart(t *testing.T) {
 		t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
 	}
 }
+
+func TestWaitReadsSlowJobsAndOwnerRequests(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	p := waitPoller{
+		clock:  func() time.Time { return now },
+		target: target{repository: "owner/repo", head: testHead},
+		jobs: func(budget time.Duration) (map[string]any, error) {
+			now = now.Add(4 * time.Second)
+			return map[string]any{"recent": []any{map[string]any{
+				"repository": "owner/repo", "headSha": testHead, "status": "failed",
+			}}}, nil
+		},
+		requests: func(_ map[string]any, budget time.Duration) ([]any, error) {
+			if budget < 2*time.Second {
+				t.Fatalf("owner request budget=%v", budget)
+			}
+			now = now.Add(2 * time.Second)
+			return []any{}, nil
+		},
+	}
+	v, _, err := p.poll(30 * time.Second)
+	if err != nil || v.state != "FAILED" {
+		t.Fatalf("verdict=%#v error=%v", v, err)
+	}
+}
