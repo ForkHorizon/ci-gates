@@ -230,3 +230,46 @@ func TestLexerSubshellsAndProcessSubstitution(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapperChdirOptions(t *testing.T) {
+	for command, want := range map[string][]string{
+		"env --chdir=/repo git push":       {"/repo"},
+		"env --chdir /repo git push":       {"/repo"},
+		"env -C /repo git push":            {"/repo"},
+		"sudo -D /repo git push":           {"/repo"},
+		"sudo --chdir=/repo git push":      {"/repo"},
+		"env --unset X git push":           {"/work"},
+		"env --chdir=/repo true; git push": {"/work"},
+	} {
+		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q, want %q", command, got, want)
+		}
+	}
+}
+
+func TestUnclosedArithmeticStaysLinear(t *testing.T) {
+	for _, unit := range []string{"((", "$( ((x) ) )\n", `"$(((x)))"`} {
+		assertLinear(t, unit)
+	}
+}
+
+// assertLinear: four times the input takes about four times as long, not sixteen.
+func assertLinear(t *testing.T, unit string) {
+	t.Helper()
+	timed := func(n int) time.Duration {
+		command := strings.Repeat(unit, n) + " && git push"
+		best := time.Hour
+		for range 2 {
+			started := time.Now()
+			pushDirectories(command, "/work")
+			best = min(best, time.Since(started))
+		}
+		return best
+	}
+	// Four times the input: about four times the time when linear, sixteen when quadratic.
+	n := (1 << 17) / len(unit)
+	small, large := timed(n), timed(4*n)
+	if large > 9*small {
+		t.Fatalf("%q not linear: %s for 4x the input of %s", unit, large, small)
+	}
+}

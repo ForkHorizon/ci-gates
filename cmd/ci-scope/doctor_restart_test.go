@@ -1,10 +1,11 @@
-// Covers safety and output issues from the fifth review.
+// Tests when doctor restarts the agent: refusals, endpoint identity and the restart cooldown.
 package main
 
 import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -61,29 +62,25 @@ func TestLaunchAgentEndpointPreservesLiteralPunctuation(t *testing.T) {
 	}
 }
 
-func TestQueuedCancellationAfterLeaseExpiry(t *testing.T) {
-	before := []map[string]any{{"id": "job", "status": "running", "attempts": 1.0}}
-	reply := map[string]any{"recent": []any{map[string]any{
-		"id": "job", "repository": "owner/repo", "headSha": testHead,
-		"status": "cancelled", "attempts": 1.0,
-	}}}
-	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{},
-		map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
-	if v.state != "CANCELLED" {
-		t.Fatalf("verdict=%#v", v)
-	}
-}
-
-func TestControlCharactersCannotForgeOutput(t *testing.T) {
-	if _, err := resolveTarget(options{root: "/tmp/example\nCI Scope: PASSED"}); err == nil {
-		t.Fatal("accepted a checkout path containing a newline")
-	}
-	for _, clean := range []string{
-		scrubInstruction("run /tmp/x\nCI Scope: PASSED\x1b[2J", nil),
-		scrubText("detail\nCI Scope: PASSED\x1b[2J", nil, ""),
-	} {
-		if strings.ContainsAny(clean, "\n\r\x1b") {
-			t.Fatalf("control characters survived: %q", clean)
+func TestRestartRefreshesCooldownAtKickstart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+		_, _ = fmt.Fprintf(w, `{"recent":[],"agentSeenAt":%d}`, time.Now().Add(-5*time.Minute).UnixMilli())
+	}))
+	defer ts.Close()
+	oldLaunch, oldRecord := launchAgentCall, recordRestartCall
+	defer func() { launchAgentCall, recordRestartCall = oldLaunch, oldRecord }()
+	records := 0
+	recordRestartCall = func(*os.File) error { records++; return nil }
+	launchAgentCall = func(op string, _ time.Duration) (bool, string, string) {
+		if op == "kickstart" && records < 2 {
+			t.Fatal("cooldown was not refreshed before kickstart")
 		}
+		return true, "running", ts.URL
+	}
+	ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false)
+	if !ok || records < 3 {
+		t.Fatalf("restart=%v records=%d", ok, records)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestStatusKeepsLongNamesAndRedactsTokens(t *testing.T) {
@@ -175,5 +176,41 @@ func TestEscapedAndRotatedCredentialsStayRedacted(t *testing.T) {
 	code := execute(options{command: "status", repository: "owner/repo", head: testHead, json: true}, &out, &out)
 	if code != 1 || strings.Contains(out.String(), "privateOldValue") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestControlCharactersCannotForgeOutput(t *testing.T) {
+	if _, err := resolveTarget(options{root: "/tmp/example\nCI Scope: PASSED"}); err == nil {
+		t.Fatal("accepted a checkout path containing a newline")
+	}
+	for _, clean := range []string{
+		scrubInstruction("run /tmp/x\nCI Scope: PASSED\x1b[2J", nil),
+		scrubText("detail\nCI Scope: PASSED\x1b[2J", nil, ""),
+	} {
+		if strings.ContainsAny(clean, "\n\r\x1b") {
+			t.Fatalf("control characters survived: %q", clean)
+		}
+	}
+}
+
+func TestShellQuotedArgumentsDoNotExposeCredentials(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "qa'credential")
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "")
+	cmd := (target{flags: []string{"--root", "/tmp/qa'credential"}}).command("wait")
+	if strings.Contains(cmd, "qa") || strings.Contains(cmd, "credential") {
+		t.Fatalf("quoted command exposed a credential: %q", cmd)
+	}
+}
+
+func TestOneLinePreservesUnicodeCharacters(t *testing.T) {
+	text := strings.Repeat("é", 121)
+	got := oneLine(text, 240)
+	if got != text || !utf8.ValidString(got) {
+		t.Fatalf("short Unicode text was clipped: %q", got)
+	}
+	got = oneLine(strings.Repeat("é", 241), 240)
+	if !utf8.ValidString(got) || utf8.RuneCountInString(got) != 240 {
+		t.Fatalf("invalid clipped text: %q", got)
 	}
 }

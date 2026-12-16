@@ -108,3 +108,16 @@ func TestCancelCompletedRunningJobReportsRequest(t *testing.T) {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
+
+func TestQueuedCancellationAfterLeaseExpiry(t *testing.T) {
+	before := []map[string]any{{"id": "job", "status": "running", "attempts": 1.0}}
+	reply := map[string]any{"recent": []any{map[string]any{
+		"id": "job", "repository": "owner/repo", "headSha": testHead,
+		"status": "cancelled", "attempts": 1.0,
+	}}}
+	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{},
+		map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
+	if v.state != "CANCELLED" {
+		t.Fatalf("verdict=%#v", v)
+	}
+}

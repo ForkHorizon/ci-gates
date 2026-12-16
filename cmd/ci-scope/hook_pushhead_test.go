@@ -192,3 +192,37 @@ func TestHeadOnRemoteInSingleBranchClone(t *testing.T) {
 		t.Fatalf("unpushed: pushed=%v known=%v", pushed, known)
 	}
 }
+
+func TestIsPushedWithoutOriginOrWithoutRemote(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	root, head := pushedRepo(t, t.TempDir(), false)
+	runGit(t, root, "remote", "rename", "origin", "upstream") // a fork's remote: still every branch fetched
+	assertNotPushed(t, root, head)
+	runGit(t, root, "remote", "remove", "upstream")
+	assertNotPushed(t, root, head)
+}
+
+func assertNotPushed(t *testing.T, root, head string) {
+	t.Helper()
+	if pushed := isPushed(target{root: root, head: head}); pushed == nil || *pushed {
+		t.Fatalf("isPushed=%v, want false", pushed)
+	}
+	if pushed, known := headOnRemote(t.Context(), root, head); pushed || !known {
+		t.Fatalf("headOnRemote=%v,%v", pushed, known)
+	}
+}
+
+func TestHeadOnRemoteInWorktreeOfBareClone(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	origin, _ := pushedRepo(t, t.TempDir(), true)
+	bare := filepath.Join(t.TempDir(), "repo.git")
+	runGit(t, origin, "clone", "-q", "--bare", ".", bare)
+	runGit(t, bare, "remote", "set-url", "origin", origin)
+	worktree := filepath.Join(t.TempDir(), "feat")
+	runGit(t, bare, "worktree", "add", "-q", "-b", "feat", worktree)
+	runGit(t, worktree, "commit", "-q", "--allow-empty", "-m", "two")
+	runGit(t, worktree, "push", "-q", "-u", "origin", "feat")
+	if pushed, known := headOnRemote(t.Context(), worktree, runGit(t, worktree, "rev-parse", "HEAD")); !pushed || !known {
+		t.Fatalf("pushed=%v known=%v", pushed, known)
+	}
+}

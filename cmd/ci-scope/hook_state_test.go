@@ -219,3 +219,52 @@ func TestWaiterKeepsReplacedCheckWhileGitHasNoAnswer(t *testing.T) {
 		t.Fatalf("code=%d text=%q", code, errOut.String())
 	}
 }
+
+func TestWaiterFollowsCheckRestoredByStopHook(t *testing.T) {
+	f, older, newer := failedPush(t, 10*time.Second)
+	if reason, _ := stopOnce(t, f); !strings.Contains(reason, older.Head) {
+		t.Fatalf("stop: %q", reason)
+	}
+	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	f.onSleep = func(time.Duration) { delete(f.heads, older.Head) }
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}
+
+func TestWaiterStillLeavesForNewerPush(t *testing.T) {
+	f, _, newer := failedPush(t, 10*time.Second)
+	newest := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(time.Second)), "", strings.Repeat("f", 40))
+	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newest) }); err != nil {
+		t.Fatal(err)
+	}
+	if code := waitForVerdict(sid, newer, f.env(), &bytes.Buffer{}, false); code != 0 || f.calls != 0 {
+		t.Fatalf("code=%d calls=%d", code, f.calls)
+	}
+}
+
+func TestWaiterFollowsRestoreMadeDuringItsPoll(t *testing.T) {
+	f, older, newer := failedPush(t, 10*time.Second)
+	delete(f.heads, newer.Head)
+	f.answer = func(time.Time, int) (verdict, error) { // a stop restores the older check while this poll runs
+		if _, _, err := replaceTarget(sid, readSession(sid)[0], true); err != nil {
+			t.Error(err)
+		}
+		f.heads[older.Head] = jobState("PASSED", 5)
+		return verdict{state: "NOT-TRACKED"}, nil
+	}
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}
+
+func TestWaiterNeverClaimsUntrackedHeadIsRunning(t *testing.T) {
+	f, _, newer := failedPush(t, 0)
+	f.pushedUnknown = true // git never answers: the target and its previous are kept to the end
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("code=%d text=%q", code, errOut.String())
+	}
+}

@@ -155,3 +155,46 @@ func TestWaiterUnwritableMarkerKeepsOwnerApprovedTarget(t *testing.T) {
 		t.Fatalf("code=%d session=%+v", code, readSession(sid))
 	}
 }
+
+func TestRestoreDoesNotReshowOwnerRequestWithoutMarker(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	f := newFakeHook(nil)
+	older := repoTarget("/r", f.now().Add(-time.Hour))
+	newer := onBranch(repoTarget("/r", f.now()), "", strings.Repeat("e", 40))
+	f.heads = map[string]verdict{older.Head: jobState("NEEDS-OWNER", 5), newer.Head: {state: "NOT-TRACKED"}}
+	f.unpushed = map[string]bool{newer.Head: true}
+	sessionWith(t, sid, older)
+	if first, _ := stopOnce(t, f); first == "" {
+		t.Fatal("owner request hidden")
+	}
+	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newer) }); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := stopOnce(t, f); again != "" {
+		t.Fatalf("owner request shown again after a failed push: %q", again)
+	}
+	if got := readSession(sid); len(got) != 1 || got[0].Head != older.Head {
+		t.Fatalf("older check not restored: %+v", got)
+	}
+}
+
+func TestOwnerRequestShownWithoutMarkerNotShownAgainOnceWritable(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	f := newFakeHook(answerAlways(jobState("NEEDS-OWNER", 5)))
+	sessionWith(t, sid, repoTarget("/repos/CI Scope Swift", f.now()))
+	if first, _ := stopOnce(t, f); first == "" {
+		t.Fatal("owner request hidden")
+	}
+	if err := os.Remove(shownDir()); err != nil { // the marker folder can be written again
+		t.Fatal(err)
+	}
+	if again, _ := stopOnce(t, f); again != "" {
+		t.Fatalf("stop showed it again: %q", again)
+	}
+	var errOut bytes.Buffer
+	if code := waitForVerdict(sid, readSession(sid)[0], f.env(), &errOut, false); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("waiter showed it again: code=%d %q", code, errOut.String())
+	}
+}
