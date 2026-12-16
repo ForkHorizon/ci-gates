@@ -177,3 +177,68 @@ func TestWaitShiftedPollsRespectGrace(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitProbesAtGraceBoundary(t *testing.T) {
+	for _, outage := range []bool{false, true} {
+		start := time.Unix(1_800_000_000, 0)
+		now := start
+		poll := func(time.Duration) (verdict, map[string]any, error) {
+			elapsed := now.Sub(start)
+			if outage && elapsed < 60*time.Second {
+				return verdict{}, nil, context.DeadlineExceeded
+			}
+			if !outage && elapsed < 90*time.Second {
+				return verdict{state: "NOT-TRACKED"}, nil, nil
+			}
+			return verdict{state: "PASSED"}, nil, nil
+		}
+		var out bytes.Buffer
+		code := waitLoop(options{timeout: 120, json: true}, target{}, &out, waitServices{
+			clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
+			poll:  poll, restart: func(context.Context) {},
+		})
+		if code != 0 {
+			t.Fatalf("outage=%v exit=%d output=%q", outage, code, out.String())
+		}
+	}
+}
+
+func TestWaitAllowsRecoveryAtEachOutageBoundary(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	start := time.Unix(1_800_000_000, 0)
+	now := start
+	poll := func(time.Duration) (verdict, map[string]any, error) {
+		elapsed := now.Sub(start)
+		switch {
+		case elapsed < 60*time.Second, elapsed > 60*time.Second && elapsed < 123*time.Second:
+			return verdict{}, nil, context.DeadlineExceeded
+		case elapsed == 60*time.Second:
+			return verdict{state: "RUNNING"}, nil, nil
+		default:
+			return verdict{state: "PASSED"}, nil, nil
+		}
+	}
+	var out bytes.Buffer
+	code := waitLoop(options{timeout: 180, json: true}, target{}, &out, waitServices{
+		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
+		poll:  poll, restart: func(context.Context) {},
+	})
+	if code != 0 {
+		t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
+	}
+}
+
+func TestWaitGraceUsesCommandStart(t *testing.T) {
+	start := time.Unix(1_800_000_000, 0)
+	now := start.Add(time.Second)
+	var out bytes.Buffer
+	code := waitLoop(options{timeout: 90, waitStarted: start, json: true}, target{}, &out, waitServices{
+		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
+		poll: func(time.Duration) (verdict, map[string]any, error) {
+			return verdict{state: "NOT-TRACKED"}, nil, nil
+		}, restart: func(context.Context) {},
+	})
+	if code != 5 || now.Sub(start) != 90*time.Second {
+		t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
+	}
+}

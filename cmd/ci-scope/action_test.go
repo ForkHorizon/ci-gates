@@ -87,3 +87,24 @@ func TestCancelClaimRaceAndCompletedCancellation(t *testing.T) {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
+
+func TestCompletedCancelAfterClaimWithoutStopping(t *testing.T) {
+	before := []map[string]any{{"id": "job", "status": "queued", "attempts": 0.0}}
+	after := []map[string]any{{"id": "job", "status": "cancelled", "attempts": 1.0, "leasedAt": 123.0, "report": map[string]any{}}}
+	if job, ambiguous := canceledCandidate(after, before, 1, 1.0); job == nil || ambiguous {
+		t.Fatal("completed cancellation was not recognized")
+	}
+}
+
+func TestCancelCompletedRunningJobReportsRequest(t *testing.T) {
+	before := []map[string]any{{"id": "job", "status": "running", "attempts": 1.0}}
+	reply := map[string]any{"recent": []any{map[string]any{
+		"id": "job", "repository": "owner/repo", "headSha": testHead,
+		"status": "cancelled", "attempts": 1.0, "report": map[string]any{},
+	}}}
+	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{},
+		map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
+	if v.state != "RUNNING" || v.detail != "cancel requested for "+testHead[:7] {
+		t.Fatalf("verdict=%#v", v)
+	}
+}

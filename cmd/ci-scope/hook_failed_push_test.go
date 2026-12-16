@@ -1,0 +1,75 @@
+// Tests the hooks after a failed push: the earlier check is restored, shown once or dropped.
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+)
+
+// failedPush: the older head's check runs, the newer head never reached the remote and has no job.
+func failedPush(t *testing.T, pushedAgo time.Duration) (*fakeHook, sessionTarget, sessionTarget) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(nil)
+	older := repoTarget("/repos/CI Scope Swift", f.now().Add(-time.Hour))
+	newer := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(-pushedAgo)), "", strings.Repeat("e", 40))
+	f.heads = map[string]verdict{older.Head: jobState("RUNNING", 3), newer.Head: {state: "NOT-TRACKED"}}
+	f.unpushed = map[string]bool{newer.Head: true}
+	sessionWith(t, sid, older)
+	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newer) }); err != nil {
+		t.Fatal(err)
+	}
+	return f, older, newer
+}
+
+func TestFailedPushStopRestoresAndBlocksForRunningCheck(t *testing.T) {
+	for _, ago := range []time.Duration{10 * time.Second, 2 * notTrackedGrace} {
+		f, older, _ := failedPush(t, ago)
+		if reason, _ := stopOnce(t, f); !strings.Contains(reason, "still running") || !strings.Contains(reason, older.Head) {
+			t.Fatalf("%s: no block for the restored check: %q", ago, reason)
+		}
+		if got := readSession(sid); len(got) != 1 || got[0].Head != older.Head || got[0].PushedAt != older.PushedAt || got[0].Blocks != 1 {
+			t.Fatalf("%s: older check not restored with its block: %+v", ago, got)
+		}
+	}
+}
+
+func TestFailedPushWaiterKeepsWaitingForRestoredCheck(t *testing.T) {
+	for _, ago := range []time.Duration{0, 2 * notTrackedGrace} {
+		f, older, newer := failedPush(t, ago)
+		f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+		f.onSleep = func(time.Duration) { delete(f.heads, older.Head) } // the older check finishes after one poll
+		var errOut bytes.Buffer
+		if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
+			t.Fatalf("%s: code=%d text=%q", ago, code, errOut.String())
+		}
+	}
+}
+
+func TestFailedPushWithoutEarlierCheckIsDropped(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f.isPushed = false
+	sessionWith(t, sid, repoTarget("/r", f.now().Add(-2*notTrackedGrace)))
+	if reason, _ := stopOnce(t, f); reason != "" || len(readSession(sid)) != 0 {
+		t.Fatalf("reason=%q session=%+v", reason, readSession(sid))
+	}
+}
+
+func TestFailedPushRestoredCheckAlreadyFinishedIsShownOnce(t *testing.T) {
+	f, older, _ := failedPush(t, 10*time.Second)
+	f.heads[older.Head] = jobState("FAILED", 5)
+	if reason, _ := stopOnce(t, f); !strings.HasPrefix(reason, "CI Scope: FAILED") || len(readSession(sid)) != 0 {
+		t.Fatalf("reason=%q session=%+v", reason, readSession(sid))
+	}
+}
+
+func TestPushedHeadWithoutJobAfterWindowGoesWithoutRestore(t *testing.T) {
+	f, _, _ := failedPush(t, 2*notTrackedGrace)
+	f.unpushed = nil // the newer head is on the remote: the older check was really replaced
+	if reason, _ := stopOnce(t, f); reason != "" || len(readSession(sid)) != 0 {
+		t.Fatalf("reason=%q session=%+v", reason, readSession(sid))
+	}
+}

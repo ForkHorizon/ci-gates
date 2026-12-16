@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // blockShownDir puts a file where the marker folder belongs, so no marker can be written.
@@ -86,5 +87,71 @@ func TestUnwritableMarkerWaiterLeavesOwnerRequest(t *testing.T) {
 	blockShownDir(t)
 	if code, text := waiterRun(t, newFakeHook(answerAlways(jobState("NEEDS-OWNER", 5)))); code != 0 || text != "" {
 		t.Fatalf("code=%d text=%q", code, text)
+	}
+}
+
+func TestUnwritableMarkerStopSilentWhenWaiterRemovedTarget(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	f := newFakeHook(func(time.Time, int) (verdict, error) {
+		if _, err := dropTarget(sid, repoTarget("/r", time.Unix(1_800_000_000, 0))); err != nil { // the waiter shows it
+			t.Error(err)
+		}
+		return jobState("PASSED", 5), nil
+	})
+	sessionWith(t, sid, repoTarget("/r", f.now()))
+	if reason, reply := stopOnce(t, f); reply != nil {
+		t.Fatalf("shown by both: %q", reason)
+	}
+}
+
+func TestUnwritableMarkerRefreshDuringStopShowsOnceLater(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	refreshed := false
+	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+		if !refreshed { // gh pr ready records the head again while this stop runs
+			refreshed = true
+			again := repoTarget("/r", now.Add(time.Second))
+			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, again) }); err != nil {
+				t.Error(err)
+			}
+		}
+		return jobState("PASSED", 5), nil
+	})
+	sessionWith(t, sid, repoTarget("/r", f.now()))
+	first, _ := stopOnce(t, f)
+	second, _ := stopOnce(t, f)
+	third, _ := stopOnce(t, f)
+	if first != "" || !strings.HasPrefix(second, "CI Scope: PASSED") || third != "" {
+		t.Fatalf("first=%q second=%q third=%q", first, second, third)
+	}
+}
+
+func TestUnwritableMarkerOwnerRequestNotRepeatedAfterSameHeadPush(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	f := newFakeHook(answerAlways(jobState("NEEDS-OWNER", 5)))
+	sessionWith(t, sid, repoTarget("/r", f.now()))
+	if first, _ := stopOnce(t, f); first == "" {
+		t.Fatal("owner request hidden")
+	}
+	again := repoTarget("/r", f.now().Add(time.Minute)) // gh pr ready records the same head
+	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, again) }); err != nil {
+		t.Fatal(err)
+	}
+	if second, _ := stopOnce(t, f); second != "" {
+		t.Fatalf("shown again after a same-head push: %q", second)
+	}
+}
+
+func TestWaiterUnwritableMarkerKeepsOwnerApprovedTarget(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	blockShownDir(t)
+	approved := jobState("FAILED", 5)
+	approved.reason, approved.requestID = "owner-approved", 42
+	f := newFakeHook(answerAlways(approved))
+	if code, _ := waiterRun(t, f); code != 0 || len(readSession(sid)) != 1 {
+		t.Fatalf("code=%d session=%+v", code, readSession(sid))
 	}
 }

@@ -3,6 +3,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,5 +138,42 @@ func TestDoctorInstructionsMaskConfiguredSecrets(t *testing.T) {
 	reportDoctor(&out, doctorReport{target: &target, verdict: verdict{state: "PASSED", detail: "restart requested"}, secrets: []string{"privateValue"}})
 	if strings.Contains(out.String(), "privateValue") {
 		t.Fatalf("leaked %q", out.String())
+	}
+}
+
+func TestEscapedAndRotatedCredentialsStayRedacted(t *testing.T) {
+	secret := `abc"xyz`
+	encoded, _ := json.Marshal(secret)
+	if got := redact(string(encoded), []string{secret}); strings.Contains(got, `abc\"xyz`) {
+		t.Fatalf("leaked %q", got)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CI_SCOPE_URL", "")
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "")
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "")
+	path := filepath.Join(home, ".config/ci-scope/device.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "changes/status") {
+			_, _ = fmt.Fprint(w, `{"requests":[]}`)
+			return
+		}
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+		_, _ = fmt.Fprintf(w, `{"recent":[{"id":"job","repository":"owner/repo","headSha":%q,"status":"failed","report":{"summary":"privateOldValue","checks":[]}}]}`, testHead)
+	}))
+	defer ts.Close()
+	device := fmt.Sprintf(`{"url":%q,"token":"privateOldValue","agentToken":"agentValue"}`, strings.Replace(ts.URL, "127.0.0.1", "localhost", 1))
+	if err := os.WriteFile(path, []byte(device), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code := execute(options{command: "status", repository: "owner/repo", head: testHead, json: true}, &out, &out)
+	if code != 1 || strings.Contains(out.String(), "privateOldValue") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
 }
