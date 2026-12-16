@@ -28,6 +28,7 @@ func runHookPushed(client string, recordOnly bool, input hookInput, env hookEnv,
 		return 0
 	}
 	var last *sessionTarget
+	since := commandStart(input.sessionID, time.Now()) // real time: the HEAD reflog's clock
 	dirs, branches, background := pushesIn(input.command, input.cwd)
 	named := map[string][]string{} // the branches the pushes in each directory named
 	for i, dir := range dirs {
@@ -36,7 +37,7 @@ func runHookPushed(client string, recordOnly bool, input hookInput, env hookEnv,
 	dirs = lastDistinct(dirs, maxPushDirectories)
 	background = background || input.background
 	for _, dir := range dirs {
-		if st, ok := pushTarget(dir, named[dir]); ok {
+		if st, ok := pushTarget(dir, named[dir], since); ok {
 			st.PushedAt, st.Background = env.now().UnixMilli(), background
 			if updateSession(input.sessionID, func(current []sessionTarget) []sessionTarget { return recordTarget(current, st) }) == nil {
 				last = &st
@@ -67,7 +68,7 @@ func lastDistinct(dirs []string, limit int) []string {
 
 // pushTarget reads the repository root, origin and HEAD of dir, or a local branch the pushes named when HEAD's was
 // not among them (the checkout may have moved off it since). Not a git repository, or no origin: no target.
-func pushTarget(dir string, named []string) (sessionTarget, bool) {
+func pushTarget(dir string, named []string, since time.Time) (sessionTarget, bool) {
 	if dir == "" {
 		return sessionTarget{}, false
 	}
@@ -84,7 +85,7 @@ func pushTarget(dir string, named []string) (sessionTarget, bool) {
 	}
 	branch, _ := git(root, "symbolic-ref", "--quiet", "HEAD")             // detached: "", one target for all detached pushes
 	branch = strings.TrimPrefix(strings.TrimSpace(branch), "refs/heads/") // not --short: heads/x when a tag is x too
-	if name, pushed := namedTarget(root, branch, named); pushed != "" {
+	if name, pushed := namedTarget(root, branch, named, since); pushed != "" {
 		head, branch = pushed, name
 	}
 	return sessionTarget{RepositoryRoot: root, Repository: repository, Head: head, Branch: branch}, true

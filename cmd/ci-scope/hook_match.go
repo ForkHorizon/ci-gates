@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -12,7 +13,8 @@ import (
 type pushScan struct {
 	dir                  string
 	found, saved, pushed []string
-	branches             [][]string // the local branches each push in found named
+	branches             [][]string          // the local branches each push in found named
+	moves                map[string][]string // the checkout moves in each directory, in order (branchMove)
 }
 
 // pushDirectories lists the directory each push or PR command in command acted on: git -C <path> (or --work-tree,
@@ -26,11 +28,22 @@ func pushDirectories(command, cwd string) (found []string, background bool) {
 
 // pushesIn is pushDirectories with the local branches each push named (pushedBranches).
 func pushesIn(command, cwd string) (found []string, branches [][]string, background bool) {
-	scan := &pushScan{dir: absoluteDir("", cwd), found: []string{}}
+	scan := &pushScan{dir: absoluteDir("", cwd), found: []string{}, moves: map[string][]string{}}
 	commands, background := shellCommands(command)
 	for _, words := range commands {
 		words, chdir := stripWrappers(words)
 		scan.visit(words, chdir)
+	}
+	// "HEAD\x00<moves before it>\x00<all moves>", which namedTarget reads in the HEAD reflog, when the text gives the run order
+	ordered := !background && !definesFunction(commands)
+	for i, dir := range scan.found {
+		for j, name := range scan.branches[i] {
+			if strings.HasPrefix(name, "HEAD\x00") && !ordered {
+				scan.branches[i][j] = "HEAD"
+			} else if moves := scan.moves[dir]; strings.HasPrefix(name, "HEAD\x00") && len(moves) > 0 {
+				scan.branches[i][j] = name + "\x00" + strings.Join(moves, "\x00")
+			}
+		}
 	}
 	return scan.found, scan.branches, background
 }
@@ -60,40 +73,38 @@ func (s *pushScan) visit(words []string, chdir string) {
 		gitDir, args := gitCommand(words[1:], dir)
 		switch {
 		case len(args) > 0 && args[0] == "push" && pushesCommits(args[1:]):
-			s.found, s.branches = append(s.found, gitDir), append(s.branches, pushedBranches(args[1:]))
+			s.found, s.branches = append(s.found, gitDir), append(s.branches, s.placed(gitDir, pushedBranches(args[1:])))
 		case len(args) > 0:
-			if moves, name := branchMove(args); moves {
-				s.forgetHead(gitDir, name)
+			if move := branchMove(args); move != "" {
+				s.headMoved(gitDir, move)
+			} else if movesUnseen(args) {
+				s.headMoved(gitDir, "!")
 			}
 		}
 	case "gh":
 		if ghPullRequestCommand(words[1:]) {
-			s.found, s.branches = append(s.found, dir), append(s.branches, []string{"HEAD"})
+			s.found, s.branches = append(s.found, dir), append(s.branches, s.placed(dir, []string{"HEAD"}))
 		} else if len(words) > 2 && words[1] == "pr" && (words[2] == "checkout" || words[2] == "merge" &&
 			(slices.Contains(words, "-d") || slices.Contains(words, "--delete-branch"))) {
-			s.forgetHead(dir, "") // gh pr merge -d switches to the default branch
+			s.headMoved(dir, ">") // gh pr merge -d switches to the default branch; neither names where it lands
 		}
 	}
 }
 
-// forgetHead: the checkout of dir may have moved, so its earlier pushes of HEAD no longer name HEAD's branch; after
-// a checkout of a name that may be a file, they name "HEAD?<name>" (HEAD unless name is a local branch).
-func (s *pushScan) forgetHead(dir, checkout string) {
-	for i := range s.found {
-		if s.found[i] != dir {
-			continue
+// headMoved: the checkout of dir moved (see branchMove). NUL separates moves: no branch, path or shell word holds one.
+// ponytail: matched by directory string, so a switch run from a subdirectory of the checkout is not seen.
+func (s *pushScan) headMoved(dir, move string) {
+	s.moves[dir] = append(s.moves[dir], move)
+}
+
+// placed marks a push's HEAD with how many moves came before it in dir.
+func (s *pushScan) placed(dir string, names []string) []string {
+	for i, name := range names {
+		if name == "HEAD" {
+			names[i] = "HEAD\x00" + strconv.Itoa(len(s.moves[dir]))
 		}
-		names := []string{}
-		for _, name := range s.branches[i] {
-			switch {
-			case name != "HEAD" && !strings.HasPrefix(name, "HEAD?"):
-				names = append(names, name)
-			case checkout != "":
-				names = append(names, name+"?"+checkout) // HEAD?a?b: HEAD unless a or b is a branch
-			}
-		}
-		s.branches[i] = names
 	}
+	return names
 }
 
 func pop(stack []string, current string) (string, []string) {
