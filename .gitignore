@@ -16,3 +16,5 @@ graphify-out/
 .projectmem/structure.json
 .codex/
 .DS_Store
+/cmd/ci-scope/ci-scope
+*.test

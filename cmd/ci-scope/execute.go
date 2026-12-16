@@ -89,7 +89,15 @@ func isPushed(t target) *bool {
 	if err != nil {
 		return nil
 	}
+	// The hooks' rule too (headOnRemote): in a single-branch clone a push leaves no tracking ref to find.
 	pushed := strings.TrimSpace(out) != ""
+	if !pushed {
+		every, known := fetchesEveryBranch(ctx, t.root)
+		if !known {
+			return nil
+		}
+		pushed = !every
+	}
 	return &pushed
 }
 

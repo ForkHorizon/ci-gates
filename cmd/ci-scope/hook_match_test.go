@@ -1,0 +1,125 @@
+// Tests which shell commands count as a push and which directory each acted on.
+package main
+
+import (
+	"reflect"
+	"testing"
+)
+
+// pushCases: each command, run from /work with HOME=/home/me, and the directories of its pushes.
+var pushCases = []struct {
+	command string
+	want    []string
+}{
+	{"git push", []string{"/work"}},
+	{"git push -u origin feat/x --force-with-lease", []string{"/work"}},
+	{"git add . && git commit -m 'git push' && git push", []string{"/work"}},
+	{"make; git push origin HEAD", []string{"/work"}},
+	{"git -C /repos/a push", []string{"/repos/a"}},
+	{"git -C sub push", []string{"/work/sub"}},
+	{`git -C "CI Scope Swift" push`, []string{"/work/CI Scope Swift"}},
+	{`cd "/repos/CI Scope Swift" && git push`, []string{"/repos/CI Scope Swift"}},
+	{"cd /repos/b && git push && gh pr create --fill", []string{"/repos/b", "/repos/b"}},
+	{"gh pr ready", []string{"/work"}},
+	{"gh pr ready 12", []string{}},
+	{"GIT_SSH_COMMAND=ssh git push", []string{"/work"}},
+	{"git -c core.x=1 --no-pager push", []string{"/work"}},
+	{"(cd /repos/c && git push)", []string{"/repos/c"}},
+	{"cd ~/r && git push", []string{"/home/me/r"}},
+	{"git push --dry-run", []string{}},
+	{"git push -n origin", []string{}},
+	{"echo git push", []string{}},
+	{"git pushx", []string{}},
+	{`echo "git push && gh pr create"`, []string{}},
+	{"'git push'", []string{}},
+	{"git status && git log", []string{}},
+	{"gh pr view 3", []string{}},
+	{"cat <<EOF\ngit push\nEOF\necho done", []string{}},
+	{"cat <<'EOF' > f\ngit push\n  EOF\ngit push", []string{}},
+	{"cat <<'EOF' > f\ngit push\nEOF\ngit push", []string{"/work"}},
+	{"cat <<-EOF\n\tgit push\n\tEOF\ngit push", []string{"/work"}},
+	{"git commit -m \"$(cat <<'EOF'\nsay 5\" wide\nEOF\n)\" && git push", []string{"/work"}},
+	{"echo \"$(git -C /x push)\"", []string{"/x"}},
+	{"{ git push; }", []string{"/work"}},
+	{"if true; then make; else git push; fi", []string{"/work"}},
+	{"! git push", []string{"/work"}},
+	{"time git push", []string{"/work"}},
+	{"/usr/bin/git push", []string{"/work"}},
+	{"gh -R o/r pr create", []string{}},
+	{"pushd /a && make && popd && git push", []string{"/work"}},
+	{"cd -P /a && git push", []string{"/a"}},
+	{"git --git-dir /r/.git push", []string{"/r"}},
+	{"git --work-tree=/w push", []string{"/w"}},
+	{"git --git-dir=.git push", []string{"/work"}},
+	{"git push origin -o x :old", []string{}},
+	{"git commit -m x # git push", []string{}},
+	{"cd $REPO && git push", []string{""}},
+	{"git -C \"$R\" push", []string{""}},
+	{"(cd /a && make); git push", []string{"/work"}},
+	{"(cd /a && git push) && git -C ci-gates push", []string{"/a", "/work/ci-gates"}},
+	{"sudo git push", []string{"/work"}},
+	{"env FOO=1 git push", []string{"/work"}},
+	{"timeout 60 git push", []string{"/work"}},
+	{"git push origin --delete old", []string{}},
+	{"git push -d origin old", []string{}},
+	{"git push origin :old", []string{}},
+	{"git push --tags", []string{}},
+	{"git push origin :old feat", []string{"/work"}},
+	{"git push -o ci.skip origin feat", []string{"/work"}},
+	{"grep -q foo <<< bar\ngit push", []string{"/work"}},
+	{"cat <<<\"x\"\ngit push", []string{"/work"}},
+	{"git push --tags origin feat", []string{"/work"}},
+	{"git push origin HEAD --tags", []string{"/work"}},
+	{"timeout -s KILL 60 git push", []string{"/work"}},
+	{"sudo -u bob git push", []string{"/work"}},
+	{"nice git push", []string{"/work"}},
+	{"nice -n 5 git -C /n push", []string{"/n"}},
+	{"env -C /e git push && git push", []string{"/e", "/work"}},
+	{"gh --repo=o/n pr create", []string{}},
+	{"gh pr create --dry-run", []string{}},
+	{"git push origin :old 2>&1", []string{}},
+	{"git push origin :old >/dev/null", []string{}},
+	{"git push origin :old > out.log", []string{}},
+	{"git push>log", []string{"/work"}},
+	{"git push &> log", []string{"/work"}},
+	{"git push 2>&1 | tee log", []string{"/work"}},
+	{"x=`git -C /b push`", []string{"/b"}},
+	{"echo \"`git push`\"", []string{"/work"}},
+	{"echo `cd /q && make`; git push", []string{"/work"}},
+	{"((x<<2))\ngit push", []string{"/work"}},
+	{"(( n = n<<1 ))\ngit -C /r push", []string{"/r"}},
+	{"echo $((1<<3)) && git push", []string{"/work"}},
+}
+
+func TestPushDirectoriesMatching(t *testing.T) {
+	t.Setenv("HOME", "/home/me")
+	for _, tc := range pushCases {
+		got, _ := pushDirectories(tc.command, "/work")
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: got %q, want %q", tc.command, got, tc.want)
+		}
+	}
+}
+
+func TestPushDirectoriesWithoutCwd(t *testing.T) {
+	if got, _ := pushDirectories("git push", ""); !reflect.DeepEqual(got, []string{""}) {
+		t.Fatalf("relative push without cwd must be unknown, got %q", got)
+	}
+	if got, _ := pushDirectories("git -C /abs push", ""); !reflect.DeepEqual(got, []string{"/abs"}) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestParseHookInputCommandShapes(t *testing.T) {
+	in, ok := parseHookInput([]byte(`{"session_id":"s","cwd":"/w","tool_name":"Bash","tool_input":{"command":"git push"},"stop_hook_active":true}`))
+	if !ok || in.command != "git push" || in.sessionID != "s" || in.cwd != "/w" {
+		t.Fatalf("%+v", in)
+	}
+	in, _ = parseHookInput([]byte(`{"tool_input":{"command":["bash","-lc","git push"]}}`))
+	if in.command != "git push" {
+		t.Fatalf("argv form: %q", in.command)
+	}
+	if _, ok := parseHookInput([]byte(`not json`)); ok {
+		t.Fatal("malformed input accepted")
+	}
+}

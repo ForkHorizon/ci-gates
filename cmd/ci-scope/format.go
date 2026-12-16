@@ -113,18 +113,11 @@ func nextLine(v verdict, t target, now int64, home string) string {
 	return wait
 }
 func markShown(t target, v verdict) {
-	if v.job == nil {
+	name, ok := shownMarkerName(v, "0")
+	if !ok {
 		return
 	}
-	id, ok := v.job["id"].(string)
-	at := intValue(v.job["updatedAt"])
-	if !ok || id == "" || at == 0 {
-		return
-	}
-	hash := sha256.Sum256([]byte(id))
-	name := fmt.Sprintf("%s-%d-0-%s", hex.EncodeToString(hash[:]), at, v.state)
-	folder, _ := os.UserHomeDir()
-	dir := filepath.Join(folder, ".cache/ci-scope/shown")
+	dir := shownDir()
 	if os.MkdirAll(dir, 0700) == nil {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -142,7 +135,22 @@ func markShown(t target, v verdict) {
 			return
 		}
 	}
-	_ = time.Now()
+}
+
+func shownDir() string {
+	folder, _ := os.UserHomeDir()
+	return filepath.Join(folder, ".cache/ci-scope/shown")
+}
+
+// shownMarkerName is the contract's shown-verdict marker: sha256(job id)-updatedAt-reviewKey-STATE.
+func shownMarkerName(v verdict, reviewKey string) (string, bool) {
+	id, ok := v.job["id"].(string)
+	at := intValue(v.job["updatedAt"])
+	if !ok || id == "" || at == 0 || reviewKey == "" {
+		return "", false
+	}
+	hash := sha256.Sum256([]byte(id))
+	return fmt.Sprintf("%s-%d-%s-%s", hex.EncodeToString(hash[:]), at, reviewKey, v.state), true
 }
 
 func checkLines(job map[string]any, now int64) []string {

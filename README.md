@@ -119,7 +119,8 @@ GitHub. Common flags: `--root <checkout>` (default: the current directory), `--r
 | `ci-scope wait [--timeout 540]` | Block until a final state or the timeout | available |
 | `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | available |
 | `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline | available |
-| `ci-scope hook stop\|pushed\|premerge` | Hook entry points | not yet |
+| `ci-scope hook stop\|pushed [--agent claude\|codex]` | Hook entry points (installed into the clients by task 07) | available |
+| `ci-scope hook premerge` | Refuse a merge until `PASSED` | not yet |
 | `ci-scope bind`, `review --local`, `answer`, `evidence add` | Review engine | not yet |
 | `ci-scope connect` | Ask the owner to connect a repository | not yet |
 
@@ -145,6 +146,57 @@ asked to stop, or already in the requested state.
 `doctor` reports the last contact, launchd state, and up to 20 redacted lines from the agent error log.
 A restart requires an installed LaunchAgent and a heartbeat older than 120 seconds or 45 seconds of
 confirmed absent contact. Continuing server errors prevent a restart.
+
+### Hooks: `ci-scope hook pushed` and `ci-scope hook stop`
+
+Both read the client's hook JSON on stdin; `--agent claude` (default) or `--agent codex` picks the client. A
+session only cares about checks it pushed: `~/.cache/ci-scope/sessions/<session id>.json` lists them (repository
+root, `origin` slug, branch, head, push time, block count); files older than 7 days are deleted.
+
+- `hook pushed` (PostToolUse, and PostToolUseFailure in Claude Code, on Bash) records every `git push`,
+  `gh pr create` and `gh pr ready` in the command, also in `&&` / `;` chains, with `git -C <path>` or a leading
+  `cd <path> &&` (not `--dry-run`, `echo`, quoted text or heredoc bodies). One check per repository and branch:
+  a newer head replaces the branch's target, and the older one comes back if the newer head turns out not to be
+  on the remote (a failed push): the waiter then waits for it, and the Stop hook judges it in the same stop. In
+  Claude Code (run it with `asyncRewake`, `timeout` 3600) it then waits up to 55 minutes and exits 2 with the
+  verdict on stderr, which wakes the session; it stays silent when a newer push took over, the server has no job
+  and the commit is not on the remote, no job appears in 90 s, or the server is unreachable for 5 minutes.
+  Codex cannot be woken, so `--agent codex` (or `--record-only`) only records.
+- `hook stop` blocks the end of a turn while a check of this session is queued, running or not registered yet
+  (the first 90 s after a push), telling the agent to run `ci-scope wait --root ... --repository ... --head ...`
+  (Bash timeout 600000 ms). After 12 blocks for one check it lets the turn end with a note and keeps the check, so
+  its verdict is still shown at a later stop. A final verdict, or an owner request, is shown once. Any error, a
+  slow server (3 s budget) or malformed input lets the turn end silently.
+
+A verdict is shown once: the hooks claim it with the `~/.cache/ci-scope/shown/` marker that `status` and `wait`
+write. Limits: when the owner approves a `NEEDS-OWNER` request later, an idle session is not woken; the Stop hook
+sees the rerun the next time the agent works in that session. `wait` and `status` always print, so if the
+background waiter claims a verdict a moment before the agent's own `wait` returns, the agent sees it twice (a 5 s
+pause makes this rare). The marker is per machine, not per session: `ci-scope status` in another session also
+silences the hooks for that verdict. The waiter claims a verdict before Claude Code delivers its wake: where
+`asyncRewake` is not delivered, that verdict is seen only through the agent's own `ci-scope wait` or `status`. A
+marker that cannot be written (no space, permissions) shows the verdict once rather than hiding it. A push sent to
+the background (`&`, or Claude Code's `run_in_background`) is not judged "not on the remote", by the waiter or the
+Stop hook, before its 90 s window ends; one that takes longer than 90 s is dropped, and its verdict comes only from
+the agent's own `wait`. One waiter per branch: a second pull request from the same head keeps the first waiter,
+which ends 55 minutes after its own push; after that only the Stop hook covers the new job. `gh pr create|ready`
+that names another pull request, branch or repository (a number, URL, `--head`, `-R`) is not recorded; the `git
+push` before it is. A push of only tags (`--tags`, `tag v1`, `refs/tags/...` with no destination or to
+`refs/tags/`) is not recorded; a bare tag name (`git push origin v1`) cannot be told from a branch and is. "Not on
+the remote" is `git branch -r --contains`, for the hooks and for `wait` and `status` alike; when any remote does
+not fetch every branch into `refs/remotes/` (a single-branch clone, a worktree of a bare clone; any
+`remote.<name>.*` setting, in any git config, names a remote), a push may leave no tracking ref to find, so it
+always counts as on the remote and only the 90 s window drops it; with no remote at all it counts as not pushed. A
+push to a URL instead of a remote name updates no tracking ref, so where a remote fetches every branch it counts as
+not pushed until a fetch. When the newest job for a head was created before the push was recorded (the hook records
+it when the whole command ends; or a second pull request from the same commit), the Stop hook shows an unseen
+verdict at once and keeps the target for the push's 90 s window, so a new job that appears in it is followed; the
+waiter, which wakes only once, waits out the window first; while the shown verdict is still the newest, the hooks
+wait quietly; the Stop hook does not block for it, because `wait` would print the old verdict again. That test
+compares the server's job time with this machine's clock, so a clock running far behind the server's can miss the
+new job. A command that pushes several repositories gets a waiter for the last one; the Stop hook covers the
+others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not recognised; `git push --delete`,
+`--tags`, `:ref` and `--dry-run` are not pushes of a commit.
 
 ## Test steps and the live test count
 
