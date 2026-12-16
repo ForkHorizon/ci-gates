@@ -37,6 +37,22 @@ class AddedLinesTests(unittest.TestCase):
             result = added_lines(root, "worktree")
             self.assertEqual(result, {"tracked.py": {2}, "untracked.py": {1}})
 
+    def test_renamed_file_counts_only_the_lines_that_changed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+            body = "".join(f"line = {number}\n" for number in range(20))
+            (root / "old_name.py").write_text(body)
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-qm", "base"], check=True)
+            subprocess.run(["git", "-C", str(root), "mv", "old_name.py", "new_name.py"], check=True)
+            self.assertEqual(added_lines(root, "worktree"), {"new_name.py": set()})
+            (root / "new_name.py").write_text(body + "extra = 1\n")
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            self.assertEqual(added_lines(root, "worktree"), {"new_name.py": {21}})
+
 
 if __name__ == "__main__":
     unittest.main()
