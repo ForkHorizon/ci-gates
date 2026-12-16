@@ -273,3 +273,22 @@ func assertLinear(t *testing.T, unit string) {
 		t.Fatalf("%q not linear: %s for 4x the input of %s", unit, large, small)
 	}
 }
+
+func TestAnsiQuotesAndCasePatterns(t *testing.T) {
+	for command, want := range map[string][]string{
+		`echo $'don\'t' && git push`:                           {"/work"},
+		`echo $'a\\' && git push`:                              {"/work"},
+		"(cd /r2; case x in a) git push;; esac)":               {"/r2"},
+		"case $x in\n(a|b) cd /r3 && git push ;;\n*) ;;\nesac": {"/r3"},
+		"case x in a) true;; b) git -C /r4 push;& esac":        {"/r4"},
+		"x=$(case y in a) echo;; esac); git push":              {"/work"},
+		"(cd /r5); git push":                                   {"/work"},
+		"(cd /r6; case x in a) true;; b) git push;; esac)":     {"/r6"},
+		"(cd /r9; case x in (a) git push;; esac)":              {"/r9"},
+		"(cd /r10; case x in a) true;;& b) git push;; esac)":   {"/r10"},
+	} {
+		if got, background := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) || background {
+			t.Errorf("%q: got %q background=%v, want %q", command, got, background, want)
+		}
+	}
+}

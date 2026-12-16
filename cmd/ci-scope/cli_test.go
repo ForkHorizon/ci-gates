@@ -136,3 +136,12 @@ func TestWaitRejectsOverflowTimeout(t *testing.T) {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
 }
+
+func TestFlagErrorsDoNotExposeTokens(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "privateValue")
+	var out, errOut bytes.Buffer
+	if code := runCommand([]string{"wait", "--timeout", "privateValue", "--json"}, &out, &errOut); code != 2 || !json.Valid(out.Bytes()) || strings.Contains(out.String()+errOut.String(), "privateValue") {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out.String(), errOut.String())
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -82,5 +83,33 @@ func TestRestartRefreshesCooldownAtKickstart(t *testing.T) {
 	ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false)
 	if !ok || records < 3 {
 		t.Fatalf("restart=%v records=%d", ok, records)
+	}
+}
+
+func TestRestartRechecksHealthAfterRecording(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var connected atomic.Bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", time.Now().UTC().Format(http.TimeFormat))
+		seen := time.Now().Add(-5 * time.Minute).UnixMilli()
+		if connected.Load() {
+			seen = time.Now().UnixMilli()
+		}
+		_, _ = fmt.Fprintf(w, `{"recent":[],"agentSeenAt":%d}`, seen)
+	}))
+	defer ts.Close()
+	oldLaunch, oldRecord := launchAgentCall, recordRestartCall
+	defer func() { launchAgentCall, recordRestartCall = oldLaunch, oldRecord }()
+	kicked := false
+	launchAgentCall = func(op string, _ time.Duration) (bool, string, string) {
+		if op == "kickstart" {
+			kicked = true
+		}
+		return true, "running", ts.URL
+	}
+	recordRestartCall = func(f *os.File) error { connected.Store(true); return nil }
+	ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false)
+	if ok || kicked {
+		t.Fatal("restarted after agent reconnected during coordination")
 	}
 }
