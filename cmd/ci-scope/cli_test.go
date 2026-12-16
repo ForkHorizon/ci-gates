@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -113,6 +114,25 @@ func TestRefusedOwnerRequestReadIsNotAWait(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := runCommand([]string{"status", "--repository", "owner/repo", "--head", testHead}, &out, &errOut)
 	if code != 2 || strings.Contains(out.String(), "wait a minute") || !strings.Contains(out.String(), "tell the owner") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestMalformedAgentTokenIsASetupError(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CI_SCOPE_URL", "https://127.0.0.1:1")
+	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "test-read-token")
+	t.Setenv("CI_SCOPE_AGENT_TOKEN", "abc\n")
+	var out bytes.Buffer
+	code := execute(options{command: "rerun", repository: "owner/repo", head: testHead}, &out, &out)
+	if code != 2 || !strings.Contains(out.String(), "no agent token") || strings.Contains(out.String(), "may have been applied") {
+		t.Fatalf("exit=%d output=%q", code, out.String())
+	}
+}
+
+func TestWaitRejectsOverflowTimeout(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runCommand([]string{"wait", "--timeout", "1e20", "--json"}, &out, &errOut); code != 2 || !json.Valid(out.Bytes()) {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
 }

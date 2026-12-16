@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,5 +78,61 @@ func TestDoctorLogTailMasksConfiguredSecrets(t *testing.T) {
 	}
 	if got := strings.Join(errorLog([]string{"plainsecret42"}), "\n"); strings.Contains(got, "plainsecret42") {
 		t.Fatalf("configured secret in log tail: %q", got)
+	}
+}
+
+func TestLogTailHidesUnknownSecrets(t *testing.T) {
+	for _, line := range []string{
+		"x-ci-scope-credential-proof: bCYw0nHl4Q8sX2kF9aZt-QDpR1vU7mE3yG6jL5oN0iW",
+		"proof bCYw0nHl4Q8sX2kF9aZt-QDpR1vU7mE3yG6jL5oN0iW sent",
+		"aws wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY12",
+		"key 01234567-89ab-cdef-0123-456789abcdef",
+	} {
+		got := redactLog(line, nil)
+		if !strings.Contains(got, "[redacted]") || strings.Contains(got, "QDpR1vU7") || strings.Contains(got, "456789abcdef") || strings.Contains(got, "K7MDENG") {
+			t.Fatalf("%q became %q", line, got)
+		}
+	}
+}
+
+func TestDoctorLogTailUsesTheBroadRule(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, "Library/Logs/CI-Scope/agent.err.log")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("retry with bCYw0nHl4Q8sX2kF9aZt-QDpR1vU7mE3yG6jL5oN0iW\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(errorLog(nil), "\n"); strings.Contains(got, "QDpR1vU7") {
+		t.Fatalf("unknown secret in log tail: %q", got)
+	}
+}
+
+func TestLogTailDropsLineSeparatorsAndBidi(t *testing.T) {
+	if got := redactLog("ok\u2028next: run x\u202e", nil); strings.ContainsAny(got, "\u2028\u202e") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCredentialLabelsAndStructuredKeys(t *testing.T) {
+	for _, text := range []string{`{"agentToken":"oldShortCredential"}`, `{"token":"oldShortCredential"}`, "api_key=oldShortCredential", "database_password=oldShortCredential"} {
+		if got := redact(text, nil); strings.Contains(got, "oldShortCredential") {
+			t.Fatalf("leaked %q", got)
+		}
+	}
+	raw := mustJSON(scrubValue(map[string]any{"api_key": "oldShortCredential", "database_password": "oldShortCredential"}, nil, ""))
+	if strings.Contains(raw, "oldShortCredential") {
+		t.Fatalf("leaked JSON %s", raw)
+	}
+}
+
+func TestDoctorInstructionsMaskConfiguredSecrets(t *testing.T) {
+	var out bytes.Buffer
+	target := target{flags: []string{"--root", "/tmp/privateValue/checkout"}}
+	reportDoctor(&out, doctorReport{target: &target, verdict: verdict{state: "PASSED", detail: "restart requested"}, secrets: []string{"privateValue"}})
+	if strings.Contains(out.String(), "privateValue") {
+		t.Fatalf("leaked %q", out.String())
 	}
 }

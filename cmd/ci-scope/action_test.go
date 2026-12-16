@@ -71,3 +71,19 @@ func TestResetAfterActionWasSentMayHaveBeenApplied(t *testing.T) {
 		t.Fatalf("closed port: %q", out.String())
 	}
 }
+
+func TestCancelClaimRaceAndCompletedCancellation(t *testing.T) {
+	before := []map[string]any{{"id": "job", "status": "queued", "attempts": 0.0}}
+	after := []map[string]any{{"id": "job", "status": "leased", "stopping": "cancel", "attempts": 1.0, "leasedAt": 123.0}}
+	after[0]["repository"], after[0]["headSha"] = "owner/repo", testHead
+	if job, ambiguous := canceledCandidate(after, before, 1, 1.0); job == nil || ambiguous {
+		t.Fatal("single claimed job should show cancellation")
+	}
+	after[0]["status"] = "cancelled"
+	after[0]["report"] = map[string]any{"checks": []any{}}
+	reply := map[string]any{"recent": []any{after[0]}}
+	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{}, map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
+	if v.state != "RUNNING" || v.detail != "cancel requested for "+testHead[:7] {
+		t.Fatalf("verdict=%#v", v)
+	}
+}

@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,4 +82,17 @@ func TestGlobalRemoteSettingIsNoRemote(t *testing.T) {
 	runGit(t, root, "remote", "remove", "origin")
 	runGit(t, root, "config", "remote.pushDefault", "origin") // the repository's own, still no remote
 	assertNotPushed(t, root, head)
+}
+
+func TestInterruptedWaiterStopsAtOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	previous := commandContext
+	commandContext = ctx
+	defer func() { commandContext = previous }()
+	f := newFakeHook(func(time.Time, int) (verdict, error) { return verdict{}, errors.New("cancelled") })
+	if code, _ := waiterRun(t, f); code != 0 || f.calls > 1 {
+		t.Fatalf("code=%d polls=%d", code, f.calls)
+	}
 }

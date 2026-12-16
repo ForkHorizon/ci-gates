@@ -2,8 +2,11 @@
 package main
 
 import (
+	"bytes"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 // pushCases: each command, run from /work with HOME=/home/me, and the directories of its pushes.
@@ -186,5 +189,20 @@ func TestTagOnlyPushIsNotACommitPush(t *testing.T) {
 		if got, _ := pushDirectories(command, "/work"); !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: got %q, want %q", command, got, want)
 		}
+	}
+}
+
+func TestDeeplyNestedSubstitutionIsBounded(t *testing.T) {
+	for _, prefix := range []string{"$(", `"$(`} {
+		command := strings.Repeat(prefix, 1<<18) + "git push"
+		started := time.Now()
+		got, _ := pushDirectories(command, "/work")
+		if took := time.Since(started); took > 3*time.Second {
+			t.Fatalf("%q nesting took %s (%v)", prefix, took, got)
+		}
+	}
+	var out bytes.Buffer
+	if code := runHook([]string{"pushed"}, strings.NewReader(`{"session_id":"s","tool_input":{"command":"`+strings.Repeat("$(", 1<<20)+`"}}`), &out, &out); code != 0 {
+		t.Fatalf("exit %d", code)
 	}
 }

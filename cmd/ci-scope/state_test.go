@@ -61,3 +61,9 @@ func TestRunningDetailWithoutCount(t *testing.T) {
 		t.Fatalf("detail=%q", got)
 	}
 }
+
+func TestLargeCountsPrintAsIntegers(t *testing.T) {
+	if got := counts(map[string]any{"current": 1000000.0, "total": 1234567.0}); got != "[1000000/1234567]" {
+		t.Fatalf("counts=%q", got)
+	}
+}
