@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
+.coverage
 
 # Local-only AI project memory and code graphs.
 .hermes/
