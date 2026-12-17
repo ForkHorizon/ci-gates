@@ -14,7 +14,7 @@ from .model import FunctionBlock
 from .signatures import matching_paren, parameter_start
 
 if TYPE_CHECKING:
-    from .functions import FunctionScanState
+    from .function_state import FunctionScanState
 
 
 def pending_body_braces(

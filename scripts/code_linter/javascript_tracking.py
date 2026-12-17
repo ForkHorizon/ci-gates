@@ -18,7 +18,7 @@ from .signatures import count_params_in_signature, detect_brace_function
 
 
 if TYPE_CHECKING:
-    from .functions import FunctionScanState
+    from .function_state import FunctionScanState
 
 
 def clear_javascript_candidate(state: FunctionScanState) -> None:
