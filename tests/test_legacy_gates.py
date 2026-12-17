@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from scripts import ci_scope_run as run
-from scripts import ci_scope_server as srv
+from scripts.ci_agent import ci_scope_server as srv
 from tests.test_ci_scope_cli import CONFIG, git
 
 REUSABLE = "jobs:\n  gate:\n    uses: ForkHorizon/ci-gates/.github/workflows/unity-quality.yml@main\n"

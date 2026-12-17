@@ -16,19 +16,31 @@ from pathlib import Path
 from typing import NoReturn
 
 try:
-    from ci_scope_agent_format import one_line, render, render_json
-    from ci_scope_agent_state import FINAL_STATES, Verdict, classify
-    from ci_scope_agent_target import Target, is_pushed, marker_name, resolve_target, write_marker
-    from ci_scope_errors import CliError
-    from ci_scope_server import TOKEN_HEADER, Server, ServerUnavailableError, agent_settings, fetch_request_status
-    from ci_scope_http import http_request as default_request
+    from ci_agent.ci_scope_agent_format import one_line, render, render_json
+    from ci_agent.ci_scope_agent_state import FINAL_STATES, Verdict, classify
+    from ci_agent.ci_scope_agent_target import Target, is_pushed, marker_name, resolve_target, write_marker
+    from ci_agent.ci_scope_errors import CliError
+    from ci_agent.ci_scope_server import (
+        TOKEN_HEADER,
+        Server,
+        ServerUnavailableError,
+        agent_settings,
+        fetch_request_status,
+    )
+    from ci_agent.ci_scope_http import http_request as default_request
 except ModuleNotFoundError:
-    from .ci_scope_agent_format import one_line, render, render_json
-    from .ci_scope_agent_state import FINAL_STATES, Verdict, classify
-    from .ci_scope_agent_target import Target, is_pushed, marker_name, resolve_target, write_marker
-    from .ci_scope_errors import CliError
-    from .ci_scope_server import TOKEN_HEADER, Server, ServerUnavailableError, agent_settings, fetch_request_status
-    from .ci_scope_http import http_request as default_request
+    from .ci_agent.ci_scope_agent_format import one_line, render, render_json
+    from .ci_agent.ci_scope_agent_state import FINAL_STATES, Verdict, classify
+    from .ci_agent.ci_scope_agent_target import Target, is_pushed, marker_name, resolve_target, write_marker
+    from .ci_agent.ci_scope_errors import CliError
+    from .ci_agent.ci_scope_server import (
+        TOKEN_HEADER,
+        Server,
+        ServerUnavailableError,
+        agent_settings,
+        fetch_request_status,
+    )
+    from .ci_agent.ci_scope_http import http_request as default_request
 
 # A string, so the module still imports on the Mac's /usr/bin/python3 (3.9), which wrappers may pick up.
 Request = Callable[..., "tuple[int, dict | None]"]
@@ -155,8 +167,8 @@ def main(argv: list[str], request: Request = default_request, clock: Callable[[]
 if __name__ == "__main__":
     # The ci-scope command is the Go CLI; a direct legacy invocation builds and runs it.
     try:
-        from ci_scope_go_cli import main as go_main
+        from ci_agent.ci_scope_go_cli import main as go_main
     except ModuleNotFoundError:
-        from .ci_scope_go_cli import main as go_main
+        from .ci_agent.ci_scope_go_cli import main as go_main
 
     sys.exit(go_main(sys.argv[1:]))

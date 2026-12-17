@@ -7,7 +7,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from scripts import ci_scope_http as srv
+from scripts.ci_agent import ci_scope_http as srv
 
 SECRET = "never-print-this-token"
 

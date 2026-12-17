@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import ci_scope_agent_target as tg
+from scripts.ci_agent import ci_scope_agent_target as tg
 
 QUIET = {
     "GIT_CONFIG_GLOBAL": os.devnull,

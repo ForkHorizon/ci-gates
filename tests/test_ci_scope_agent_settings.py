@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import ci_scope_server as srv
+from scripts.ci_agent import ci_scope_server as srv
 from scripts import install_hooks
 
 SECRET = "never-print-this-token"

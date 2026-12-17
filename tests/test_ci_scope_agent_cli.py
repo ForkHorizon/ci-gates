@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import ci_scope_agent_cli as cli
-from scripts import ci_scope_agent_target as tg
+from scripts.ci_agent import ci_scope_agent_target as tg
 
 NOW = 1_800_000_000_000
 TOKEN = "read-secret-value"

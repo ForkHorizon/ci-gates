@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_errors import CliError, NotRegisteredError
+    from ci_agent.ci_scope_errors import CliError, NotRegisteredError
 except ModuleNotFoundError:
     from .ci_scope_errors import CliError, NotRegisteredError
 

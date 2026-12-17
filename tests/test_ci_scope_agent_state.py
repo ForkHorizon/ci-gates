@@ -2,7 +2,7 @@
 
 import unittest
 
-from scripts import ci_scope_agent_state as st
+from scripts.ci_agent import ci_scope_agent_state as st
 
 NOW = 1_800_000_000_000
 HEAD = "a" * 40

@@ -6,7 +6,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from scripts import ci_scope_server as srv
+from scripts.ci_agent import ci_scope_server as srv
 
 
 def reply(body: dict):

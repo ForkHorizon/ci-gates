@@ -7,7 +7,7 @@ import os
 from unittest import mock
 
 from scripts import ci_scope_agent_cli as cli
-from scripts import ci_scope_http as http
+from scripts.ci_agent import ci_scope_http as http
 from tests.test_ci_scope_agent_cli import NOW, StatusFixture
 
 
