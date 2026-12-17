@@ -15,10 +15,10 @@ import time
 from pathlib import Path
 
 if __package__:  # imported as scripts.install_hooks
-    from . import install_agent_hooks
+    from .hooks_installer import install_agent_hooks
 else:  # run as a script (also under python -I): always the module beside this file, never one on PYTHONPATH
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import install_agent_hooks
+    from hooks_installer import install_agent_hooks
 
 HOOKS = ("pre-commit", "pre-push")
 GATES = Path(__file__).resolve().parents[1]
