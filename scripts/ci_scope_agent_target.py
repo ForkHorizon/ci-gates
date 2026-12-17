@@ -12,14 +12,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_errors import CliError
-    from ci_scope_run import git, repository_slug
+    from ci_scope_errors import CliError, NotRegisteredError
 except ModuleNotFoundError:
-    from .ci_scope_errors import CliError
-    from .ci_scope_run import git, repository_slug
+    from .ci_scope_errors import CliError, NotRegisteredError
 
 HEAD = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+
+def git(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def repository_slug(root: Path) -> str:
+    match = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?$", git(root, "remote", "get-url", "origin"))
+    if not match:
+        raise NotRegisteredError("cannot tell the GitHub repository from the origin remote")
+    return f"{match.group(1)}/{match.group(2)}"
+
+
 MARKER_DAYS = 7
 
 
