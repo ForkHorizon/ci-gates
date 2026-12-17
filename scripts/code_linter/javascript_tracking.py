@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import Protocol
 
 from .javascript_candidates import (
     javascript_arrow_assignment_candidate,
@@ -14,14 +15,26 @@ from .javascript_candidates import (
 from .javascript_methods import detect_javascript_method
 from .javascript_objects import javascript_object_detection_tail
 from .javascript_generics import generic_parameter_opening
-from .signatures import count_params_in_signature, detect_brace_function
 
 
-if TYPE_CHECKING:
-    from .function_state import FunctionScanState
+class JavascriptScanState(Protocol):
+    """What this module reads and writes on the scan state; the scanner's state class provides it."""
+
+    active: list
+    brace_depth: int
+    method_scopes: list[int]
+    type_scopes: list[tuple[int, str]]
+    pending: tuple[str, int, int, bool] | None
+    pending_signature: list[str]
+    javascript_candidate: list[str]
+    javascript_candidate_start: int
+    javascript_type_candidate: list[str]
+    javascript_declaration_scopes: list[int]
+    detect_function: Callable[..., str | None]
+    count_params: Callable[..., int]
 
 
-def clear_javascript_candidate(state: FunctionScanState) -> None:
+def clear_javascript_candidate(state: JavascriptScanState) -> None:
     state.javascript_candidate, state.javascript_candidate_start = [], 0
 
 
@@ -98,7 +111,7 @@ def javascript_fragments_for_line(clean: str, language: str, method_scopes: list
     )
 
 
-def track_split_type_context(state: FunctionScanState, clean: str) -> None:
+def track_split_type_context(state: JavascriptScanState, clean: str) -> None:
     candidate = state.javascript_type_candidate
     if candidate:
         candidate.append(clean)
@@ -127,7 +140,7 @@ def track_split_type_context(state: FunctionScanState, clean: str) -> None:
         state.javascript_type_candidate = [clean]
 
 
-def continue_pending_javascript(state: FunctionScanState, clean: str, language: str) -> bool:
+def continue_pending_javascript(state: JavascriptScanState, clean: str, language: str) -> bool:
     if not state.pending:
         return False
     if javascript_new_method_start(clean, "\n".join(state.pending_signature)):
@@ -136,31 +149,31 @@ def continue_pending_javascript(state: FunctionScanState, clean: str, language: 
         return False
     state.pending_signature.append(clean)
     signature = "\n".join(state.pending_signature)
-    params = count_params_in_signature(signature, state.pending[0], language)
+    params = state.count_params(signature, state.pending[0], language)
     state.pending = (*state.pending[:2], params, state.pending[3])
     return True
 
 
-def javascript_detection_line(
-    clean: str,
-    raw: str | None,
-    language: str,
-    enclosing_types: frozenset[str],
-    allow_method_fallback: bool,
-) -> str:
+def javascript_detector(
+    state: JavascriptScanState, language: str, enclosing_types: frozenset[str], allow_method_fallback: bool
+) -> Callable[[str], str | None]:
+    return lambda text: state.detect_function(text, language, enclosing_types, allow_method_fallback)
+
+
+def javascript_detection_line(clean: str, raw: str | None, detect: Callable[[str], str | None]) -> str:
     source = clean
     if raw and raw != clean:
-        raw_detected = detect_brace_function(raw.strip(), language, enclosing_types, allow_method_fallback)
+        raw_detected = detect(raw.strip())
         raw_tail = raw[raw.find("{") + 1 :].lstrip() if "{" in raw else ""
-        raw_tail_detected = detect_brace_function(raw_tail, language, enclosing_types, allow_method_fallback)
+        raw_tail_detected = detect(raw_tail)
         if (raw_detected and (raw_detected[0] in "'\"." or raw_detected[0].isdigit())) or (
             raw_tail_detected and raw_tail_detected[0] in "'\"."
         ):
             source = raw
-    detected = detect_brace_function(source.strip(), language, enclosing_types, allow_method_fallback)
+    detected = detect(source.strip())
     if detected and (detected[0] in "'\"." or detected[0].isdigit()):
         return source
-    tail = javascript_object_detection_tail(source, detected, language, enclosing_types, allow_method_fallback)
+    tail = javascript_object_detection_tail(source, detected, detect)
     if tail is not None:
         return tail
     return source
@@ -189,7 +202,7 @@ def javascript_arrow_method(detected: str, clean: str) -> bool:
 
 
 def track_javascript_candidate(
-    state: FunctionScanState,
+    state: JavascriptScanState,
     clean: str,
     language: str,
     enclosing_types: frozenset[str],
@@ -197,7 +210,7 @@ def track_javascript_candidate(
 ) -> bool:
     state.javascript_candidate.append(clean)
     candidate = "\n".join(state.javascript_candidate)
-    detected = detect_brace_function(candidate, language, enclosing_types, allow_method_fallback)
+    detected = state.detect_function(candidate, language, enclosing_types, allow_method_fallback)
     if detected == "<anonymous>":
         detected = javascript_assignment_name(candidate) or detected
     generic_incomplete = (
@@ -208,7 +221,7 @@ def track_javascript_candidate(
     )
     if complete and not generic_incomplete:
         state.pending_signature = candidate.splitlines()
-        params = count_params_in_signature(candidate, detected, language)
+        params = state.count_params(candidate, detected, language)
         arrow = javascript_arrow_method(detected, candidate)
         state.pending = (detected, state.javascript_candidate_start, params, arrow)
         clear_javascript_candidate(state)
@@ -220,7 +233,7 @@ def track_javascript_candidate(
 
 
 def track_javascript_signature(
-    state: FunctionScanState,
+    state: JavascriptScanState,
     clean: str,
     line_number: int,
     language: str,
@@ -233,7 +246,7 @@ def track_javascript_signature(
         if (
             tail != clean
             and prefix.count("{") - prefix.count("}") <= 1
-            and detect_brace_function(tail, language, enclosing_types, allow_method_fallback)
+            and state.detect_function(tail, language, enclosing_types, allow_method_fallback)
         ):
             state.pending, state.pending_signature, clean, raw = None, [], tail, tail
     if continue_pending_javascript(state, clean, language):
@@ -245,8 +258,9 @@ def track_javascript_signature(
         return
     if had_candidate and track_javascript_candidate(state, clean, language, enclosing_types, allow_method_fallback):
         return
-    detection_line = javascript_detection_line(clean, raw, language, enclosing_types, allow_method_fallback)
-    detected = detect_brace_function(detection_line.strip(), language, enclosing_types, allow_method_fallback)
+    detect = javascript_detector(state, language, enclosing_types, allow_method_fallback)
+    detection_line = javascript_detection_line(clean, raw, detect)
+    detected = detect(detection_line.strip())
     call_without_body = state.active and clean.rstrip().endswith("(") and "{" not in detection_line
     generic_header_incomplete = (
         language == "typescript"
@@ -258,12 +272,12 @@ def track_javascript_signature(
     if detected and not call_without_body and not generic_header_incomplete:
         arrow = javascript_arrow_method(detected, clean)
         state.pending_signature = [detection_line]
-        params = count_params_in_signature(detection_line, detected, language)
+        params = state.count_params(detection_line, detected, language)
         state.pending = (detected, line_number, params, arrow)
     elif state.pending:
         state.pending_signature.append(clean)
         signature = "\n".join(state.pending_signature)
-        params = count_params_in_signature(signature, state.pending[0], language)
+        params = state.count_params(signature, state.pending[0], language)
         state.pending = (*state.pending[:2], params, state.pending[3])
     elif (allow_method_fallback or javascript_arrow_assignment_candidate(clean)) and javascript_header_candidate(clean):
         state.javascript_candidate = [clean]

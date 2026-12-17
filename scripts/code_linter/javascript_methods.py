@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from .declaration_helpers import CONTROL_WORDS
+from .javascript_control_words import CONTROL_WORDS
 from .javascript_generics import method_generic_parameter_opening
 
 JAVASCRIPT_METHOD_MODIFIERS = {

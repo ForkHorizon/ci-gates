@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .model import FunctionBlock
@@ -9,6 +10,8 @@ from .model import FunctionBlock
 
 @dataclass
 class FunctionScanState:
+    detect_function: Callable[..., str | None]
+    count_params: Callable[..., int]
     results: list[tuple[str, int, int, int]] = field(default_factory=list)
     active: list[FunctionBlock] = field(default_factory=list)
     pending: tuple[str, int, int, bool] | None = None

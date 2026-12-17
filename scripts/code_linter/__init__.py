@@ -23,6 +23,7 @@ from .functions import (
     brace_function_lengths,
     function_lengths,
     python_function_lengths,
+    ruby_function_lengths,
 )
 from .github import escape_github_data, escape_github_property, format_github_command
 from .literals import strip_strings
@@ -36,7 +37,6 @@ from .paths import (
     should_ignore,
     to_relative,
 )
-from .ruby import ruby_function_lengths
 from .runner import (
     check_paths,
     escape_github_message,

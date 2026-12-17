@@ -30,6 +30,7 @@
     "scripts/code_linter/shell",
     "scripts/code_linter/ruby",
     "scripts/code_linter/javascript_candidates",
+    "scripts/code_linter/javascript_control_words",
     "scripts/code_linter/javascript_generics",
     "scripts/code_linter/javascript_methods",
     "scripts/code_linter/javascript_objects",

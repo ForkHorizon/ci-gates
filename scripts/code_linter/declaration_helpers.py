@@ -4,26 +4,9 @@ import re
 
 from .cpp_operators import detect_cpp_operator
 from .cpp_destructors import detect_cpp_destructor
+from .javascript_control_words import CONTROL_WORDS
 from .objective_c import objective_c_selector
 
-
-CONTROL_WORDS = {
-    "catch",
-    "do",
-    "else",
-    "for",
-    "foreach",
-    "guard",
-    "if",
-    "lock",
-    "repeat",
-    "switch",
-    "try",
-    "using",
-    "when",
-    "while",
-    "with",
-}
 
 DECLARATION_MODIFIERS = {
     "abstract",
