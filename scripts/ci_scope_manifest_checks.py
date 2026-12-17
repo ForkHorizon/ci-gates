@@ -6,33 +6,20 @@ from collections.abc import Mapping
 try:
     from ci_scope_check_catalog import CHECK_CATALOG
     from ci_scope_models import CheckSpec
-
-    try:
-        from scripts.ci_scope_manifest import (
-            CHECK_ID,
-            EVENTS,
-            _check_path,
-            _error,
-            _list_of_strings,
-            _relative_path,
-            _text,
-            _validate_params,
-        )
-    except ModuleNotFoundError:
-        from ci_scope_manifest import (
-            CHECK_ID,
-            EVENTS,
-            _check_path,
-            _error,
-            _list_of_strings,
-            _relative_path,
-            _text,
-            _validate_params,
-        )
+    from ci_scope_manifest_fields import (
+        CHECK_ID,
+        EVENTS,
+        _check_path,
+        _error,
+        _list_of_strings,
+        _relative_path,
+        _text,
+        _validate_params,
+    )
 except ModuleNotFoundError:
     from .ci_scope_check_catalog import CHECK_CATALOG
     from .ci_scope_models import CheckSpec
-    from .ci_scope_manifest import (
+    from .ci_scope_manifest_fields import (
         CHECK_ID,
         EVENTS,
         _check_path,
