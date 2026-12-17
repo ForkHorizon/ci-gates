@@ -8,8 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 try:
     from toml_scope import cargo_lint_path, python_tool_path, toml_scope
@@ -17,19 +19,11 @@ except ModuleNotFoundError:
     try:
         from .toml_scope import cargo_lint_path, python_tool_path, toml_scope
     except ImportError:  # loaded straight from its file, with neither the scripts folder nor a package around it
-        import importlib.util
-        import sys
-        from pathlib import Path
-
-        _spec = importlib.util.spec_from_file_location("toml_scope", Path(__file__).with_name("toml_scope.py"))
-        _module = importlib.util.module_from_spec(_spec)
-        sys.modules["toml_scope"] = _module
-        _spec.loader.exec_module(_module)
-        cargo_lint_path, python_tool_path, toml_scope = (
-            _module.cargo_lint_path,
-            _module.python_tool_path,
-            _module.toml_scope,
-        )
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        try:
+            from toml_scope import cargo_lint_path, python_tool_path, toml_scope
+        finally:
+            sys.path.pop(0)
 
 
 @dataclass(frozen=True)
