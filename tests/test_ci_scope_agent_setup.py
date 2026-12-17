@@ -4,7 +4,7 @@ import json
 import os
 from unittest import mock
 
-from scripts import ci_scope_agent_state as st
+from scripts.ci_agent import ci_scope_agent_state as st
 from tests.test_ci_scope_agent_cli import NOW, StatusFixture
 from tests.test_ci_scope_agent_state import HEAD, PROTECTED, REPO, failed, reply, request
 

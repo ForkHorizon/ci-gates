@@ -8,8 +8,8 @@ import shlex
 from pathlib import Path
 
 try:
-    from ci_scope_agent_state import Verdict, age, counts, running_check, since_progress_ms
-    from ci_scope_agent_target import HEAD, Target
+    from ci_agent.ci_scope_agent_state import Verdict, age, counts, running_check, since_progress_ms
+    from ci_agent.ci_scope_agent_target import HEAD, Target
 except ModuleNotFoundError:
     from .ci_scope_agent_state import Verdict, age, counts, running_check, since_progress_ms
     from .ci_scope_agent_target import HEAD, Target

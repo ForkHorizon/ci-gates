@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import ci_scope_agent_format as fmt
-from scripts import ci_scope_agent_state as st
-from scripts.ci_scope_agent_target import Target
+from scripts.ci_agent import ci_scope_agent_format as fmt
+from scripts.ci_agent import ci_scope_agent_state as st
+from scripts.ci_agent.ci_scope_agent_target import Target
 
 NOW = 1_800_000_000_000
 HEAD = "a" * 40

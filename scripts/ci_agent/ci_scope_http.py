@@ -10,7 +10,7 @@ import urllib.request
 from typing import NoReturn
 
 try:
-    from ci_scope_server import ServerUnavailableError
+    from ci_agent.ci_scope_server import ServerUnavailableError
 except ModuleNotFoundError:
     from .ci_scope_server import ServerUnavailableError
 

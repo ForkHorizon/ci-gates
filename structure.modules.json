@@ -84,12 +84,8 @@
   },
   "ci-agent": {
    "paths": [
-    "scripts/ci_scope_agent",
-    "scripts/ci_scope_go_cli",
-    "scripts/ci_scope_http",
-    "scripts/ci_scope_errors",
-    "scripts/ci_scope_server.py",
-    "scripts/ci_scope_agent_target.py"
+    "scripts/ci_agent",
+    "scripts/ci_scope_agent_cli.py"
    ],
    "uses": [],
    "about": "CLI-агент, HTTP-клиент, серверный протокол и выбор цели."

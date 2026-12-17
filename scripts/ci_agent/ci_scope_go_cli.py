@@ -20,7 +20,7 @@ def _fail(argv: list[str], detail: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory(prefix="ci-scope-cli-") as directory:
         binary = Path(directory) / "ci-scope"
         try:

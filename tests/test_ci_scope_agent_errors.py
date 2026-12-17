@@ -8,7 +8,7 @@ import socket
 from unittest import mock
 
 from scripts import ci_scope_agent_cli as cli
-from scripts.ci_scope_http import http_request as default_request
+from scripts.ci_agent.ci_scope_http import http_request as default_request
 from tests.test_ci_scope_agent_cli import AGENT, TOKEN, StatusFixture
 
 

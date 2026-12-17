@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from scripts import ci_scope_go_cli
+from scripts.ci_agent import ci_scope_go_cli
 
 
 class GoLauncherTests(unittest.TestCase):

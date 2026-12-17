@@ -2,7 +2,7 @@
 
 import unittest
 
-from scripts import ci_scope_agent_state as st
+from scripts.ci_agent import ci_scope_agent_state as st
 
 
 class ApproxCountTests(unittest.TestCase):
