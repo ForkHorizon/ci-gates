@@ -1,0 +1,219 @@
+{
+ "modules": {
+  "linter-config": {
+   "paths": [
+    "scripts/code_linter/config",
+    "scripts/code_linter/config_io",
+    "scripts/code_linter/config_validation",
+    "scripts/code_linter/file_line_exceptions",
+    "scripts/code_linter/coverage",
+    "scripts/code_linter/paths",
+    "scripts/code_linter/github",
+    "scripts/code_linter/gitignore",
+    "scripts/code_linter/model",
+    "scripts/code_linter/limits",
+    "scripts/code_linter/json_safety"
+   ],
+   "uses": [
+    "workflow-progress"
+   ],
+   "about": "Настройки, пути и покрытие Code Linter."
+  },
+  "linter-language": {
+   "paths": [
+    "scripts/code_linter/scanner",
+    "scripts/code_linter/literals",
+    "scripts/code_linter/php_heredoc",
+    "scripts/code_linter/javascript_regex",
+    "scripts/code_linter/javascript_templates",
+    "scripts/code_linter/yaml",
+    "scripts/code_linter/shell",
+    "scripts/code_linter/ruby",
+    "scripts/code_linter/javascript_candidates",
+    "scripts/code_linter/javascript_generics",
+    "scripts/code_linter/javascript_methods",
+    "scripts/code_linter/javascript_objects",
+    "scripts/code_linter/javascript_ordering",
+    "scripts/code_linter/javascript_tracking"
+   ],
+   "uses": [
+    "linter-config"
+   ],
+   "about": "Лексеры и языковые разборщики Code Linter."
+  },
+  "linter-declarations": {
+   "paths": [
+    "scripts/code_linter/functions",
+    "scripts/code_linter/function_state",
+    "scripts/code_linter/signatures",
+    "scripts/code_linter/declaration_helpers",
+    "scripts/code_linter/declaration_context",
+    "scripts/code_linter/pending_functions",
+    "scripts/code_linter/cpp_destructors",
+    "scripts/code_linter/cpp_operators",
+    "scripts/code_linter/objective_c",
+    "scripts/code_linter/php_signatures",
+    "scripts/code_linter/swift_closures",
+    "scripts/code_linter/swift_syntax"
+   ],
+   "uses": [
+    "linter-config",
+    "linter-language"
+   ],
+   "about": "Поиск объявлений, функций и сигнатур."
+  },
+  "linter-engine": {
+   "paths": [
+    "scripts/code_linter/__init__.py",
+    "scripts/code_linter/runner",
+    "scripts/code_linter/nesting",
+    "scripts/code_linter/structure",
+    "scripts/code_linter/syntax",
+    "scripts/code_linter/source_validation",
+    "scripts/code-linter.py",
+    "scripts/run-parser-mutations.py"
+   ],
+   "uses": [
+    "linter-config",
+    "linter-language",
+    "linter-declarations",
+    "workflow-progress"
+   ],
+   "about": "Запуск проверок Code Linter и формирование результатов."
+  },
+  "ci-agent": {
+   "paths": [
+    "scripts/ci_scope_agent",
+    "scripts/ci_scope_go_cli",
+    "scripts/ci_scope_http",
+    "scripts/ci_scope_errors",
+    "scripts/ci_scope_server.py",
+    "scripts/ci_scope_agent_target.py"
+   ],
+   "uses": [],
+   "about": "CLI-агент, HTTP-клиент, серверный протокол и выбор цели."
+  },
+  "ci-runner": {
+   "paths": [
+    "scripts/ci_scope_run.py",
+    "scripts/ci_scope_adapters",
+    "scripts/ci_scope_worker",
+    "scripts/ci_scope_run_support",
+    "scripts/ci_scope_process",
+    "scripts/ci_scope_report",
+    "scripts/ci_scope_local",
+    "scripts/ci_scope_ai",
+    "scripts/server_config",
+    "scripts/run-checks.py",
+    "scripts/ci_scope_cli.py"
+   ],
+   "uses": [
+    "ci-agent",
+    "ci-policy",
+    "step-tracking",
+    "workflow-progress"
+   ],
+   "about": "Запуск CI Scope-проверок и координация выполнения."
+  },
+  "ci-policy": {
+   "paths": [
+    "scripts/ci_scope_manifest",
+    "scripts/ci_scope_check_catalog",
+    "scripts/ci_scope_manifest_checks",
+    "scripts/ci_scope_models",
+    "scripts/policy_preflight",
+    "scripts/policy_signature_guard",
+    "scripts/protected_files",
+    "scripts/toml_scope",
+    "scripts/forbidden_constructs",
+    "scripts/forbidden_rust",
+    "scripts/forbidden_yaml",
+    "scripts/source_comments",
+    "scripts/validate-ci-scope.py"
+   ],
+   "uses": [
+    "workflow-progress"
+   ],
+   "about": "Манифесты, политика запуска и запреты для репозитория."
+  },
+  "test-protection": {
+   "paths": [
+    "scripts/test_approvals",
+    "scripts/test_guard",
+    "scripts/test_protection",
+    "scripts/test_skips",
+    "scripts/rust_tests"
+   ],
+   "uses": [
+    "ci-policy",
+    "workflow-progress"
+   ],
+   "about": "Проверка изменений тестов и согласований."
+  },
+  "workflow-progress": {
+   "paths": [
+    "scripts/_progress.py",
+    "scripts/added_lines.py",
+    "scripts/agent_docs_stable",
+    "scripts/duplicate_blocks",
+    "scripts/explain-failure",
+    "scripts/file_roles",
+    "scripts/failure_digest",
+    "scripts/git_paths.py"
+   ],
+   "uses": [],
+   "about": "Прогресс, изменения файлов и общие помощники CI-потока."
+  },
+  "quality-gates": {
+   "paths": [
+    "scripts/slop-review.py",
+    "scripts/slop_review_output",
+    "scripts/slop_review_policy",
+    "scripts/swift-quality-gate.py",
+    "scripts/swift_quality_support",
+    "scripts/swift-compile-gate.py",
+    "scripts/swift_compile_common",
+    "scripts/swift_compile_model",
+    "scripts/swift_compile_output",
+    "scripts/swift_compile_project",
+    "scripts/swift_compile_result"
+   ],
+   "uses": [
+    "workflow-progress"
+   ],
+   "about": "Swift- и slop-проверки качества."
+  },
+  "step-tracking": {
+   "paths": [
+    "scripts/ci_scope_activity.py",
+    "scripts/ci_scope_results.py",
+    "scripts/step_counter",
+    "scripts/step_plan",
+    "scripts/step_listing",
+    "scripts/runner_lines",
+    "scripts/check_commands",
+    "scripts/command_output",
+    "scripts/check",
+    "scripts/check-test-discovery.py",
+    "scripts/check_reporting",
+    "scripts/ci_scope_pytest_progress",
+    "scripts/ci_scope_unittest_list",
+    "scripts/cargo_test_total",
+    "scripts/legacy_gates",
+    "scripts/remembered_total"
+   ],
+   "uses": [
+    "workflow-progress"
+   ],
+   "about": "Команды проверок, подсчёт тестов и планирование шагов."
+  },
+  "hooks-installer": {
+   "paths": [
+    "scripts/install_agent_hooks",
+    "scripts/install_hooks"
+   ],
+   "uses": [],
+   "about": "Установка Git- и агентских хуков."
+  }
+ }
+}
