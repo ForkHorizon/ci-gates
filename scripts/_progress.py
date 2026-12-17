@@ -11,20 +11,8 @@ import argparse
 import json
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
-
-try:
-    from code_linter.github import format_github_command
-except ModuleNotFoundError:  # imported as scripts._progress: load the stdlib-only module, not its package's imports
-    import importlib.util
-
-    _spec = importlib.util.spec_from_file_location(
-        "_ci_scope_github", Path(__file__).with_name("code_linter") / "github.py"
-    )
-    _github = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(_github)
-    format_github_command = _github.format_github_command
-
 
 SCHEMA_VERSION = 1
 MAX_TEXT_LENGTH = 200
@@ -43,6 +31,51 @@ _SECRET_PATTERNS = (
     re.compile(r"(?i)\bhttps?://[^/\s:@]+:[^@\s]+@"),
 )
 _ABSOLUTE_PATH_PATTERN = re.compile(r"(?i)file:///[^\s,;]+|(?<![\w:/])/[^\s,;]+|[A-Za-z]:[\\/][^\s,;]+|\\\\[^\s,;]+")
+
+
+def format_github_command(
+    command: str,
+    *,
+    properties: Iterable[tuple[str, object]] = (),
+    data: object = "",
+) -> str:
+    """Format a workflow command while escaping all dynamic fields."""
+    encoded_properties = ",".join(f"{name}={escape_github_property(str(value))}" for name, value in properties)
+    prefix = f"::{command}"
+    if encoded_properties:
+        prefix += f" {encoded_properties}"
+    return f"{prefix}::{escape_github_data(str(data))}"
+
+
+def escape_github_data(value: str) -> str:
+    return _escape_github(value, property_value=False)
+
+
+def escape_github_property(value: str) -> str:
+    return _escape_github(value, property_value=True)
+
+
+def _escape_github(value: str, *, property_value: bool) -> str:
+    escaped = []
+    for character in value:
+        codepoint = ord(character)
+        if character == "%":
+            escaped.append("%25")
+        elif character == "\r":
+            escaped.append("%0D")
+        elif character == "\n":
+            escaped.append("%0A")
+        elif property_value and character == ",":
+            escaped.append("%2C")
+        elif property_value and character == ":":
+            escaped.append("%3A")
+        elif 0xDC80 <= codepoint <= 0xDCFF:
+            escaped.append(f"%{codepoint - 0xDC00:02X}")
+        elif codepoint < 0x20 or 0x7F <= codepoint <= 0x9F:
+            escaped.append(f"%{codepoint:02X}")
+        else:
+            escaped.append(character)
+    return "".join(escaped)
 
 
 class ProgressContractError(ValueError):
