@@ -206,8 +206,8 @@
   },
   "hooks-installer": {
    "paths": [
-    "scripts/install_agent_hooks",
-    "scripts/install_hooks"
+    "scripts/hooks_installer",
+    "scripts/install_hooks.py"
    ],
    "uses": [],
    "about": "Установка Git- и агентских хуков."

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import install_agent_hooks as agent
+from scripts.hooks_installer import install_agent_hooks as agent
 
 
 def files(home):
