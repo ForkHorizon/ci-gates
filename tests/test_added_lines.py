@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.added_lines import added_lines, parse_hunks
+from scripts.workflow_progress.added_lines import added_lines, parse_hunks
 
 
 class AddedLinesTests(unittest.TestCase):

@@ -11,10 +11,10 @@ import sys
 
 try:
     from _progress import each
-    from added_lines import added_lines
+    from workflow_progress.added_lines import added_lines
 except ModuleNotFoundError:
     from ._progress import each
-    from .added_lines import added_lines
+    from .workflow_progress.added_lines import added_lines
 
 
 EXTENSIONS = {".py", ".go", ".swift", ".ts", ".tsx", ".js", ".mjs", ".cs"}

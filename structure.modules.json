@@ -150,13 +150,11 @@
   "workflow-progress": {
    "paths": [
     "scripts/_progress.py",
-    "scripts/added_lines.py",
+    "scripts/workflow_progress",
     "scripts/agent_docs_stable",
     "scripts/duplicate_blocks",
     "scripts/explain-failure",
-    "scripts/file_roles",
-    "scripts/failure_digest",
-    "scripts/git_paths.py"
+    "scripts/file_roles"
    ],
    "uses": [],
    "about": "Прогресс, изменения файлов и общие помощники CI-потока."

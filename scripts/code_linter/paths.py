@@ -17,7 +17,7 @@ from .coverage import (
     unknown_text_surface,
 )
 from .github import format_github_command
-from git_paths import git_output_text, split_git_paths
+from workflow_progress.git_paths import git_output_text, split_git_paths
 
 
 def collect_paths(root: Path, config: dict, args: argparse.Namespace) -> list[Path]:

@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from git_paths import git_output_text, split_git_paths
+from workflow_progress.git_paths import git_output_text, split_git_paths
 
 
 @dataclass(frozen=True)

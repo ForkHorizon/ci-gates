@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from scripts import ci_scope_run as run
-from scripts import failure_digest as fd
+from scripts.workflow_progress import failure_digest as fd
 
 FIXTURES = Path(__file__).parent / "fixtures" / "failure_digest"
 PROGRESS = '::ci-scope-progress:: {"step": "lint", "current": 1, "total": 2, "detail": "a.ts", "version": 1}\n'

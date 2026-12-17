@@ -10,10 +10,10 @@ from pathlib import Path
 
 try:
     from _progress import each
-    from added_lines import added_lines
+    from workflow_progress.added_lines import added_lines
 except ModuleNotFoundError:
     from ._progress import each
-    from .added_lines import added_lines
+    from .workflow_progress.added_lines import added_lines
 
 DOC_NAMES = {"agents.md", "claude.md"}
 ALLOW = re.compile(r"allow-volatile:\s*(?!-->)(\S.*?)\s*(?:-->|$)")

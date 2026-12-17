@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 try:
-    from failure_digest import digest
+    from workflow_progress.failure_digest import digest
 except ModuleNotFoundError:
-    from .failure_digest import digest
+    from .workflow_progress.failure_digest import digest
 
 MAX_DETAIL = 160
 MAX_RAW_DETAIL = 4_000
