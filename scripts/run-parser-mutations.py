@@ -78,7 +78,7 @@ MUTATIONS = (
         "scripts/code_linter/scanner.py",
         "if state.template_stack:\n        context = state.template_stack[-1]",
         "if False and state.template_stack:\n        context = state.template_stack[-1]",
-        unittest_command("tests.linter.syntax_nesting.test_linter_template_interpolations_f10"),
+        unittest_command("tests.linter.syntax_nesting.test_linter_template_interpolations"),
     ),
     Mutation(
         "yaml-duplicate-key",
