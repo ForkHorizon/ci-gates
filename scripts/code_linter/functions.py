@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import ast
 import re
-from dataclasses import dataclass, field
 
-from .model import FunctionBlock
+from .function_state import FunctionScanState
 from .pending_functions import close_functions, finish_pending_line
 from .ruby import ruby_function_lengths
 from .shell import shell_function_lengths
@@ -13,33 +12,6 @@ from .objective_c import clear_objective_c_candidate, objective_c_method_start, 
 from . import javascript_ordering, javascript_tracking, signatures
 from .declaration_context import track_declaration_context
 from .swift_closures import track_swift_signature
-
-
-@dataclass
-class FunctionScanState:
-    results: list[tuple[str, int, int, int]] = field(default_factory=list)
-    active: list[FunctionBlock] = field(default_factory=list)
-    pending: tuple[str, int, int, bool] | None = None
-    pending_signature: list[str] = field(default_factory=list)
-    brace_depth: int = 0
-    type_scopes: list[tuple[int, str]] = field(default_factory=list)
-    method_scopes: list[int] = field(default_factory=list)
-    csharp_candidate: list[str] = field(default_factory=list)
-    csharp_candidate_start: int = 0
-    swift_candidate: list[str] = field(default_factory=list)
-    swift_candidate_start: int = 0
-    swift_candidate_parent_depth: int = 0
-    swift_candidate_open: bool = False
-    swift_type_scopes: list[tuple[int, str]] = field(default_factory=list)
-    objective_c_candidate: list[str] = field(default_factory=list)
-    objective_c_candidate_start: int = 0
-    javascript_candidate: list[str] = field(default_factory=list)
-    javascript_candidate_start: int = 0
-    javascript_type_candidate: list[str] = field(default_factory=list)
-    javascript_declaration_scopes: list[int] = field(default_factory=list)
-    result_positions: list[tuple[int, int]] = field(default_factory=list)
-    active_columns: dict[int, int] = field(default_factory=dict)
-    current_source_column: int = 0
 
 
 def function_lengths(text: str, language: str) -> list[tuple[str, int, int, int]]:

@@ -7,7 +7,7 @@ from . import javascript_tracking
 from .swift_syntax import swift_type_declaration_kind
 
 if TYPE_CHECKING:
-    from .functions import FunctionScanState
+    from .function_state import FunctionScanState
 
 
 def track_declaration_context(state: FunctionScanState, clean: str, language: str) -> None:
