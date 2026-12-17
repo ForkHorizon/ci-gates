@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from .literals import strip_ruby_comment
 from .model import Issue
-from .signatures import count_params_in_signature
 
 RUBY_BLOCK_START = re.compile(r"^\s*(class|module|if|unless|case|begin|for|while|until)\b|(^|[^A-Za-z0-9_])do\b")
 RUBY_DEF_PATTERN = re.compile(
@@ -105,7 +105,7 @@ def ruby_syntax_issues(relative: str, text: str) -> list[Issue]:
     return []
 
 
-def ruby_parameter_count(signature: str, name: str, first_line: str) -> int:
+def ruby_parameter_count(signature: str, name: str, first_line: str, count_params: Callable[[str], int]) -> int:
     def_match = RUBY_DEF_PATTERN.match(first_line)
     if not def_match or def_match.group(1) != name:
         return 0
@@ -120,7 +120,7 @@ def ruby_parameter_count(signature: str, name: str, first_line: str) -> int:
         if closing < 0:
             return 0
         parameter_text = parameter_text[1:closing]
-    return count_ruby_parameters(parameter_text)
+    return count_params(f"({parameter_text})")
 
 
 def matching_ruby_delimiter(text: str, opening: str, closing: str) -> int:
@@ -135,11 +135,7 @@ def matching_ruby_delimiter(text: str, opening: str, closing: str) -> int:
     return -1
 
 
-def count_ruby_parameters(parameters: str) -> int:
-    return count_params_in_signature(f"({parameters})")
-
-
-def ruby_function_lengths(text: str) -> list[tuple[str, int, int, int]]:
+def ruby_function_lengths(text: str, count_params: Callable[[str], int]) -> list[tuple[str, int, int, int]]:
     stack: list[tuple[str, str, int, int]] = []
     results = []
     clean_lines = ruby_code_lines(text)
@@ -154,7 +150,7 @@ def ruby_function_lengths(text: str) -> list[tuple[str, int, int, int]]:
         if def_match:
             name = def_match.group(1)
             signature = "\n".join(source_lines[line_number - 1 :])
-            pcount = ruby_parameter_count(signature, name, line)
+            pcount = ruby_parameter_count(signature, name, line, count_params)
             if is_endless_ruby_method(line[def_match.end() :]):
                 results.append((name, line_number, 1, pcount))
             else:

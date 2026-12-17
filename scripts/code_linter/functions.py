@@ -5,13 +5,17 @@ import re
 
 from .function_state import FunctionScanState
 from .pending_functions import close_functions, finish_pending_line
-from .ruby import ruby_function_lengths
+from . import ruby
 from .shell import shell_function_lengths
 from .scanner import scan_c_style_lines
 from .objective_c import clear_objective_c_candidate, objective_c_method_start, objective_c_selector
 from . import javascript_ordering, javascript_tracking, signatures
 from .declaration_context import track_declaration_context
 from .swift_closures import track_swift_signature
+
+
+def ruby_function_lengths(text: str) -> list[tuple[str, int, int, int]]:
+    return ruby.ruby_function_lengths(text, signatures.count_params_in_signature)
 
 
 def function_lengths(text: str, language: str) -> list[tuple[str, int, int, int]]:
@@ -198,7 +202,7 @@ def track_signature(
 
 
 def brace_function_lengths(text: str, language: str) -> list[tuple[str, int, int, int]]:
-    state = FunctionScanState()
+    state = FunctionScanState(signatures.detect_brace_function, signatures.count_params_in_signature)
     for line_number, (raw, clean, _) in enumerate(scan_c_style_lines(text, language), start=1):
         fragments = javascript_tracking.javascript_fragments_for_line(clean, language, state.method_scopes)
         raw_fragments = (

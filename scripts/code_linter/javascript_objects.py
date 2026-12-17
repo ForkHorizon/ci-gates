@@ -1,22 +1,19 @@
 from __future__ import annotations
 
 import re
-
-from .signatures import detect_brace_function
+from collections.abc import Callable
 
 
 def javascript_object_detection_tail(
     source: str,
     detected: str | None,
-    language: str,
-    enclosing_types: frozenset[str],
-    allow_method_fallback: bool,
+    detect: Callable[[str], str | None],
 ) -> str | None:
     opening = source.find("{")
     if opening < 0:
         return None
     tail = source[opening + 1 :].lstrip()
-    tail_detected = detect_brace_function(tail, language, enclosing_types, allow_method_fallback)
+    tail_detected = detect(tail)
     object_source = source.lstrip().lstrip("}").lstrip()
     object_prefix = re.match(
         r"^(?:[A-Za-z_$][A-Za-z0-9_$]*\s*\(\s*(?:\(\s*)*\{|\{\s*|class\s|declare\s+class\s|interface\s|declare\s+namespace\s|export\s+default\s|module\.exports)",
