@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import re
 
-from .model import Issue
+from .config.model import Issue
 from .ruby import RUBY_BLOCK_START, RUBY_DEF_PATTERN, is_endless_ruby_method, ruby_code_lines
 from .scanner import CStyleScanState, brace_events, scan_c_style_line, scan_c_style_lines
 from .shell import shell_nesting_issues

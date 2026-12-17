@@ -2,17 +2,7 @@
  "modules": {
   "linter-config": {
    "paths": [
-    "scripts/code_linter/config",
-    "scripts/code_linter/config_io",
-    "scripts/code_linter/config_validation",
-    "scripts/code_linter/file_line_exceptions",
-    "scripts/code_linter/coverage",
-    "scripts/code_linter/paths",
-    "scripts/code_linter/github",
-    "scripts/code_linter/gitignore",
-    "scripts/code_linter/model",
-    "scripts/code_linter/limits",
-    "scripts/code_linter/json_safety"
+    "scripts/code_linter/config"
    ],
    "uses": [
     "workflow-progress"

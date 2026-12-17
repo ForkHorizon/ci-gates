@@ -16,7 +16,7 @@ linter = importlib.util.module_from_spec(spec)
 sys.modules["linter_security"] = linter
 spec.loader.exec_module(linter)
 
-paths = importlib.import_module("code_linter.paths")
+paths = importlib.import_module("code_linter.config.paths")
 runner = importlib.import_module("code_linter.runner")
 
 

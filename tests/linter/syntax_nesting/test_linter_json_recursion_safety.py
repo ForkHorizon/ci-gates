@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from code_linter.json_safety import MAX_JSON_DEPTH
+from code_linter.config.json_safety import MAX_JSON_DEPTH
 from code_linter.syntax import tomllib
 
 spec = importlib.util.spec_from_file_location("json_recursion_linter", SCRIPTS / "code-linter.py")
@@ -224,7 +224,7 @@ class PolicyJSONRecursionTests(unittest.TestCase):
 import sys
 sys.path.insert(0, sys.argv[1])
 from code_linter import check_syntax
-from code_linter.json_safety import MAX_JSON_DEPTH
+from code_linter.config.json_safety import MAX_JSON_DEPTH
 text = '[' * (MAX_JSON_DEPTH + 1) + '0' + ']' * (MAX_JSON_DEPTH + 1)
 issues = check_syntax('probe.json', text, 'json')
 print(issues[0].kind, issues[0].line, issues[0].message)

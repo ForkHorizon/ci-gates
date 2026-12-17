@@ -46,7 +46,7 @@ class PathTests(unittest.TestCase):
         subprocess.run(["git", "add", "."], cwd=root, check=True)
         args = argparse.Namespace(mode="all", base="", head="", config=".code-linter.json")
         with (
-            patch("code_linter.paths.unknown_text_surface", side_effect=AssertionError("symlink was probed")),
+            patch("code_linter.config.paths.unknown_text_surface", side_effect=AssertionError("symlink was probed")),
             self.assertRaises(SystemExit),
         ):
             linter.collect_paths(root, linter.load_config(root / ".code-linter.json"), args)

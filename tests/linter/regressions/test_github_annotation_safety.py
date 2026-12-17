@@ -12,10 +12,10 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import code_linter
-import code_linter.paths as linter_paths
-from code_linter.coverage import CoverageGap, PathInventory
-from code_linter.github import format_github_command
-from code_linter.model import Issue
+import code_linter.config.paths as linter_paths
+from code_linter.config.coverage import CoverageGap, PathInventory
+from code_linter.config.github import format_github_command
+from code_linter.config.model import Issue
 from code_linter.runner import print_coverage_report
 from _progress import progress
 
@@ -100,7 +100,7 @@ class GithubAnnotationSafetyTests(unittest.TestCase):
         failed = subprocess.CompletedProcess([], 1, "", "bad\n::warning file=forged::x")
         error = io.StringIO()
         with (
-            patch("code_linter.paths.subprocess.run", side_effect=[failed, failed]),
+            patch("code_linter.config.paths.subprocess.run", side_effect=[failed, failed]),
             contextlib.redirect_stderr(error),
             self.assertRaises(SystemExit),
         ):

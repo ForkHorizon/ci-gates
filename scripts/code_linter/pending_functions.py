@@ -10,7 +10,7 @@ from .javascript_methods import (
     is_typescript_method_declaration,
     should_reject_incomplete_method,
 )
-from .model import FunctionBlock
+from .config.model import FunctionBlock
 from .signatures import matching_paren, parameter_start
 
 if TYPE_CHECKING:

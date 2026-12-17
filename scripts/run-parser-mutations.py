@@ -47,7 +47,7 @@ class MutationError(RuntimeError):
 MUTATIONS = (
     Mutation(
         "json-depth-boundary",
-        "scripts/code_linter/json_safety.py",
+        "scripts/code_linter/config/json_safety.py",
         "if depth > MAX_JSON_DEPTH:\n                return True",
         "if depth >= MAX_JSON_DEPTH:\n                return True",
         unittest_command("tests.linter.syntax_nesting.test_linter_json_recursion_safety"),

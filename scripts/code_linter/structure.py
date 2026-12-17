@@ -6,7 +6,7 @@ import re
 import tokenize
 from collections.abc import Sequence
 
-from .model import Issue
+from .config.model import Issue
 from .scanner import brace_events, scan_c_style_lines
 
 DOC_LINE_PREFIXES = ("///", "//!")

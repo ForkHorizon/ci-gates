@@ -8,20 +8,20 @@ import stat
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from .config import (
+from .config.config import (
     MAX_FILE_BYTES,
     SYNTAX_ONLY_LANGUAGES,
     config_error,
     language_for_path,
     load_config,
 )
-from .limits import limits_for_language
-from .coverage import CoverageGap, PathInventory, coverage_issue_message
+from .config.limits import limits_for_language
+from .config.coverage import CoverageGap, PathInventory, coverage_issue_message
 from .functions import function_lengths
-from .github import escape_github_data, format_github_command
-from .model import Issue
+from .config.github import escape_github_data, format_github_command
+from .config.model import Issue
 from .nesting import check_nesting_depth
-from .paths import collect_path_inventory, matches_ignore_pattern, to_relative
+from .config.paths import collect_path_inventory, matches_ignore_pattern, to_relative
 from .source_validation import decode_source as _decode_source
 from .structure import check_comment_blocks, check_types_per_file
 from .syntax import check_syntax
