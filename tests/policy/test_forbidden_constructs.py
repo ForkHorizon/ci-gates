@@ -3,7 +3,7 @@ from pathlib import Path
 
 from scripts.forbidden_constructs import scan_text
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 
 class ForbiddenConstructTests(unittest.TestCase):

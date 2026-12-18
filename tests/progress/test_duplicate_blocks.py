@@ -13,7 +13,7 @@ class DuplicateBlocksTests(unittest.TestCase):
         self.assertEqual(significant_lines(["*args = values"]), ["*args = values"])
 
     def test_added_twelve_line_copy_is_reported_but_six_line_copy_is_not(self):
-        source = Path(__file__).parent / "fixtures/duplicate_source.py"
+        source = Path(__file__).parents[1] / "fixtures/duplicate_source.py"
         block = source.read_text().splitlines()[1:]
         files = {"source.py": source.read_text().splitlines(), "copy.py": block}
         added = {"copy.py": set(range(1, len(block) + 1))}
@@ -32,7 +32,7 @@ class DuplicateBlocksTests(unittest.TestCase):
         self.assertEqual(len(matches), 1)
 
     def test_worktree_copy_compares_against_unchanged_source(self):
-        source = Path(__file__).parent / "fixtures/duplicate_source.py"
+        source = Path(__file__).parents[1] / "fixtures/duplicate_source.py"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
