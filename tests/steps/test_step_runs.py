@@ -12,7 +12,7 @@ from scripts.step_tracking import remembered_total as remembered
 from scripts.step_tracking import step_counter as counting
 from scripts.step_tracking import step_listing as listing
 from scripts.step_tracking import step_plan
-from tests.test_step_safety import PLAN_MODULE, StepLane, printing
+from tests.runner.test_step_safety import PLAN_MODULE, StepLane, printing
 
 OUT = Path("/tmp/x.json")
 

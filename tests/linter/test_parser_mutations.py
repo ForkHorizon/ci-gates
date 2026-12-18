@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "run-parser-mutations.py"
 SPEC = importlib.util.spec_from_file_location("parser_mutation_runner", SCRIPT)
 assert SPEC is not None
