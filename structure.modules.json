@@ -11,21 +11,7 @@
   },
   "linter-language": {
    "paths": [
-    "scripts/code_linter/scanner",
-    "scripts/code_linter/literals",
-    "scripts/code_linter/php_heredoc",
-    "scripts/code_linter/javascript_regex",
-    "scripts/code_linter/javascript_templates",
-    "scripts/code_linter/yaml",
-    "scripts/code_linter/shell",
-    "scripts/code_linter/ruby",
-    "scripts/code_linter/javascript_candidates",
-    "scripts/code_linter/javascript_control_words",
-    "scripts/code_linter/javascript_generics",
-    "scripts/code_linter/javascript_methods",
-    "scripts/code_linter/javascript_objects",
-    "scripts/code_linter/javascript_ordering",
-    "scripts/code_linter/javascript_tracking"
+    "scripts/code_linter/language"
    ],
    "uses": [
     "linter-config"

@@ -13,7 +13,7 @@ linter = importlib.util.module_from_spec(spec)
 sys.modules["shell_function_linter"] = linter
 spec.loader.exec_module(linter)
 
-from code_linter.shell import shell_function_lengths, shell_syntax_issues
+from code_linter.language.shell import shell_function_lengths, shell_syntax_issues
 
 
 LIMITS = {
