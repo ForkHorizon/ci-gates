@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from check_reporting import BoundedLog
+from step_tracking.check_reporting import BoundedLog
 
 
 CANCELLED = threading.Event()

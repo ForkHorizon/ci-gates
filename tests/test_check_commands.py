@@ -14,7 +14,7 @@ GATE = """
 import sys
 from pathlib import Path
 sys.path.insert(0, {scripts!r})
-from check_commands import stop_with_the_gate
+from step_tracking.check_commands import stop_with_the_gate
 from ci_scope_run import run_command
 stop_with_the_gate()
 run_command(["/bin/sh", "-c", "echo $$ > {pidfile}; exec sleep 60"], Path({folder!r}))

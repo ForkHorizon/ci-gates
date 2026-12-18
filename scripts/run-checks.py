@@ -19,7 +19,7 @@ from ci_scope_local import print_quiet, write_compact_result
 from ci_policy.ci_scope_manifest import ManifestError
 from ci_policy.ci_scope_models import CheckSpec
 from ci_scope_process import CANCELLED, run_process
-from check_reporting import write_report
+from step_tracking.check_reporting import write_report
 from ci_scope_report import build_report
 from ci_scope_run_support import prepare_manifest, print_validation
 import ci_scope_worker as _worker

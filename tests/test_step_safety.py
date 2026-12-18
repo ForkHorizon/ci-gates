@@ -12,8 +12,8 @@ from types import SimpleNamespace as Obj
 from unittest import mock
 
 from scripts import ci_scope_run as run
-from scripts import remembered_total as remembered
-from scripts import step_counter as counting
+from scripts.step_tracking import remembered_total as remembered
+from scripts.step_tracking import step_counter as counting
 
 PLAN_MODULE = sys.modules[run.StepPlan.__module__]
 

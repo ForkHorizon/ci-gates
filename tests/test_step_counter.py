@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import step_counter
-from scripts.step_plan import StepPlan
+from scripts.step_tracking import step_counter
+from scripts.step_tracking.step_plan import StepPlan
 
 
 def plan(runner="cargo", totals=(100, 20), listed=(True, True), done=0, name="core"):
