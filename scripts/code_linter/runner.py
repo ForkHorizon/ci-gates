@@ -17,7 +17,7 @@ from .config.config import (
 )
 from .config.limits import limits_for_language
 from .config.coverage import CoverageGap, PathInventory, coverage_issue_message
-from .functions import function_lengths
+from .declarations.functions import function_lengths
 from .config.github import escape_github_data, format_github_command
 from .config.model import Issue
 from .nesting import check_nesting_depth

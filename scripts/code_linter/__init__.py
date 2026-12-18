@@ -19,7 +19,7 @@ from .config.coverage import (
     UNSUPPORTED_SURFACE_BY_FILENAME,
     unknown_text_surface,
 )
-from .functions import (
+from .declarations.functions import (
     brace_function_lengths,
     function_lengths,
     python_function_lengths,
@@ -47,7 +47,7 @@ from .runner import (
     strict_coverage_issues,
 )
 from .language.scanner import scan_c_style_lines
-from .signatures import count_params_in_signature, detect_brace_function
+from .declarations.signatures import count_params_in_signature, detect_brace_function
 from .structure import (
     brace_type_declarations,
     check_comment_blocks,
