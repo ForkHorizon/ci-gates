@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from code_linter.config.json_safety import MAX_JSON_DEPTH
-from code_linter.syntax import tomllib
+from code_linter.engine.syntax import tomllib
 
 spec = importlib.util.spec_from_file_location("json_recursion_linter", SCRIPTS / "code-linter.py")
 linter = importlib.util.module_from_spec(spec)

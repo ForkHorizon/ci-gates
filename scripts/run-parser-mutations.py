@@ -61,14 +61,14 @@ MUTATIONS = (
     ),
     Mutation(
         "specialized-syntax-dispatch",
-        "scripts/code_linter/syntax.py",
+        "scripts/code_linter/engine/syntax.py",
         "return checker(relative, text) if checker else c_style_syntax_issues(relative, text, language)",
         "return c_style_syntax_issues(relative, text, language)",
         unittest_command("tests.linter.coverage.test_linter_language_dispatch"),
     ),
     Mutation(
         "syntax-only-routing",
-        "scripts/code_linter/runner.py",
+        "scripts/code_linter/engine/runner.py",
         "if language in SYNTAX_ONLY_LANGUAGES:\n        return issues",
         "if False and language in SYNTAX_ONLY_LANGUAGES:\n        return issues",
         unittest_command("tests.linter.coverage.test_linter_language_dispatch"),

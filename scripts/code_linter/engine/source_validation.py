@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .config.model import Issue
+from ..config.model import Issue
 
 _SOURCE_WHITESPACE_CONTROLS = frozenset("\t\n\r")
 _C_STYLE_WHITESPACE_CONTROLS = frozenset("\t\n\v\f\r")

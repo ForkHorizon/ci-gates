@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("source_encoding_linter", SCRIPTS_
 linter = importlib.util.module_from_spec(spec)
 sys.modules["source_encoding_linter"] = linter
 spec.loader.exec_module(linter)
-runner = importlib.import_module("code_linter.runner")
+runner = importlib.import_module("code_linter.engine.runner")
 
 
 class SourceEncodingTests(unittest.TestCase):

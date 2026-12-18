@@ -83,7 +83,9 @@ class ParserMutationStageTests(unittest.TestCase):
         self.assertIn("Unknown mutation", result.stderr)
 
     def test_apply_mutation_rejects_missing_source_site(self):
-        mutation = RUNNER.Mutation("bad", "scripts/code_linter/syntax.py", "not present", "replacement", ("tests.foo",))
+        mutation = RUNNER.Mutation(
+            "bad", "scripts/code_linter/engine/syntax.py", "not present", "replacement", ("tests.foo",)
+        )
         with self.assertRaises(RUNNER.MutationError):
             RUNNER.apply_mutation(ROOT, mutation)
 

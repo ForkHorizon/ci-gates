@@ -7,7 +7,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from code_linter import runner, syntax
+from code_linter.engine import runner, syntax
 from code_linter.config import config
 
 
