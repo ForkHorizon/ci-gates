@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.ci_scope_adapters import commands_for
-from scripts.server_config import build_check_specs
+from scripts.ci_runner.ci_scope_adapters import commands_for
+from scripts.ci_runner.server_config import build_check_specs
 
 CONFIG = {
     "schema": 1,

@@ -53,15 +53,8 @@
   },
   "ci-runner": {
    "paths": [
+    "scripts/ci_runner",
     "scripts/ci_scope_run.py",
-    "scripts/ci_scope_adapters",
-    "scripts/ci_scope_worker",
-    "scripts/ci_scope_run_support",
-    "scripts/ci_scope_process",
-    "scripts/ci_scope_report",
-    "scripts/ci_scope_local",
-    "scripts/ci_scope_ai",
-    "scripts/server_config",
     "scripts/run-checks.py",
     "scripts/ci_scope_cli.py"
    ],

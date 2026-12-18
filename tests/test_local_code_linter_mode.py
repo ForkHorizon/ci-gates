@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.ci_scope_adapters import commands_for
+from scripts.ci_runner.ci_scope_adapters import commands_for
 
 
 def spec():
