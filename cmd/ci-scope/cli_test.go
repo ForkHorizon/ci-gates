@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
@@ -55,7 +56,7 @@ func TestRound12HelpTimeoutAndQuickCancel(t *testing.T) {
 		t.Fatalf("no server answer reported as %#v", v)
 	}
 	job := map[string]any{"id": "job", "status": "cancelled", "report": map[string]any{"status": "cancelled"}}
-	if got, ambiguous := canceledCandidate([]map[string]any{job}, nil, 1, 1); ambiguous || got == nil || !cancelledWhileRunning(got) {
+	if got, ambiguous := action.CanceledCandidate([]map[string]any{job}, nil, 1, 1); ambiguous || got == nil || !action.CancelledWhileRunning(got) {
 		t.Fatalf("quick running cancel: got=%v ambiguous=%v", got, ambiguous)
 	}
 }

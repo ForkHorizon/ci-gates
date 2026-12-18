@@ -1,5 +1,5 @@
 // Runs control actions and attributes their results.
-package main
+package action
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
-func runAction(opts core.Options, t core.Target, api core.Server, agent string, out io.Writer) int {
+func RunAction(opts core.Options, t core.Target, api core.Server, agent string, out io.Writer) int {
 	now := time.Now().UnixMilli()
 	var before []map[string]any
 	if opts.Command == "cancel" {
@@ -137,7 +137,7 @@ func cancelOutcome(t core.Target, api core.Server, body, reply map[string]any, b
 		v.Detail = "nothing to cancel"
 		return v
 	}
-	candidate, ambiguous := canceledCandidate(core.MatchingJobs(reply, t), before, count, body["matched"])
+	candidate, ambiguous := CanceledCandidate(core.MatchingJobs(reply, t), before, count, body["matched"])
 	if ambiguous {
 		v.Detail = "cancel was accepted, but concurrent matching job changes make the result ambiguous"
 		return v
@@ -147,7 +147,7 @@ func cancelOutcome(t core.Target, api core.Server, body, reply map[string]any, b
 	}
 	v.Job = candidate
 	if candidate["status"] == "cancelled" {
-		if cancelledWhileRunning(candidate) {
+		if CancelledWhileRunning(candidate) {
 			v.State, v.Detail = "RUNNING", "cancel requested for "+t.Head[:7]
 		} else {
 			v.State, v.Detail, v.Reason = "CANCELLED", "check cancelled for "+t.Head[:7], ""
@@ -172,7 +172,7 @@ func rerunCounts(body map[string]any, t core.Target) (core.Verdict, bool) {
 	return core.Verdict{}, false
 }
 
-func canceledCandidate(after, before []map[string]any, count int64, matched any) (map[string]any, bool) {
+func CanceledCandidate(after, before []map[string]any, count int64, matched any) (map[string]any, bool) {
 	if len(after) == 0 {
 		return nil, false
 	}

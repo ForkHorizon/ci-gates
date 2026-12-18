@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
@@ -41,7 +42,7 @@ func execute(opts core.Options, out, errOut io.Writer) int {
 		return runDoctorForTarget(opts, t, api, out, secrets)
 	}
 	if opts.Command == "rerun" || opts.Command == "cancel" {
-		return runAction(opts, t, api, settings.AgentToken, out)
+		return action.RunAction(opts, t, api, settings.AgentToken, out)
 	}
 	return runStatus(opts, t, api, out, secrets)
 }
