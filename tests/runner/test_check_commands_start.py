@@ -12,7 +12,7 @@ from pathlib import Path
 
 from scripts.step_tracking import check_commands as commands
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 # A gate whose Popen is followed at once by the agent's cancel: the command exists, the gate has not registered it yet.
 GATE = """
 import os, signal, subprocess, sys

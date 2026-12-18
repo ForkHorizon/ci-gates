@@ -6,7 +6,7 @@ from pathlib import Path
 from scripts import ci_scope_run as run
 from scripts.workflow_progress import failure_digest as fd
 
-FIXTURES = Path(__file__).parent / "fixtures" / "failure_digest"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "failure_digest"
 PROGRESS = '::ci-scope-progress:: {"step": "lint", "current": 1, "total": 2, "detail": "a.ts", "version": 1}\n'
 ANNOTATED = (
     "::error file=src/a.ts,line=1,title=file_length::File has 609 lines; limit is 600.\n"

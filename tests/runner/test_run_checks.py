@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from step_tracking.check_reporting import MAX_LOG_BYTES
 from ci_runner.ci_scope_adapters import commands_for

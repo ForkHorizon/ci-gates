@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts import ci_scope_run as run
 from scripts.ci_agent import ci_scope_server as srv
-from tests.test_ci_scope_cli import CONFIG, git
+from tests.runner.test_ci_scope_cli import CONFIG, git
 
 REUSABLE = "jobs:\n  gate:\n    uses: ForkHorizon/ci-gates/.github/workflows/unity-quality.yml@main\n"
 OLD_CHECKS = "name: CI Scope\njobs:\n  checks:\n    runs-on: [self-hosted, macOS, ARM64, ci-scope-unified]\n"

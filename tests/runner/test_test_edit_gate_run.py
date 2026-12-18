@@ -11,8 +11,8 @@ from unittest import mock
 from scripts import ci_scope_run as run
 from scripts.ci_agent import ci_scope_server as srv
 from scripts.ci_policy.protected_files import fingerprint_file
-from tests.test_ci_scope_cli import CONFIG
-from tests.test_test_edit_approval import NEW, TEST, Repo, git
+from tests.runner.test_ci_scope_cli import CONFIG
+from tests.protection.test_test_edit_approval import NEW, TEST, Repo, git
 
 
 class GateRunTests(Repo):
