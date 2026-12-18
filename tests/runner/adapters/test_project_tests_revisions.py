@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 from ci_runner.ci_scope_adapters import commands_for
 from ci_scope_run import run_command
