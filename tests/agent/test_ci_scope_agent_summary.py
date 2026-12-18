@@ -3,7 +3,7 @@
 import unittest
 
 from scripts.ci_agent import ci_scope_agent_state as st
-from tests.test_ci_scope_agent_state import HEAD, NOW, REPO, job, reply
+from tests.agent.test_ci_scope_agent_state import HEAD, NOW, REPO, job, reply
 
 REASON = "this repository is registered with CI Scope but has no protected-files baseline yet"
 
