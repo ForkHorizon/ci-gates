@@ -80,11 +80,9 @@
   },
   "test-protection": {
    "paths": [
-    "scripts/test_approvals",
+    "scripts/edit_protection",
     "scripts/test_guard",
-    "scripts/test_protection",
-    "scripts/test_skips",
-    "scripts/rust_tests"
+    "scripts/test_protection"
    ],
    "uses": [
     "ci-policy",

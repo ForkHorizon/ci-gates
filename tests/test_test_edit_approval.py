@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from scripts.ci_policy.protected_files import content_fingerprint, fingerprint_file
-from scripts.test_approvals import load_approvals
-from scripts.test_approvals import ApprovalState
+from scripts.edit_protection.test_approvals import load_approvals
+from scripts.edit_protection.test_approvals import ApprovalState
 from scripts.test_protection import scan_with_approvals
 
 OLD, NEW = "fn old() {}\nfn keep() {}\n", "fn new_behavior() {}\nfn keep() {}\n"

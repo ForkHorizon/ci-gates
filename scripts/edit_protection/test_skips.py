@@ -10,7 +10,7 @@ from collections.abc import Callable
 try:
     from workflow_progress.added_lines import added_lines
 except ModuleNotFoundError:
-    from .workflow_progress.added_lines import added_lines
+    from ..workflow_progress.added_lines import added_lines
 
 SKIP_MARKERS = re.compile(
     r"\.skip\(|\b(?:xit|xdescribe|xtest)\(|@Disabled\b"  # allow-skip: the rule's own pattern
