@@ -8,8 +8,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import swift_compile_project
-import swift_quality_support
+from quality_gates import swift_compile_project
+from quality_gates import swift_quality_support
 
 CLT_ENV = {
     "SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",

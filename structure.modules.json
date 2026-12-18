@@ -128,17 +128,10 @@
   },
   "quality-gates": {
    "paths": [
+    "scripts/quality_gates",
     "scripts/slop-review.py",
-    "scripts/slop_review_output",
-    "scripts/slop_review_policy",
     "scripts/swift-quality-gate.py",
-    "scripts/swift_quality_support",
-    "scripts/swift-compile-gate.py",
-    "scripts/swift_compile_common",
-    "scripts/swift_compile_model",
-    "scripts/swift_compile_output",
-    "scripts/swift_compile_project",
-    "scripts/swift_compile_result"
+    "scripts/swift-compile-gate.py"
    ],
    "uses": [
     "workflow-progress"

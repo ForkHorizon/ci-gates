@@ -14,7 +14,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 paths = importlib.import_module("code_linter.config.paths")
 code_linter = importlib.import_module("code_linter")
-swift_paths = importlib.import_module("swift_quality_support")
+swift_paths = importlib.import_module("quality_gates.swift_quality_support")
 
 
 class NonUTF8GitPathTests(unittest.TestCase):
