@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from .config.model import Issue
+from ..config.model import Issue
 
 
 FLOW_PAIRS = {

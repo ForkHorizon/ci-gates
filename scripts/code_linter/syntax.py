@@ -11,10 +11,10 @@ except ModuleNotFoundError:  # Python 3.10: report an explicit capability gap.
 from .config.model import Issue
 from .config.gitignore import gitignore_syntax_issues
 from .config.json_safety import exceeds_json_depth
-from .ruby import ruby_syntax_issues
-from .shell import shell_syntax_issues
-from .scanner import CStyleScanState, scan_c_style_line
-from .yaml import yaml_syntax_issues
+from .language.ruby import ruby_syntax_issues
+from .language.shell import shell_syntax_issues
+from .language.scanner import CStyleScanState, scan_c_style_line
+from .language.yaml import yaml_syntax_issues
 
 
 def check_syntax(relative: str, text: str, language: str) -> list[Issue]:

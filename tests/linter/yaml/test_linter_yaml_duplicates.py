@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from code_linter.yaml import yaml_syntax_issues
+from code_linter.language.yaml import yaml_syntax_issues
 
 
 class YamlDuplicateKeyTests(unittest.TestCase):

@@ -54,7 +54,7 @@ MUTATIONS = (
     ),
     Mutation(
         "raw-string-masking",
-        "scripts/code_linter/scanner.py",
+        "scripts/code_linter/language/scanner.py",
         "if state.raw_terminator:\n            index = consume_active_raw(line, index, state)",
         "if False and state.raw_terminator:\n            index = consume_active_raw(line, index, state)",
         unittest_command("tests.linter.syntax_nesting.test_linter_raw_strings"),
@@ -75,14 +75,14 @@ MUTATIONS = (
     ),
     Mutation(
         "template-interpolation-state",
-        "scripts/code_linter/scanner.py",
+        "scripts/code_linter/language/scanner.py",
         "if state.template_stack:\n        context = state.template_stack[-1]",
         "if False and state.template_stack:\n        context = state.template_stack[-1]",
         unittest_command("tests.linter.syntax_nesting.test_linter_template_interpolations"),
     ),
     Mutation(
         "yaml-duplicate-key",
-        "scripts/code_linter/yaml.py",
+        "scripts/code_linter/language/yaml.py",
         'if key in scope["keys"]:\n            return [Issue(relative, line_number, "duplicate_key", f"Duplicate YAML key {key!r}.")]',
         'if False and key in scope["keys"]:\n            return [Issue(relative, line_number, "duplicate_key", f"Duplicate YAML key {key!r}.")]',
         unittest_command("tests.linter.yaml.test_linter_yaml_duplicates"),
