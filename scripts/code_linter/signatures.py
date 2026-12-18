@@ -8,12 +8,12 @@ from .declaration_helpers import (
     detect_c_family,
     detect_with_context,
 )
-from .literals import strip_strings
-from .javascript_generics import generic_angle_open, method_generic_parameter_opening
+from .language.literals import strip_strings
+from .language.javascript_generics import generic_angle_open, method_generic_parameter_opening
 from .objective_c import objective_c_parameter_count, objective_c_selector
 from .php_signatures import detect_php, php_parameter_start
 from .swift_syntax import detect_swift
-from .javascript_methods import (
+from .language.javascript_methods import (
     detect_javascript,
     detect_typescript,
     method_parameter_opening,

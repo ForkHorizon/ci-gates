@@ -26,7 +26,7 @@ from .functions import (
     ruby_function_lengths,
 )
 from .config.github import escape_github_data, escape_github_property, format_github_command
-from .literals import strip_strings
+from .language.literals import strip_strings
 from .nesting import check_nesting_depth
 from .config.paths import (
     all_repo_paths,
@@ -46,7 +46,7 @@ from .runner import (
     print_report,
     strict_coverage_issues,
 )
-from .scanner import scan_c_style_lines
+from .language.scanner import scan_c_style_lines
 from .signatures import count_params_in_signature, detect_brace_function
 from .structure import (
     brace_type_declarations,

@@ -4,9 +4,9 @@ import ast
 import re
 
 from .config.model import Issue
-from .ruby import RUBY_BLOCK_START, RUBY_DEF_PATTERN, is_endless_ruby_method, ruby_code_lines
-from .scanner import CStyleScanState, brace_events, scan_c_style_line, scan_c_style_lines
-from .shell import shell_nesting_issues
+from .language.ruby import RUBY_BLOCK_START, RUBY_DEF_PATTERN, is_endless_ruby_method, ruby_code_lines
+from .language.scanner import CStyleScanState, brace_events, scan_c_style_line, scan_c_style_lines
+from .language.shell import shell_nesting_issues
 
 NESTING_KEYWORD = re.compile(
     r"^\s*(?:\}\s*)*"
