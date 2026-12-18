@@ -2,7 +2,7 @@
 
 import unittest
 
-from scripts.ci_scope_activity import TestCounter
+from scripts.step_tracking.ci_scope_activity import TestCounter
 
 
 def feed_all(lines):

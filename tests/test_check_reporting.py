@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("check_reporting", ROOT / "scripts/check_reporting.py")
+SPEC = importlib.util.spec_from_file_location("check_reporting", ROOT / "scripts/step_tracking/check_reporting.py")
 REPORTING = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(REPORTING)
 

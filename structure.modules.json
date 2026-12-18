@@ -147,22 +147,11 @@
   },
   "step-tracking": {
    "paths": [
-    "scripts/ci_scope_activity.py",
-    "scripts/ci_scope_results.py",
-    "scripts/step_counter",
-    "scripts/step_plan",
-    "scripts/step_listing",
-    "scripts/runner_lines",
-    "scripts/check_commands",
-    "scripts/command_output",
+    "scripts/step_tracking",
     "scripts/check",
     "scripts/check-test-discovery.py",
-    "scripts/check_reporting",
     "scripts/ci_scope_pytest_progress",
-    "scripts/ci_scope_unittest_list",
-    "scripts/cargo_test_total",
-    "scripts/legacy_gates",
-    "scripts/remembered_total"
+    "scripts/ci_scope_unittest_list"
    ],
    "uses": [
     "workflow-progress"

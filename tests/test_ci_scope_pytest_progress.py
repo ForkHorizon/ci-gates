@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace as Obj
 from unittest import mock
 
-from scripts import ci_scope_activity as activity
+from scripts.step_tracking import ci_scope_activity as activity
 from scripts import ci_scope_pytest_progress as plugin
 
 

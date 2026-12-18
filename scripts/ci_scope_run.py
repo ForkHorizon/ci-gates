@@ -12,37 +12,37 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
-    from command_output import check_env
+    from step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
+    from step_tracking.command_output import check_env
     from ci_scope_adapters import commands_for, skip_reason
     from ci_agent.ci_scope_agent_target import git, repository_slug
-    from cargo_test_total import listed_total
-    from remembered_total import remember_total, remembered_total
-    from check_commands import started
+    from step_tracking.cargo_test_total import listed_total
+    from step_tracking.remembered_total import remember_total, remembered_total
+    from step_tracking.check_commands import started
     from ci_agent.ci_scope_errors import CliError
     from ci_agent.ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
-    from legacy_gates import legacy_gate_workflows
+    from step_tracking.ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
+    from step_tracking.legacy_gates import legacy_gate_workflows
     from ci_policy.protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
-    from step_counter import StepCounter
-    from step_plan import ACTIVE, StepPlan, check_steps
+    from step_tracking.step_counter import StepCounter
+    from step_tracking.step_plan import ACTIVE, StepPlan, check_steps
 except ModuleNotFoundError:
-    from .ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
-    from .command_output import check_env
+    from .step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
+    from .step_tracking.command_output import check_env
     from .ci_scope_adapters import commands_for, skip_reason
     from .ci_agent.ci_scope_agent_target import git, repository_slug
-    from .cargo_test_total import listed_total
-    from .remembered_total import remember_total, remembered_total
-    from .check_commands import started
+    from .step_tracking.cargo_test_total import listed_total
+    from .step_tracking.remembered_total import remember_total, remembered_total
+    from .step_tracking.check_commands import started
     from .ci_agent.ci_scope_errors import CliError
     from .ci_agent.ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
-    from .ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
-    from .legacy_gates import legacy_gate_workflows
+    from .step_tracking.ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
+    from .step_tracking.legacy_gates import legacy_gate_workflows
     from .ci_policy.protected_files import check_protected_files, select_protected_paths
     from .server_config import build_check_specs
-    from .step_counter import StepCounter
-    from .step_plan import ACTIVE, StepPlan, check_steps
+    from .step_tracking.step_counter import StepCounter
+    from .step_tracking.step_plan import ACTIVE, StepPlan, check_steps
 
 __all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
     "MAX_RAW_DETAIL",

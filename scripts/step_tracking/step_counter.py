@@ -13,10 +13,10 @@ from pathlib import Path
 
 try:
     from _progress import redact
-    from ci_scope_activity import CURRENT, TestCounter, building, marker_event
-    from runner_lines import COLOR, finished_runner, summary
+    from step_tracking.ci_scope_activity import CURRENT, TestCounter, building, marker_event
+    from step_tracking.runner_lines import COLOR, finished_runner, summary
 except ModuleNotFoundError:
-    from ._progress import redact
+    from .._progress import redact
     from .ci_scope_activity import CURRENT, TestCounter, building, marker_event
     from .runner_lines import COLOR, finished_runner, summary
 

@@ -20,8 +20,8 @@ import time
 from pathlib import Path
 
 try:
-    from check_commands import started
-    from ci_scope_activity import ASSIGNMENT, SHELL_SETUP, MarkerTail
+    from step_tracking.check_commands import started
+    from step_tracking.ci_scope_activity import ASSIGNMENT, SHELL_SETUP, MarkerTail
 except ModuleNotFoundError:
     from .check_commands import started
     from .ci_scope_activity import ASSIGNMENT, SHELL_SETUP, MarkerTail
@@ -222,7 +222,7 @@ def listed_count(runner: str, command: str, cwd: Path, env: dict[str, str], coun
         if script is None:
             return None
         if runner == "unittest":
-            here = str(Path(__file__).resolve().parent)
+            here = str(Path(__file__).resolve().parents[1])
             env = {**env, "PYTHONPATH": os.pathsep.join(filter(None, [here, env.get("PYTHONPATH")]))}
         with tempfile.TemporaryFile() as listing, MarkerTail(sink.fileno(), counter=counter):
             try:

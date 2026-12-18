@@ -11,9 +11,9 @@ from pathlib import Path
 from types import SimpleNamespace as Obj
 from unittest import mock
 
-from scripts import ci_scope_activity as activity
+from scripts.step_tracking import ci_scope_activity as activity
 from scripts import ci_scope_run as run
-from scripts.ci_scope_activity import TestCounter
+from scripts.step_tracking.ci_scope_activity import TestCounter
 
 MARKER = '::ci-scope-progress:: {{"step":"pytest","current":{},"total":2,"detail":"tests/test_demo.py","version":1}}'
 
