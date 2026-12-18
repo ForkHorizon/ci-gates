@@ -1,7 +1,7 @@
 //go:build darwin || linux || freebsd
 
 // Coordinates agent restarts across local processes.
-package main
+package core
 
 import (
 	"fmt"
@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-func lockRestart() (*os.File, string) {
-	path := filepath.Join(homeDir(), "Library/Caches/CI-Scope/agent-restart.lock")
+func LockRestart() (*os.File, string) {
+	path := filepath.Join(HomeDir(), "Library/Caches/CI-Scope/agent-restart.lock")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, "could not safely coordinate an agent restart"
 	}
@@ -27,19 +27,19 @@ func lockRestart() (*os.File, string) {
 		return nil, "another agent restart is in progress"
 	}
 	if err := f.Chmod(0600); err != nil {
-		unlockRestart(f)
+		UnlockRestart(f)
 		return nil, "could not safely coordinate an agent restart"
 	}
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		unlockRestart(f)
+		UnlockRestart(f)
 		return nil, "could not safely coordinate an agent restart"
 	}
 	raw := make([]byte, 64)
 	n, _ := f.ReadAt(raw, 0)
 	previous, parseErr := strconv.ParseFloat(strings.TrimSpace(string(raw[:n])), 64)
 	if n > 0 && recentRestart(previous, parseErr, info.ModTime()) {
-		unlockRestart(f)
+		UnlockRestart(f)
 		return nil, "an agent restart was just requested; waiting for fresh contact"
 	}
 	return f, ""
@@ -55,15 +55,15 @@ func recentRestart(previous float64, parseErr error, modified time.Time) bool {
 	return since > -45*time.Second && since < 45*time.Second
 }
 
-func recordRestart(f *os.File) error {
+func RecordRestart(f *os.File) error {
 	if f == nil {
 		return fmt.Errorf("missing restart lock")
 	}
-	return writeLock(f, []byte(fmt.Sprintf("%.9f", float64(time.Now().UnixNano())/1e9)))
+	return WriteLock(f, []byte(fmt.Sprintf("%.9f", float64(time.Now().UnixNano())/1e9)))
 }
 
 // writeLock overwrites in place, then trims, so a crash never leaves an empty file that reads as "no restart".
-func writeLock(f *os.File, content []byte) error {
+func WriteLock(f *os.File, content []byte) error {
 	if _, err := f.WriteAt(content, 0); err != nil {
 		return err
 	}
@@ -73,4 +73,4 @@ func writeLock(f *os.File, content []byte) error {
 	return f.Sync()
 }
 
-func unlockRestart(f *os.File) { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); _ = f.Close() }
+func UnlockRestart(f *os.File) { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); _ = f.Close() }

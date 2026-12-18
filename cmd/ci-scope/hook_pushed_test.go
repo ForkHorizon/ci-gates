@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,7 +64,7 @@ func TestPushedSameHeadTwiceOnlyMovesPushedAt(t *testing.T) {
 func TestPushedFailedCommandStillRecordsAndWaits(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root, _ := pushedRepo(t, t.TempDir(), true)
-	in, ok := parseHookInput([]byte(`{"hook_event_name":"PostToolUseFailure","session_id":"` + sid + `","cwd":` + mustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push && gh pr create"},"error":"Exit code 1"}`))
+	in, ok := parseHookInput([]byte(`{"hook_event_name":"PostToolUseFailure","session_id":"` + sid + `","cwd":` + core.MustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push && gh pr create"},"error":"Exit code 1"}`))
 	if !ok {
 		t.Fatal("input")
 	}
@@ -80,7 +81,7 @@ func TestPushedFailedCommandStillRecordsAndWaits(t *testing.T) {
 func TestPushedCommitNotOnRemoteDropsTarget(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root, _ := pushedRepo(t, t.TempDir(), false)
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	f.isPushed = false
 	if code := runHookPushed("claude", false, pushedInput("git push", root), f.env(), &bytes.Buffer{}); code != 0 || len(readSession(sid)) != 0 {
 		t.Fatalf("code=%d session=%+v", code, readSession(sid))
@@ -97,9 +98,9 @@ func waiterRun(t *testing.T, f *fakeHook) (int, string) {
 
 func TestWaiterFinalVerdictWakesWithFullCommand(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(func(now time.Time, calls int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, calls int) (core.Verdict, error) {
 		if calls < 10 {
-			return verdict{state: "NOT-TRACKED"}, nil // the job appears after 30 s
+			return core.Verdict{State: "NOT-TRACKED"}, nil // the job appears after 30 s
 		}
 		return jobState("FAILED", 7), nil
 	})
@@ -121,12 +122,12 @@ func TestWaiterNeedsOwnerSaysRerunThenWait(t *testing.T) {
 }
 
 func TestWaiterSilentCases(t *testing.T) {
-	cases := map[string]func(f *fakeHook) func(time.Time, int) (verdict, error){
-		"never appears": func(*fakeHook) func(time.Time, int) (verdict, error) {
-			return answerAlways(verdict{state: "NOT-TRACKED"})
+	cases := map[string]func(f *fakeHook) func(time.Time, int) (core.Verdict, error){
+		"never appears": func(*fakeHook) func(time.Time, int) (core.Verdict, error) {
+			return answerAlways(core.Verdict{State: "NOT-TRACKED"})
 		},
-		"server down 5 minutes": func(*fakeHook) func(time.Time, int) (verdict, error) {
-			return func(time.Time, int) (verdict, error) { return verdict{}, errors.New("down") }
+		"server down 5 minutes": func(*fakeHook) func(time.Time, int) (core.Verdict, error) {
+			return func(time.Time, int) (core.Verdict, error) { return core.Verdict{}, errors.New("down") }
 		},
 	}
 	for name, answer := range cases {
@@ -165,7 +166,7 @@ func TestWaiterMarkerWrittenDuringPauseStaysSilent(t *testing.T) {
 	f := newFakeHook(answerAlways(jobState("PASSED", 3)))
 	f.onSleep = func(d time.Duration) {
 		if d == waiterPause {
-			markShown(target{}, jobState("PASSED", 3)) // the agent's own ci-scope wait printed it meanwhile
+			core.MarkShown(core.Target{}, jobState("PASSED", 3)) // the agent's own ci-scope wait printed it meanwhile
 		}
 	}
 	if code, text := waiterRun(t, f); code != 0 || text != "" {
@@ -175,7 +176,7 @@ func TestWaiterMarkerWrittenDuringPauseStaysSilent(t *testing.T) {
 
 func TestWaiterNeverAppearsDropsTargetAfterNinetySeconds(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	start := f.now()
 	if code, _ := waiterRun(t, f); code != 0 || len(readSession(sid)) != 0 || f.now().Sub(start) < 90*time.Second || f.now().Sub(start) > 95*time.Second {
 		t.Fatalf("code=%d session=%+v elapsed=%s", code, readSession(sid), f.now().Sub(start))
@@ -236,7 +237,7 @@ func TestCodexModeAndRecordOnlyDoNotWait(t *testing.T) {
 		client string
 		record bool
 	}{{"codex", false}, {"claude", true}} {
-		f := newFakeHook(func(time.Time, int) (verdict, error) { t.Error("waited"); return verdict{}, nil })
+		f := newFakeHook(func(time.Time, int) (core.Verdict, error) { t.Error("waited"); return core.Verdict{}, nil })
 		var errOut bytes.Buffer
 		if code := runHookPushed(mode.client, mode.record, pushedInput("git push", root), f.env(), &errOut); code != 0 || errOut.Len() != 0 || len(readSession(sid)) != 1 {
 			t.Fatalf("%+v: code=%d", mode, code)
@@ -260,7 +261,7 @@ func TestWaiterAndStopRaceShowOnce(t *testing.T) {
 		var reply map[string]any
 		shown := strings.Count(waiterOut.String(), "CI Scope: PASSED")
 		if stopOut.Len() > 0 && json.Unmarshal(stopOut.Bytes(), &reply) == nil {
-			shown += strings.Count(stringValue(reply["reason"]), "CI Scope: PASSED")
+			shown += strings.Count(core.StringValue(reply["reason"]), "CI Scope: PASSED")
 		}
 		if shown != 1 {
 			t.Fatalf("shown %d times", shown)
@@ -274,7 +275,7 @@ func TestHooksWithoutHomeWriteNothing(t *testing.T) {
 	t.Chdir(dir)
 	root, _ := pushedRepo(t, filepath.Join(dir, "repo"), true)
 	for _, args := range [][]string{{"pushed", "--agent", "codex"}, {"stop"}} {
-		input := `{"session_id":"` + sid + `","cwd":` + mustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push"}}`
+		input := `{"session_id":"` + sid + `","cwd":` + core.MustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push"}}`
 		if code, out, _, _ := hookRun(args, input); code != 0 || out != "" {
 			t.Fatalf("%v: code=%d out=%q", args, code, out)
 		}

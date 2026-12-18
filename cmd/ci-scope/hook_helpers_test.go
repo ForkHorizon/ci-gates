@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // fakeHook is a scripted server and a simulated clock shared by goroutines.
@@ -16,16 +18,16 @@ type fakeHook struct {
 	mu            sync.Mutex
 	clock         time.Time
 	calls         int
-	answer        func(now time.Time, calls int) (verdict, error)
+	answer        func(now time.Time, calls int) (core.Verdict, error)
 	isPushed      bool
 	realSleep     time.Duration
 	onSleep       func(time.Duration)
 	pushedUnknown bool
-	heads         map[string]verdict // a fixed answer per head, ahead of answer
-	unpushed      map[string]bool    // heads git does not find on the remote, ahead of isPushed
+	heads         map[string]core.Verdict // a fixed answer per head, ahead of answer
+	unpushed      map[string]bool         // heads git does not find on the remote, ahead of isPushed
 }
 
-func newFakeHook(answer func(now time.Time, calls int) (verdict, error)) *fakeHook {
+func newFakeHook(answer func(now time.Time, calls int) (core.Verdict, error)) *fakeHook {
 	return &fakeHook{clock: time.Unix(1_800_000_000, 0), answer: answer, isPushed: true}
 }
 
@@ -45,11 +47,11 @@ func (f *fakeHook) env() hookEnv {
 			f.clock = f.clock.Add(d)
 			f.mu.Unlock()
 		},
-		state: func(t target, _ time.Duration) (verdict, error) {
+		state: func(t core.Target, _ time.Duration) (core.Verdict, error) {
 			f.mu.Lock()
 			f.calls++
 			now, calls := f.clock, f.calls
-			fixed, ok := f.heads[t.head]
+			fixed, ok := f.heads[t.Head]
 			f.mu.Unlock()
 			if ok {
 				return fixed, nil
@@ -64,20 +66,20 @@ func (f *fakeHook) env() hookEnv {
 
 func (f *fakeHook) advance(d time.Duration) { f.mu.Lock(); f.clock = f.clock.Add(d); f.mu.Unlock() }
 
-func jobState(state string, updatedAt int64) verdict {
+func jobState(state string, updatedAt int64) core.Verdict {
 	status := map[string]string{"PASSED": "succeeded", "FAILED": "failed", "CANCELLED": "cancelled", "ENVIRONMENT-ERROR": "failed", "RUNNING": "running", "QUEUED": "queued", "AGENT-OFFLINE": "queued", "NEEDS-OWNER": "failed"}[state]
-	v := verdict{state: state, detail: "detail of " + state, job: map[string]any{
+	v := core.Verdict{State: state, Detail: "detail of " + state, Job: map[string]any{
 		"id": "owner%2Frepo~7~" + strings.Repeat("b", 40) + "~" + testHead, "repository": "owner/repo",
 		"headSha": testHead, "status": status, "updatedAt": float64(updatedAt), "pullRequest": float64(7),
 	}}
 	if state == "NEEDS-OWNER" {
-		v.requestID = 42
+		v.RequestID = 42
 	}
 	return v
 }
 
-func answerAlways(v verdict) func(time.Time, int) (verdict, error) {
-	return func(time.Time, int) (verdict, error) { return v, nil }
+func answerAlways(v core.Verdict) func(time.Time, int) (core.Verdict, error) {
+	return func(time.Time, int) (core.Verdict, error) { return v, nil }
 }
 
 // sessionWith writes a session file holding targets for owner/repo at testHead.
@@ -127,8 +129,8 @@ func pushedRepo(t *testing.T, dir string, push bool) (string, string) {
 	return root, runGit(t, dir, "rev-parse", "HEAD")
 }
 
-func markerExists(v verdict) bool {
-	name, _ := shownMarkerName(v, "0")
-	_, err := os.Stat(filepath.Join(shownDir(), name))
+func markerExists(v core.Verdict) bool {
+	name, _ := core.ShownMarkerName(v, "0")
+	_, err := os.Stat(filepath.Join(core.ShownDir(), name))
 	return err == nil
 }

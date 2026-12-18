@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // sessionTarget is one pushed commit a session waits for.
@@ -38,7 +40,7 @@ const sessionMaxAge = 7 * 24 * time.Hour
 // sessionLockWait bounds waiting for another hook's write; the Stop hook waits less (stopLockWait) to keep its budget.
 const sessionLockWait = 5 * time.Second
 
-func sessionsDir() string { return filepath.Join(homeDir(), ".cache/ci-scope/sessions") }
+func sessionsDir() string { return filepath.Join(core.HomeDir(), ".cache/ci-scope/sessions") }
 
 // readSession returns the session's targets without locking; a missing or corrupt file has none.
 func readSession(id string) []sessionTarget {
@@ -78,7 +80,7 @@ func trimPrevious(t *sessionTarget) {
 }
 
 func validTarget(t sessionTarget) bool {
-	return filepath.IsAbs(t.RepositoryRoot) && repositoryPattern.MatchString(t.Repository) && headPattern.MatchString(t.Head) && t.Blocks >= 0
+	return filepath.IsAbs(t.RepositoryRoot) && core.RepositoryPattern.MatchString(t.Repository) && core.HeadPattern.MatchString(t.Head) && t.Blocks >= 0
 }
 
 // updateSession applies change to the session's targets under an exclusive lock and writes the result atomically.
@@ -109,7 +111,7 @@ func updateSessionWithin(id string, wait time.Duration, change func([]sessionTar
 		}
 		return nil
 	}
-	return writeAtomic(filepath.Join(dir, id+".json"), []byte(mustJSON(targets)))
+	return writeAtomic(filepath.Join(dir, id+".json"), []byte(core.MustJSON(targets)))
 }
 
 func writeAtomic(path string, data []byte) error {

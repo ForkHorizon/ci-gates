@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestWaitReturnsFinalVerdictWithoutSleeping(t *testing.T) {
@@ -27,7 +29,7 @@ func TestWaitReturnsFinalVerdictWithoutSleeping(t *testing.T) {
 	now := start
 	sleeps := 0
 	var output bytes.Buffer
-	code := runWaitWith(options{timeout: 30}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { sleeps++; now = now.Add(d) }})
+	code := runWaitWith(core.Options{Timeout: 30}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { sleeps++; now = now.Add(d) }})
 	if code != 0 || sleeps != 0 || !strings.Contains(output.String(), "CI Scope: PASSED") {
 		t.Fatalf("exit=%d sleeps=%d output=%q", code, sleeps, output.String())
 	}
@@ -37,24 +39,24 @@ func TestWaitLoopRecoveryAndOwnerWindows(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		until         time.Duration
-		before, after verdict
+		before, after core.Verdict
 		fail          bool
 		want          int
 		elapsed       time.Duration
 	}{
-		{"push appears", 60 * time.Second, verdict{state: "NOT-TRACKED"}, verdict{state: "PASSED"}, false, 0, 60 * time.Second},
-		{"missing", 100 * time.Second, verdict{state: "NOT-TRACKED"}, verdict{state: "PASSED"}, false, 5, 90 * time.Second},
-		{"not pushed", 0, verdict{state: "NOT-TRACKED", reason: "not-pushed"}, verdict{}, false, 5, 0},
-		{"server recovers", 30 * time.Second, verdict{}, verdict{state: "PASSED"}, true, 0, 30 * time.Second},
-		{"server down", 70 * time.Second, verdict{}, verdict{state: "PASSED"}, true, 2, 60 * time.Second},
-		{"owner recorded", 30 * time.Second, verdict{state: "NEEDS-OWNER", reason: "recording"}, verdict{state: "NEEDS-OWNER", requestID: 42}, false, 4, 30 * time.Second},
+		{"push appears", 60 * time.Second, core.Verdict{State: "NOT-TRACKED"}, core.Verdict{State: "PASSED"}, false, 0, 60 * time.Second},
+		{"missing", 100 * time.Second, core.Verdict{State: "NOT-TRACKED"}, core.Verdict{State: "PASSED"}, false, 5, 90 * time.Second},
+		{"not pushed", 0, core.Verdict{State: "NOT-TRACKED", Reason: "not-pushed"}, core.Verdict{}, false, 5, 0},
+		{"server recovers", 30 * time.Second, core.Verdict{}, core.Verdict{State: "PASSED"}, true, 0, 30 * time.Second},
+		{"server down", 70 * time.Second, core.Verdict{}, core.Verdict{State: "PASSED"}, true, 2, 60 * time.Second},
+		{"owner recorded", 30 * time.Second, core.Verdict{State: "NEEDS-OWNER", Reason: "recording"}, core.Verdict{State: "NEEDS-OWNER", RequestID: 42}, false, 4, 30 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			start := time.Unix(1_800_000_000, 0)
 			now := start
 			var out bytes.Buffer
-			poll := func(time.Duration) (verdict, map[string]any, error) {
+			poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 				if tc.until == 0 {
 					return tc.before, nil, nil
 				}
@@ -62,11 +64,11 @@ func TestWaitLoopRecoveryAndOwnerWindows(t *testing.T) {
 					return tc.after, nil, nil
 				}
 				if tc.fail {
-					return verdict{}, nil, errors.New("offline")
+					return core.Verdict{}, nil, errors.New("offline")
 				}
 				return tc.before, nil, nil
 			}
-			code := waitLoop(options{timeout: 120, json: true}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) { t.Error("unexpected restart") }})
+			code := waitLoop(core.Options{Timeout: 120, JSON: true}, core.Target{Repository: "owner/repo", Head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) { t.Error("unexpected restart") }})
 			if code != tc.want || now.Sub(start) != tc.elapsed || !json.Valid(out.Bytes()) {
 				t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
 			}
@@ -79,10 +81,10 @@ func TestWaitProgressCountsAndDedup(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start
 	var out bytes.Buffer
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		elapsed := now.Sub(start)
 		if elapsed >= 12*time.Second {
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
 		current := 5.0
 		if elapsed >= 6*time.Second {
@@ -92,9 +94,9 @@ func TestWaitProgressCountsAndDedup(t *testing.T) {
 		if elapsed >= 9*time.Second {
 			progress = append(progress, map[string]any{"id": "late", "state": "running", "current": 1.0, "total": 4.0})
 		}
-		return verdict{state: "RUNNING", job: map[string]any{"progress": progress}}, nil, nil
+		return core.Verdict{State: "RUNNING", Job: map[string]any{"progress": progress}}, nil, nil
 	}
-	code := waitLoop(options{timeout: 20}, target{}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	code := waitLoop(core.Options{Timeout: 20}, core.Target{}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 	if code != 0 || strings.Count(out.String(), "CI Scope: RUNNING") != 3 || !strings.Contains(out.String(), "was 5, 6s ago") || !strings.Contains(out.String(), "was 1, 0s ago") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
@@ -108,7 +110,7 @@ func TestWaitTimeoutUsesInjectedClockAndRepeatsInstruction(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start
 	var output bytes.Buffer
-	code := runWaitWith(options{timeout: 6}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
+	code := runWaitWith(core.Options{Timeout: 6}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
 	if code != 3 || calls != 2 || !strings.Contains(output.String(), "ci-scope wait again (Bash timeout 600000 ms)") {
 		t.Fatalf("exit=%d calls=%d output=%q", code, calls, output.String())
 	}
@@ -122,7 +124,7 @@ func TestWaitRetriesServerFailureForSixtySeconds(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start
 	var output bytes.Buffer
-	code := runWaitWith(options{timeout: 90}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
+	code := runWaitWith(core.Options{Timeout: 90}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &output, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
 	if code != 2 || calls < 20 {
 		t.Fatalf("exit=%d calls=%d output=%q", code, calls, output.String())
 	}
@@ -133,14 +135,14 @@ func TestWaitRequestsAtMostOneAgentRestart(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start
 	restarts := make(chan struct{}, 10)
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		if now.Sub(start) >= 135*time.Second {
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
-		return verdict{state: "AGENT-OFFLINE"}, nil, nil
+		return core.Verdict{State: "AGENT-OFFLINE"}, nil, nil
 	}
 	var out bytes.Buffer
-	code := waitLoop(options{timeout: 150, json: true}, target{}, &out, waitServices{
+	code := waitLoop(core.Options{Timeout: 150, JSON: true}, core.Target{}, &out, waitServices{
 		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 		poll:  poll, restart: func(context.Context) { restarts <- struct{}{} },
 	})
@@ -172,10 +174,10 @@ func TestWaitMarksOnlyFinalAndOwnerVerdicts(t *testing.T) {
 			t.Setenv("HOME", home)
 			now := time.Unix(1_800_000_000, 0)
 			var out bytes.Buffer
-			poll := func(time.Duration) (verdict, map[string]any, error) {
-				return verdict{state: tc.state, requestID: tc.id, job: map[string]any{"id": "job", "updatedAt": 1}}, nil, nil
+			poll := func(time.Duration) (core.Verdict, map[string]any, error) {
+				return core.Verdict{State: tc.state, RequestID: tc.id, Job: map[string]any{"id": "job", "updatedAt": 1}}, nil, nil
 			}
-			waitLoop(options{timeout: 1, json: true}, target{}, &out, waitServices{
+			waitLoop(core.Options{Timeout: 1, JSON: true}, core.Target{}, &out, waitServices{
 				clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 				poll:  poll, restart: func(context.Context) {},
 			})
@@ -191,11 +193,11 @@ func TestWaitTimeoutKeepsQueuedJob(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	now := time.Unix(1_800_000_000, 0)
 	job := map[string]any{"id": "job", "status": "queued"}
-	poll := func(time.Duration) (verdict, map[string]any, error) {
-		return verdict{state: "QUEUED", detail: "waiting", job: job}, map[string]any{}, nil
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
+		return core.Verdict{State: "QUEUED", Detail: "waiting", Job: job}, map[string]any{}, nil
 	}
 	var out bytes.Buffer
-	code := waitLoop(options{timeout: 6, json: true}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	code := waitLoop(core.Options{Timeout: 6, JSON: true}, core.Target{Repository: "owner/repo", Head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 	var got map[string]any
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != 3 || got["state"] != "QUEUED" || got["job"] == nil || got["exitCode"] != float64(3) {
 		t.Fatalf("exit=%d output=%q", code, out.String())
@@ -205,7 +207,7 @@ func TestWaitTimeoutKeepsQueuedJob(t *testing.T) {
 func TestInterruptedWaitJSONHasContractFields(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var out bytes.Buffer
-	code := interruptedWait(&out, options{json: true}, target{repository: "owner/repo", head: testHead}, nil, nil)
+	code := interruptedWait(&out, core.Options{JSON: true}, core.Target{Repository: "owner/repo", Head: testHead}, nil, nil)
 	var got map[string]any
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != 130 || got["exitCode"] != float64(130) {
 		t.Fatalf("exit=%d output=%q", code, out.String())
@@ -239,7 +241,7 @@ func TestWaitStopsOnFailedJob(t *testing.T) {
 	defer ts.Close()
 	sleeps := 0
 	var out bytes.Buffer
-	code := runWaitWith(options{timeout: 30}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { sleeps++; now = now.Add(d) }})
+	code := runWaitWith(core.Options{Timeout: 30}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { sleeps++; now = now.Add(d) }})
 	if code != 1 || sleeps != 0 || !strings.Contains(out.String(), "CI Scope: FAILED") {
 		t.Fatalf("exit=%d sleeps=%d output=%q", code, sleeps, out.String())
 	}
@@ -252,7 +254,7 @@ func TestWaitOwnerGatedFailureBecomesNeedsOwner(t *testing.T) {
 	ts := failedJobServer(now.UnixMilli()-30000, "protected-files", 4)
 	defer ts.Close()
 	var out bytes.Buffer
-	code := runWaitWith(options{timeout: 120}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
+	code := runWaitWith(core.Options{Timeout: 120}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &out, waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }})
 	if code != 4 || now.Sub(start) < 9*time.Second || !strings.Contains(out.String(), "#42") {
 		t.Fatalf("exit=%d elapsed=%s output=%q", code, now.Sub(start), out.String())
 	}
@@ -270,11 +272,11 @@ func TestWaitTimeoutKeepsAgentOfflineAndNotYetTracked(t *testing.T) {
 		if tc.last == "NOT-TRACKED" {
 			job = nil
 		}
-		poll := func(time.Duration) (verdict, map[string]any, error) {
-			return verdict{state: tc.last, detail: "seen", job: job}, map[string]any{}, nil
+		poll := func(time.Duration) (core.Verdict, map[string]any, error) {
+			return core.Verdict{State: tc.last, Detail: "seen", Job: job}, map[string]any{}, nil
 		}
 		var out bytes.Buffer
-		code := waitLoop(options{timeout: 30}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+		code := waitLoop(core.Options{Timeout: 30}, core.Target{Repository: "owner/repo", Head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 		text := out.String()
 		if code != 3 || !strings.Contains(text, "CI Scope: "+tc.want+" — ") || !strings.Contains(text[strings.LastIndex(text, "next:"):], tc.next) {
 			t.Fatalf("%s: exit=%d output=%q", tc.last, code, text)
@@ -283,9 +285,9 @@ func TestWaitTimeoutKeepsAgentOfflineAndNotYetTracked(t *testing.T) {
 }
 
 func TestWaitTimeoutDuringOwnerRecordingExitsFour(t *testing.T) {
-	v := timeoutVerdict(verdict{state: "NEEDS-OWNER", reason: "recording"})
+	v := timeoutVerdict(core.Verdict{State: "NEEDS-OWNER", Reason: "recording"})
 	var out bytes.Buffer
-	if code := output(&out, v, &target{repository: "owner/repo", head: testHead}, outputView{}); code != 4 || !strings.Contains(out.String(), "wait again") {
+	if code := core.Output(&out, v, &core.Target{Repository: "owner/repo", Head: testHead}, core.OutputView{}); code != 4 || !strings.Contains(out.String(), "wait again") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestBackgroundPushIsNotDroppedBeforeItLands(t *testing.T) {
@@ -12,7 +14,7 @@ func TestBackgroundPushIsNotDroppedBeforeItLands(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		root, _ := pushedRepo(t, t.TempDir(), false)
 		input.cwd = root
-		f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+		f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 		f.isPushed = false // the push is still running when the hook starts
 		start := f.now()
 		if code := runHookPushed("claude", false, input, f.env(), &bytes.Buffer{}); code != 0 || f.now().Sub(start) < notTrackedGrace {
@@ -26,7 +28,7 @@ func TestBackgroundPushIsNotDroppedBeforeItLands(t *testing.T) {
 
 func TestStopBlocksForBackgroundPushNotYetOnRemote(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	f.isPushed = false // the push is still running in the background
 	st := repoTarget("/r", f.now())
 	st.Background = true

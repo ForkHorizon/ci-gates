@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 const sid = "session-1"
@@ -26,7 +28,7 @@ func stopOnce(t *testing.T, f *fakeHook) (string, map[string]any) {
 	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
 		t.Fatalf("stop output is not JSON: %q", out.String())
 	}
-	return stringValue(reply["reason"]), reply
+	return core.StringValue(reply["reason"]), reply
 }
 
 func TestStopBlocksForEachUnfinishedState(t *testing.T) {
@@ -79,7 +81,7 @@ func TestStopShowsEachFinalVerdictOnceAndDropsTarget(t *testing.T) {
 func TestStopStaysSilentWhenMarkerExists(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	v := jobState("FAILED", 9)
-	markShown(target{}, v) // what ci-scope status / wait writes after printing
+	core.MarkShown(core.Target{}, v) // what ci-scope status / wait writes after printing
 	f := newFakeHook(answerAlways(v))
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if reason, reply := stopOnce(t, f); reply != nil {
@@ -116,7 +118,7 @@ func TestClaimRaceHasOneWinner(t *testing.T) {
 func TestStopBlockBoundAndLaterVerdict(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	running := true
-	f := newFakeHook(func(time.Time, int) (verdict, error) {
+	f := newFakeHook(func(time.Time, int) (core.Verdict, error) {
 		if running {
 			return jobState("RUNNING", 5), nil
 		}
@@ -129,7 +131,7 @@ func TestStopBlockBoundAndLaterVerdict(t *testing.T) {
 		}
 	}
 	_, reply := stopOnce(t, f)
-	if reply["decision"] != nil || !strings.Contains(stringValue(reply["systemMessage"]), "still unfinished") {
+	if reply["decision"] != nil || !strings.Contains(core.StringValue(reply["systemMessage"]), "still unfinished") {
 		t.Fatalf("13th stop: %v", reply)
 	}
 	if len(readSession(sid)) != 1 {
@@ -143,8 +145,8 @@ func TestStopBlockBoundAndLaterVerdict(t *testing.T) {
 
 func TestStopNeedsOwnerThenRerunThenRejected(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	answers := []verdict{jobState("NEEDS-OWNER", 5), jobState("NEEDS-OWNER", 5), jobState("RUNNING", 8), jobState("FAILED", 9)}
-	f := newFakeHook(func(_ time.Time, calls int) (verdict, error) { return answers[min(calls, len(answers))-1], nil })
+	answers := []core.Verdict{jobState("NEEDS-OWNER", 5), jobState("NEEDS-OWNER", 5), jobState("RUNNING", 8), jobState("FAILED", 9)}
+	f := newFakeHook(func(_ time.Time, calls int) (core.Verdict, error) { return answers[min(calls, len(answers))-1], nil })
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	reason, _ := stopOnce(t, f)
 	if !strings.HasPrefix(reason, "CI Scope: NEEDS-OWNER") || !strings.Contains(reason, "request #42") {
@@ -163,8 +165,8 @@ func TestStopNeedsOwnerThenRerunThenRejected(t *testing.T) {
 
 func TestStopOwnerRejectShowsFailedForSameJob(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	answers := []verdict{jobState("NEEDS-OWNER", 5), jobState("FAILED", 5)}
-	f := newFakeHook(func(_ time.Time, calls int) (verdict, error) { return answers[min(calls, 2)-1], nil })
+	answers := []core.Verdict{jobState("NEEDS-OWNER", 5), jobState("FAILED", 5)}
+	f := newFakeHook(func(_ time.Time, calls int) (core.Verdict, error) { return answers[min(calls, 2)-1], nil })
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if first, _ := stopOnce(t, f); !strings.HasPrefix(first, "CI Scope: NEEDS-OWNER") {
 		t.Fatalf("first: %q", first)
@@ -183,7 +185,7 @@ func TestStopNotTracked(t *testing.T) {
 	}{{"10s pushed", 10 * time.Second, true, true}, {"10s not pushed", 10 * time.Second, false, false}, {"91s pushed", 91 * time.Second, true, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+			f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 			f.isPushed = tc.pushed
 			sessionWith(t, sid, repoTarget("/repos/CI Scope Swift", f.now()))
 			f.advance(tc.age)
@@ -200,7 +202,7 @@ func TestStopNotTracked(t *testing.T) {
 
 func TestStopServerErrorKeepsTargetWithoutBlocking(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(func(time.Time, int) (verdict, error) { return verdict{}, errors.New("down") })
+	f := newFakeHook(func(time.Time, int) (core.Verdict, error) { return core.Verdict{}, errors.New("down") })
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if reason, reply := stopOnce(t, f); reply != nil {
 		t.Fatalf("blocked on a server error: %q", reason)
@@ -230,7 +232,7 @@ func TestStopSeveralTargetsInOneMessage(t *testing.T) {
 func TestStopAnswerAfterBudgetDoesNotBlock(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var f *fakeHook
-	f = newFakeHook(func(time.Time, int) (verdict, error) {
+	f = newFakeHook(func(time.Time, int) (core.Verdict, error) {
 		f.advance(stopBudget + time.Second) // a server that answers after the budget
 		return jobState("RUNNING", 5), nil
 	})
@@ -242,7 +244,7 @@ func TestStopAnswerAfterBudgetDoesNotBlock(t *testing.T) {
 
 func TestStopPastDeadlineAfterGitDoesNotBlock(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	env := f.env()
 	env.pushed = func(string, string) (bool, bool) { f.advance(stopBudget + time.Millisecond); return true, true } // git answers late
@@ -257,7 +259,7 @@ func TestStopCrashLetsTurnEnd(t *testing.T) {
 	f := newFakeHook(nil)
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	judging := f.env()
-	judging.state = func(target, time.Duration) (verdict, error) { panic("judging") }
+	judging.state = func(core.Target, time.Duration) (core.Verdict, error) { panic("judging") }
 	starting := f.env()
 	starting.now = func() time.Time { panic("starting") }
 	for _, env := range []hookEnv{judging, starting} {
@@ -272,7 +274,7 @@ func TestWaiterShowsEarlierVerdictAfterWindow(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f := newFakeHook(nil)
 	old := jobState("PASSED", 5)
-	old.job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
+	old.Job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
 	f.answer = answerAlways(old)
 	started := f.now()
 	if code, text := waiterRun(t, f); code != 2 || !strings.HasPrefix(text, "CI Scope: PASSED") || f.now().Sub(started) < notTrackedGrace {

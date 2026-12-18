@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 const waiterLimit = 55 * time.Minute
@@ -72,18 +74,18 @@ func pushTarget(dir string, named []string, since time.Time) (sessionTarget, boo
 	if dir == "" {
 		return sessionTarget{}, false
 	}
-	root := checkoutRoot(dir)
+	root := core.CheckoutRoot(dir)
 	if root == "" {
 		return sessionTarget{}, false
 	}
-	origin, err := git(root, "remote", "get-url", "origin")
-	repository := repositoryFromRemote(strings.TrimSpace(origin))
-	head, headErr := git(root, "rev-parse", "HEAD")
+	origin, err := core.Git(root, "remote", "get-url", "origin")
+	repository := core.RepositoryFromRemote(strings.TrimSpace(origin))
+	head, headErr := core.Git(root, "rev-parse", "HEAD")
 	head = strings.TrimSpace(head)
-	if err != nil || repository == "" || headErr != nil || !headPattern.MatchString(head) {
+	if err != nil || repository == "" || headErr != nil || !core.HeadPattern.MatchString(head) {
 		return sessionTarget{}, false
 	}
-	branch, _ := git(root, "symbolic-ref", "--quiet", "HEAD")             // detached: "", one target for all detached pushes
+	branch, _ := core.Git(root, "symbolic-ref", "--quiet", "HEAD")        // detached: "", one target for all detached pushes
 	branch = strings.TrimPrefix(strings.TrimSpace(branch), "refs/heads/") // not --short: heads/x when a tag is x too
 	if name, pushed := namedTarget(root, branch, named, since); pushed != "" {
 		head, branch = pushed, name
@@ -128,7 +130,7 @@ func waitForVerdict(session string, st sessionTarget, env hookEnv, errOut io.Wri
 		// Interrupted (the client cancelled the hook): stop instead of spinning on a cancelled context.
 		next, ok := followTarget(session, st)
 		// Its own time up too: sleeps and requests would then return at once, and the loop would spin.
-		if commandContext.Err() != nil || env.ended != nil && env.ended() || !ok {
+		if core.CommandContext.Err() != nil || env.ended != nil && env.ended() || !ok {
 			return 0
 		}
 		if next.Head != st.Head { // the Stop hook put back the check this head had replaced
@@ -137,7 +139,7 @@ func waitForVerdict(session string, st sessionTarget, env hookEnv, errOut io.Wri
 		v, err := env.state(hookTarget(st), 5*time.Second)
 		now := env.now()
 		if err == nil {
-			downSince, last = time.Time{}, v.state
+			downSince, last = time.Time{}, v.State
 		}
 		switch {
 		case err != nil:
@@ -147,7 +149,7 @@ func waitForVerdict(session string, st sessionTarget, env hookEnv, errOut io.Wri
 			if now.Sub(downSince) >= waiterServerDown {
 				return 0
 			}
-		case v.state == "NOT-TRACKED":
+		case v.State == "NOT-TRACKED":
 			next, ok := afterNotTracked(session, st, env, now, background)
 			if !ok {
 				return 0
@@ -169,7 +171,7 @@ func waitForVerdict(session string, st sessionTarget, env hookEnv, errOut io.Wri
 // waitForNewJob: a job older than the latest push of the head (a gh pr create meanwhile moves it), shown or not,
 // waits out the push's 90 s window: the waiter wakes once, so it must not spend that wake on an earlier pull
 // request's verdict while a new job may still come (the Stop hook shows an unseen one at once).
-func waitForNewJob(session string, st sessionTarget, v verdict, now time.Time) bool {
+func waitForNewJob(session string, st sessionTarget, v core.Verdict, now time.Time) bool {
 	current, ok := currentTarget(session, st)
 	return ok && olderThanPush(v, current, now)
 }
@@ -206,12 +208,12 @@ func afterNotTracked(session string, st sessionTarget, env hookEnv, now time.Tim
 // deliverVerdict pauses 5 s (an agent running ci-scope wait writes its marker first), then shows the verdict
 // unless a newer push took over or someone already showed it. Without a writable marker a final verdict is shown
 // only by whoever removes the target, so the Stop hook cannot show it again; an owner request is left to wait.
-func deliverVerdict(session string, st sessionTarget, v verdict, env hookEnv, errOut io.Writer) int {
+func deliverVerdict(session string, st sessionTarget, v core.Verdict, env hookEnv, errOut io.Writer) int {
 	env.sleep(waiterPause)
-	if commandContext.Err() != nil || superseded(session, st) {
+	if core.CommandContext.Err() != nil || superseded(session, st) {
 		return 0
 	}
-	owner := v.state == "NEEDS-OWNER" || v.reason == "owner-approved"
+	owner := v.State == "NEEDS-OWNER" || v.Reason == "owner-approved"
 	if current, ok := currentTarget(session, st); owner && ok && shownOnTarget(v, current) {
 		return 0
 	}

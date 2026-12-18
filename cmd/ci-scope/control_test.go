@@ -12,13 +12,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestRerunReportsAcceptedQueueAndExitsZero(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	calls := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.Header.Get(agentHeader) != "agent-secret" {
+		if r.Method == http.MethodPost && r.Header.Get(core.AgentHeader) != "agent-secret" {
 			t.Errorf("agent token missing from action request")
 		}
 		switch r.Method {
@@ -31,10 +33,10 @@ func TestRerunReportsAcceptedQueueAndExitsZero(t *testing.T) {
 		}
 	}))
 	defer ts.Close()
-	api := server{base: ts.URL, read: "read"}
+	api := core.Server{Base: ts.URL, Read: "read"}
 	var output bytes.Buffer
-	target := target{repository: "owner/repo", head: testHead}
-	code := runAction(options{command: "rerun"}, target, api, "agent-secret", &output)
+	target := core.Target{Repository: "owner/repo", Head: testHead}
+	code := runAction(core.Options{Command: "rerun"}, target, api, "agent-secret", &output)
 	if code != 0 || !strings.Contains(output.String(), "CI Scope: QUEUED — check restarted") {
 		t.Fatalf("exit=%d output=%q", code, output.String())
 	}
@@ -60,7 +62,7 @@ func TestAcceptedCancelAttributesQueuedTransition(t *testing.T) {
 	}))
 	defer ts.Close()
 	var output bytes.Buffer
-	code := runAction(options{command: "cancel"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent", &output)
+	code := runAction(core.Options{Command: "cancel"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &output)
 	if code != 0 || !strings.Contains(output.String(), "CI Scope: CANCELLED — check cancelled") {
 		t.Fatalf("exit=%d output=%q", code, output.String())
 	}
@@ -68,7 +70,7 @@ func TestAcceptedCancelAttributesQueuedTransition(t *testing.T) {
 
 func TestOutputJsonIsValid(t *testing.T) {
 	var buf bytes.Buffer
-	if code := output(&buf, verdict{state: "PASSED", detail: "ok"}, nil, outputView{reply: nil, now: 1, json: true}); code != 0 {
+	if code := core.Output(&buf, core.Verdict{State: "PASSED", Detail: "ok"}, nil, core.OutputView{Reply: nil, Now: 1, JSON: true}); code != 0 {
 		t.Fatalf("exit=%d", code)
 	}
 	var payload map[string]any
@@ -93,7 +95,7 @@ func TestActionWithoutAgentTokenDoesNotReadServer(t *testing.T) {
 	var output bytes.Buffer
 	for _, command := range []string{"rerun", "cancel"} {
 		output.Reset()
-		code := execute(options{command: command, repository: "owner/repo", head: testHead}, &output, &output)
+		code := execute(core.Options{Command: command, Repository: "owner/repo", Head: testHead}, &output, &output)
 		if code != 2 || !strings.Contains(output.String(), "this device has no agent token") {
 			t.Fatalf("%s: exit=%d output=%q", command, code, output.String())
 		}
@@ -113,7 +115,7 @@ func TestActionRefusalStatusCodes(t *testing.T) {
 			}))
 			defer ts.Close()
 			var output bytes.Buffer
-			code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent-secret", &output)
+			code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent-secret", &output)
 			if code != tc.code || !strings.Contains(output.String(), tc.want) {
 				t.Fatalf("exit=%d output=%q", code, output.String())
 			}
@@ -153,7 +155,7 @@ func TestActionOutcomeTable(t *testing.T) {
 			}))
 			defer ts.Close()
 			var out bytes.Buffer
-			code := runAction(options{command: tc.command}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent", &out)
+			code := runAction(core.Options{Command: tc.command}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
 			if code != 0 || !strings.Contains(out.String(), tc.want) {
 				t.Fatalf("exit=%d output=%q", code, out.String())
 			}
@@ -165,8 +167,8 @@ func TestJSONRedactsBeforeEncodingAndPreservesHead(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CI_SCOPE_AGENT_TOKEN", `secret"with-quote`)
 	var out bytes.Buffer
-	v := verdict{state: "PASSED", detail: `secret"with-quote`, job: map[string]any{"headSha": testHead, "agentToken": "short-secret"}}
-	output(&out, v, &target{head: testHead}, outputView{reply: nil, now: 1, json: true})
+	v := core.Verdict{State: "PASSED", Detail: `secret"with-quote`, Job: map[string]any{"headSha": testHead, "agentToken": "short-secret"}}
+	core.Output(&out, v, &core.Target{Head: testHead}, core.OutputView{Reply: nil, Now: 1, JSON: true})
 	var payload map[string]any
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatal(err)
@@ -188,7 +190,7 @@ func TestAcceptedRerunWhenFollowupFails(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent", &out)
+	code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
 	if code != 0 || !strings.Contains(out.String(), "QUEUED — check restarted") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
@@ -202,7 +204,7 @@ func TestOwnerLookupUsesJobRepositoryAndPropagatesFailure(t *testing.T) {
 	}))
 	defer ts.Close()
 	reply := map[string]any{"recent": []any{map[string]any{"repository": "Owner/Repo", "headSha": testHead, "status": "failed"}}}
-	_, err := requestRowsForFailure(reply, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, time.Second)
+	_, err := core.RequestRowsForFailure(reply, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, time.Second)
 	if err == nil || got != "Owner/Repo" {
 		t.Fatalf("err=%v repository=%q", err, got)
 	}

@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// testHead is the commit the tests of this package ask about; internal/core's tests declare the same value.
+const testHead = "0123456789abcdef0123456789abcdef01234567"
+
 func TestInterruptWaitProcess(t *testing.T) {
 	if os.Getenv("CI_SCOPE_TEST_INTERRUPT_HELPER") == "1" {
 		os.Args = []string{"ci-scope", "wait", "--repository", "owner/repo", "--head", testHead, "--json"}

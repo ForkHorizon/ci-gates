@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // pushedBranches are the local branches the refspecs of git push arguments (after "push") name, in order; "HEAD"
@@ -127,7 +129,7 @@ func reflogFrom(root string, moves []string, at int, since time.Time) (string, b
 	if since.IsZero() {
 		return "", false
 	}
-	out, err := git(root, "reflog", "show", "-n", "200", "--date=unix", "--format=%gd%x00%gs", "HEAD")
+	out, err := core.Git(root, "reflog", "show", "-n", "200", "--date=unix", "--format=%gd%x00%gs", "HEAD")
 	if err != nil {
 		return "", false
 	}
@@ -178,12 +180,12 @@ func commandStart(session string, now time.Time) time.Time {
 // feature~1 or feature@{u} are no branch, nor Feature on a case-insensitive disk.
 func branchHeads(root string) map[string]string {
 	heads := map[string]string{}
-	out, err := git(root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
+	out, err := core.Git(root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
 		return heads
 	}
 	for _, line := range strings.Split(out, "\n") {
-		if head, ref, _ := strings.Cut(line, " "); headPattern.MatchString(head) {
+		if head, ref, _ := strings.Cut(line, " "); core.HeadPattern.MatchString(head) {
 			heads[strings.TrimPrefix(ref, "refs/heads/")] = head
 		}
 	}

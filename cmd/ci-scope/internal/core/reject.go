@@ -1,7 +1,9 @@
 // A server refusal that retrying cannot fix.
-package main
+package core
 
-import "regexp"
+import (
+	"regexp"
+)
 
 // rejectedError is a 4xx the server will keep giving: retrying cannot help, the owner has to act.
 type rejectedError struct{ message string }

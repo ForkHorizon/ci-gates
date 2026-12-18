@@ -12,23 +12,25 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestWaitNeverRepeatsAClippedLine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	now := time.Unix(1_800_000_000, 0)
 	polls := 0
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		polls++
 		if polls > 3 {
-			return verdict{state: "PASSED"}, map[string]any{}, nil
+			return core.Verdict{State: "PASSED"}, map[string]any{}, nil
 		}
 		detail := strings.Repeat("x", 300) + fmt.Sprint(polls)
 		job := map[string]any{"status": "running", "progress": []any{map[string]any{"id": "unit", "state": "running", "detail": detail}}}
-		return verdict{state: "RUNNING", detail: "unit", job: job}, map[string]any{}, nil
+		return core.Verdict{State: "RUNNING", Detail: "unit", Job: job}, map[string]any{}, nil
 	}
 	var out bytes.Buffer
-	waitLoop(options{timeout: 60}, target{repository: "owner/repo", head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	waitLoop(core.Options{Timeout: 60}, core.Target{Repository: "owner/repo", Head: testHead}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 	if n := strings.Count(out.String(), "CI Scope: RUNNING"); n != 1 {
 		t.Fatalf("printed %d RUNNING lines: %q", n, out.String())
 	}
@@ -38,13 +40,13 @@ func TestFailedBoundaryProbeKeepsNotTracked(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
 	now := start
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		if now.Sub(start) >= 90*time.Second {
-			return verdict{}, nil, errors.New("down")
+			return core.Verdict{}, nil, errors.New("down")
 		}
-		return verdict{state: "NOT-TRACKED"}, map[string]any{}, nil
+		return core.Verdict{State: "NOT-TRACKED"}, map[string]any{}, nil
 	}
-	code := waitLoop(options{timeout: 300}, target{repository: "owner/repo", head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	code := waitLoop(core.Options{Timeout: 300}, core.Target{Repository: "owner/repo", Head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 	if code != 5 || now.Sub(start) > 95*time.Second {
 		t.Fatalf("exit=%d elapsed=%s", code, now.Sub(start))
 	}
@@ -55,14 +57,14 @@ func TestOutageBeforeNinetySecondsKeepsNotTracked(t *testing.T) {
 	for _, failFrom := range []time.Duration{30 * time.Second, 85 * time.Second, 90 * time.Second} {
 		start := time.Unix(1_800_000_000, 0)
 		now := start
-		poll := func(budget time.Duration) (verdict, map[string]any, error) {
+		poll := func(budget time.Duration) (core.Verdict, map[string]any, error) {
 			if now.Sub(start) >= failFrom {
 				now = now.Add(budget) // a server that hangs until the budget runs out
-				return verdict{}, nil, errors.New("down")
+				return core.Verdict{}, nil, errors.New("down")
 			}
-			return verdict{state: "NOT-TRACKED"}, map[string]any{}, nil
+			return core.Verdict{State: "NOT-TRACKED"}, map[string]any{}, nil
 		}
-		code := waitLoop(options{timeout: 300}, target{repository: "owner/repo", head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+		code := waitLoop(core.Options{Timeout: 300}, core.Target{Repository: "owner/repo", Head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 		if code != 5 || now.Sub(start) > 95*time.Second {
 			t.Fatalf("outage from %s: exit=%d elapsed=%s", failFrom, code, now.Sub(start))
 		}
@@ -73,13 +75,13 @@ func TestOutageWithoutNotTrackedStillEndsAfterSixtySeconds(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
 	now := start
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		if now.Sub(start) >= 10*time.Second {
-			return verdict{}, nil, errors.New("down")
+			return core.Verdict{}, nil, errors.New("down")
 		}
-		return verdict{state: "RUNNING"}, map[string]any{}, nil
+		return core.Verdict{State: "RUNNING"}, map[string]any{}, nil
 	}
-	code := waitLoop(options{timeout: 300}, target{repository: "owner/repo", head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+	code := waitLoop(core.Options{Timeout: 300}, core.Target{Repository: "owner/repo", Head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 	if code != 2 || now.Sub(start) > 80*time.Second {
 		t.Fatalf("exit=%d elapsed=%s", code, now.Sub(start))
 	}
@@ -90,14 +92,14 @@ func TestSlowOutageNeverRunsTwoFinalProbes(t *testing.T) {
 	for failFrom := 20 * time.Second; failFrom <= 30*time.Second; failFrom += 250 * time.Millisecond {
 		start := time.Unix(1_800_000_000, 0)
 		now := start
-		poll := func(budget time.Duration) (verdict, map[string]any, error) {
+		poll := func(budget time.Duration) (core.Verdict, map[string]any, error) {
 			if now.Sub(start) >= failFrom {
-				now = now.Add(minDuration(budget, 5*time.Second))
-				return verdict{}, nil, errors.New("down")
+				now = now.Add(core.MinDuration(budget, 5*time.Second))
+				return core.Verdict{}, nil, errors.New("down")
 			}
-			return verdict{state: "NOT-TRACKED"}, map[string]any{}, nil
+			return core.Verdict{State: "NOT-TRACKED"}, map[string]any{}, nil
 		}
-		code := waitLoop(options{timeout: 300}, target{repository: "owner/repo", head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+		code := waitLoop(core.Options{Timeout: 300}, core.Target{Repository: "owner/repo", Head: testHead}, &bytes.Buffer{}, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 		if code != 5 && code != 2 || now.Sub(start) > 95*time.Second {
 			t.Fatalf("outage from %s: exit=%d elapsed=%s", failFrom, code, now.Sub(start))
 		}
@@ -108,19 +110,19 @@ func TestWaitResetsOfflineOnServerFailure(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
 	now := start
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		elapsed := now.Sub(start)
 		if elapsed >= 150*time.Second {
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
 		if elapsed >= 57*time.Second && elapsed < 114*time.Second {
-			return verdict{}, nil, context.DeadlineExceeded
+			return core.Verdict{}, nil, context.DeadlineExceeded
 		}
-		return verdict{state: "AGENT-OFFLINE"}, nil, nil
+		return core.Verdict{State: "AGENT-OFFLINE"}, nil, nil
 	}
 	restarts := make(chan struct{}, 1)
 	var out bytes.Buffer
-	code := waitLoop(options{timeout: 180, json: true}, target{}, &out, waitServices{
+	code := waitLoop(core.Options{Timeout: 180, JSON: true}, core.Target{}, &out, waitServices{
 		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 		poll:  poll, restart: func(context.Context) { restarts <- struct{}{} },
 	})
@@ -139,7 +141,7 @@ func TestWaitRejectsReadTokenPromptly(t *testing.T) {
 	defer ts.Close()
 	now := time.Unix(1_800_000_000, 0)
 	var out bytes.Buffer
-	code := runWaitWith(options{timeout: 10, json: true}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, &out, waitClock{
+	code := runWaitWith(core.Options{Timeout: 10, JSON: true}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, &out, waitClock{
 		now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) },
 	})
 	if code != 2 || !strings.Contains(out.String(), "read token") || !json.Valid(out.Bytes()) {
@@ -153,18 +155,18 @@ func TestWaitShiftedPollsRespectGrace(t *testing.T) {
 		start := time.Unix(1_800_000_000, 0)
 		now := start
 		first := true
-		poll := func(time.Duration) (verdict, map[string]any, error) {
+		poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 			if first {
 				first = false
 				now = now.Add(4 * time.Second)
 			}
 			if outage {
-				return verdict{}, nil, context.DeadlineExceeded
+				return core.Verdict{}, nil, context.DeadlineExceeded
 			}
-			return verdict{state: "NOT-TRACKED"}, nil, nil
+			return core.Verdict{State: "NOT-TRACKED"}, nil, nil
 		}
 		var out bytes.Buffer
-		code := waitLoop(options{timeout: 120, json: true}, target{}, &out, waitServices{
+		code := waitLoop(core.Options{Timeout: 120, JSON: true}, core.Target{}, &out, waitServices{
 			clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 			poll:  poll, restart: func(context.Context) {},
 		})
@@ -182,18 +184,18 @@ func TestWaitProbesAtGraceBoundary(t *testing.T) {
 	for _, outage := range []bool{false, true} {
 		start := time.Unix(1_800_000_000, 0)
 		now := start
-		poll := func(time.Duration) (verdict, map[string]any, error) {
+		poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 			elapsed := now.Sub(start)
 			if outage && elapsed < 60*time.Second {
-				return verdict{}, nil, context.DeadlineExceeded
+				return core.Verdict{}, nil, context.DeadlineExceeded
 			}
 			if !outage && elapsed < 90*time.Second {
-				return verdict{state: "NOT-TRACKED"}, nil, nil
+				return core.Verdict{State: "NOT-TRACKED"}, nil, nil
 			}
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
 		var out bytes.Buffer
-		code := waitLoop(options{timeout: 120, json: true}, target{}, &out, waitServices{
+		code := waitLoop(core.Options{Timeout: 120, JSON: true}, core.Target{}, &out, waitServices{
 			clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 			poll:  poll, restart: func(context.Context) {},
 		})
@@ -207,19 +209,19 @@ func TestWaitAllowsRecoveryAtEachOutageBoundary(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
 	now := start
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		elapsed := now.Sub(start)
 		switch {
 		case elapsed < 60*time.Second, elapsed > 60*time.Second && elapsed < 123*time.Second:
-			return verdict{}, nil, context.DeadlineExceeded
+			return core.Verdict{}, nil, context.DeadlineExceeded
 		case elapsed == 60*time.Second:
-			return verdict{state: "RUNNING"}, nil, nil
+			return core.Verdict{State: "RUNNING"}, nil, nil
 		default:
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
 	}
 	var out bytes.Buffer
-	code := waitLoop(options{timeout: 180, json: true}, target{}, &out, waitServices{
+	code := waitLoop(core.Options{Timeout: 180, JSON: true}, core.Target{}, &out, waitServices{
 		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 		poll:  poll, restart: func(context.Context) {},
 	})
@@ -232,10 +234,10 @@ func TestWaitGraceUsesCommandStart(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start.Add(time.Second)
 	var out bytes.Buffer
-	code := waitLoop(options{timeout: 90, waitStarted: start, json: true}, target{}, &out, waitServices{
+	code := waitLoop(core.Options{Timeout: 90, WaitStarted: start, JSON: true}, core.Target{}, &out, waitServices{
 		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
-		poll: func(time.Duration) (verdict, map[string]any, error) {
-			return verdict{state: "NOT-TRACKED"}, nil, nil
+		poll: func(time.Duration) (core.Verdict, map[string]any, error) {
+			return core.Verdict{State: "NOT-TRACKED"}, nil, nil
 		}, restart: func(context.Context) {},
 	})
 	if code != 5 || now.Sub(start) != 90*time.Second {
@@ -247,7 +249,7 @@ func TestWaitReadsSlowJobsAndOwnerRequests(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	p := waitPoller{
 		clock:  func() time.Time { return now },
-		target: target{repository: "owner/repo", head: testHead},
+		target: core.Target{Repository: "owner/repo", Head: testHead},
 		jobs: func(budget time.Duration) (map[string]any, error) {
 			now = now.Add(4 * time.Second)
 			return map[string]any{"recent": []any{map[string]any{
@@ -263,7 +265,7 @@ func TestWaitReadsSlowJobsAndOwnerRequests(t *testing.T) {
 		},
 	}
 	v, _, err := p.poll(30 * time.Second)
-	if err != nil || v.state != "FAILED" {
+	if err != nil || v.State != "FAILED" {
 		t.Fatalf("verdict=%#v error=%v", v, err)
 	}
 }

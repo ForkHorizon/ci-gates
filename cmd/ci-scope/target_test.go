@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestWaitTimeoutBoundsGitDiscovery(t *testing.T) {
@@ -31,13 +33,13 @@ func TestWaitTimeoutBoundsGitDiscovery(t *testing.T) {
 
 func TestExplicitRepositoryRequiresVerifiableOrigin(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := git(dir, "init"); err != nil {
+	if _, err := core.Git(dir, "init"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "test"); err != nil {
+	if _, err := core.Git(dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolveTarget(options{root: dir, repository: "owner/other"}); err == nil {
+	if _, err := core.ResolveTarget(core.Options{Root: dir, Repository: "owner/other"}); err == nil {
 		t.Fatal("unverified repository accepted")
 	}
 }
@@ -53,19 +55,19 @@ func TestTargetExpandsHomeAndAcceptsOriginAlias(t *testing.T) {
 		{"init"}, {"remote", "add", "origin", "https://git.company.test/Owner/Repo.git"},
 		{"-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "test"},
 	} {
-		if _, err := git(dir, args...); err != nil {
+		if _, err := core.Git(dir, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := resolveTarget(options{root: "~/checkout"})
+	got, err := core.ResolveTarget(core.Options{Root: "~/checkout"})
 	canonical, canonicalErr := filepath.EvalSymlinks(dir)
-	if err != nil || canonicalErr != nil || got.root != canonical || got.repository != "Owner/Repo" {
+	if err != nil || canonicalErr != nil || got.Root != canonical || got.Repository != "Owner/Repo" {
 		t.Fatalf("target=%#v error=%v", got, err)
 	}
 }
 
 func TestSSHRemoteAliasAndJSONSetupError(t *testing.T) {
-	if got := repositoryFromRemote("git@github-work:owner/repo.git"); got != "owner/repo" {
+	if got := core.RepositoryFromRemote("git@github-work:owner/repo.git"); got != "owner/repo" {
 		t.Fatalf("repo=%q", got)
 	}
 	t.Setenv("HOME", t.TempDir())
@@ -73,7 +75,7 @@ func TestSSHRemoteAliasAndJSONSetupError(t *testing.T) {
 	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "")
 	t.Setenv("CI_SCOPE_AGENT_TOKEN", "")
 	var out bytes.Buffer
-	code := execute(options{command: "status", json: true}, &out, &out)
+	code := execute(core.Options{Command: "status", JSON: true}, &out, &out)
 	if code != 2 || !json.Valid(out.Bytes()) {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}

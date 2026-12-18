@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // failedPush: the older head's check runs, the newer head never reached the remote and has no job.
@@ -15,7 +17,7 @@ func failedPush(t *testing.T, pushedAgo time.Duration) (*fakeHook, sessionTarget
 	f := newFakeHook(nil)
 	older := repoTarget("/repos/CI Scope Swift", f.now().Add(-time.Hour))
 	newer := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(-pushedAgo)), "", strings.Repeat("e", 40))
-	f.heads = map[string]verdict{older.Head: jobState("RUNNING", 3), newer.Head: {state: "NOT-TRACKED"}}
+	f.heads = map[string]core.Verdict{older.Head: jobState("RUNNING", 3), newer.Head: {State: "NOT-TRACKED"}}
 	f.unpushed = map[string]bool{newer.Head: true}
 	sessionWith(t, sid, older)
 	if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newer) }); err != nil {
@@ -39,7 +41,7 @@ func TestFailedPushStopRestoresAndBlocksForRunningCheck(t *testing.T) {
 func TestFailedPushWaiterKeepsWaitingForRestoredCheck(t *testing.T) {
 	for _, ago := range []time.Duration{0, 2 * notTrackedGrace} {
 		f, older, newer := failedPush(t, ago)
-		f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+		f.answer = func(time.Time, int) (core.Verdict, error) { return jobState("PASSED", 5), nil }
 		f.onSleep = func(time.Duration) { delete(f.heads, older.Head) } // the older check finishes after one poll
 		var errOut bytes.Buffer
 		if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
@@ -50,7 +52,7 @@ func TestFailedPushWaiterKeepsWaitingForRestoredCheck(t *testing.T) {
 
 func TestFailedPushWithoutEarlierCheckIsDropped(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	f.isPushed = false
 	sessionWith(t, sid, repoTarget("/r", f.now().Add(-2*notTrackedGrace)))
 	if reason, _ := stopOnce(t, f); reason != "" || len(readSession(sid)) != 0 {
@@ -79,7 +81,7 @@ func failedTwice(t *testing.T) (*fakeHook, sessionTarget, sessionTarget) {
 	t.Helper()
 	f, older, _ := failedPush(t, 20*time.Second)
 	c := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(-10*time.Second)), "", strings.Repeat("c", 40))
-	f.heads[c.Head], f.unpushed[c.Head] = verdict{state: "NOT-TRACKED"}, true
+	f.heads[c.Head], f.unpushed[c.Head] = core.Verdict{State: "NOT-TRACKED"}, true
 	if err := updateSession(sid, func(cur []sessionTarget) []sessionTarget { return recordTarget(cur, c) }); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestTwoFailedPushesStopBlocksForRunningCheck(t *testing.T) {
 
 func TestTwoFailedPushesWaiterWaitsForRunningCheck(t *testing.T) {
 	f, older, c := failedTwice(t)
-	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	f.answer = func(time.Time, int) (core.Verdict, error) { return jobState("PASSED", 5), nil }
 	polls := 0
 	f.onSleep = func(time.Duration) {
 		if polls++; polls == 3 {

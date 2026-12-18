@@ -1,5 +1,5 @@
 // Tests settings safety and HTTP deadlines.
-package main
+package core
 
 import (
 	"fmt"
@@ -43,8 +43,8 @@ func TestActionKeeps202WhenResponseBodyTimesOut(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer ts.Close()
-	api := server{}
-	status, body, err := api.request(http.MethodPost, ts.URL, credential{header: agentHeader, token: "secret"}, map[string]any{"headSha": testHead}, 20*time.Millisecond)
+	api := Server{}
+	status, body, err := api.Request(http.MethodPost, ts.URL, Credential{Header: AgentHeader, Token: "secret"}, map[string]any{"headSha": testHead}, 20*time.Millisecond)
 	if err != nil {
 		t.Fatalf("accepted response should be preserved: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestResponseDeadlineBoundsTricklingBody(t *testing.T) {
 	}))
 	defer ts.Close()
 	start := time.Now()
-	_, _, err := (server{}).request(http.MethodGet, ts.URL, credential{header: configHeader, token: "secret"}, nil, 35*time.Millisecond)
+	_, _, err := (Server{}).Request(http.MethodGet, ts.URL, Credential{Header: configHeader, Token: "secret"}, nil, 35*time.Millisecond)
 	if err == nil {
 		t.Fatal("trickling response should time out")
 	}

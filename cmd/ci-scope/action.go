@@ -2,83 +2,59 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
-type credential struct{ header, token string }
-
-func readDevice(path string) (map[string]any, bool, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("device settings are not a regular file")
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, 1_000_001))
-	if err != nil || len(raw) > 1_000_000 {
-		return nil, false, fmt.Errorf("cannot read device settings")
-	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return nil, false, err
-	}
-	return data, info.Mode().Perm()&0o077 == 0, nil
-}
-
-func runAction(opts options, t target, api server, agent string, out io.Writer) int {
+func runAction(opts core.Options, t core.Target, api core.Server, agent string, out io.Writer) int {
 	now := time.Now().UnixMilli()
 	var before []map[string]any
-	if opts.command == "cancel" {
-		if snapshot, err := fetchJobs(api, t, 5*time.Second); err == nil && !boolValue(snapshot["unavailable"]) {
+	if opts.Command == "cancel" {
+		if snapshot, err := core.FetchJobs(api, t, 5*time.Second); err == nil && !core.BoolValue(snapshot["unavailable"]) {
 			if _, valid := snapshot["recent"].([]any); valid {
-				before = matchingJobs(snapshot, t)
+				before = core.MatchingJobs(snapshot, t)
 			}
 		}
 	}
-	status, body, err := api.request("POST", api.base+"/api/ci/v2/local-gates/"+opts.command, credential{header: agentHeader, token: agent}, map[string]any{"repository": t.repository, "headSha": t.head}, 15*time.Second)
+	status, body, err := api.Request("POST", api.Base+"/api/ci/v2/local-gates/"+opts.Command, core.Credential{Header: core.AgentHeader, Token: agent}, map[string]any{"repository": t.Repository, "headSha": t.Head}, 15*time.Second)
 	if err != nil {
 		detail := "cannot reach the CI Scope server"
 		if !strings.Contains(err.Error(), "(ConnectError)") {
 			// The request may have arrived: never suggest repeating a rerun that could interrupt the new run.
-			detail = "the CI Scope server did not answer; the " + opts.command + " may have been applied"
+			detail = "the CI Scope server did not answer; the " + opts.Command + " may have been applied"
 		}
-		return output(out, verdict{state: "ERROR", detail: detail, reason: "server"}, &t, outputView{now: now, json: opts.json})
+		return core.Output(out, core.Verdict{State: "ERROR", Detail: detail, Reason: "server"}, &t, core.OutputView{Now: now, JSON: opts.JSON})
 	}
 	if status != 202 {
-		return output(out, actionRefused(opts.command, t, status, body), &t, outputView{now: now, json: opts.json})
+		return core.Output(out, actionRefused(opts.Command, t, status, body), &t, core.OutputView{Now: now, JSON: opts.JSON})
 	}
-	reply, err := fetchJobs(api, t, 5*time.Second)
-	v := actionResult(opts.command, t, api, actionResponse{body: body, reply: reply, before: before, err: err})
-	v.accepted = true
-	return output(out, v, &t, outputView{reply: reply, now: now, json: opts.json})
+	reply, err := core.FetchJobs(api, t, 5*time.Second)
+	v := actionResult(opts.Command, t, api, actionResponse{body: body, reply: reply, before: before, err: err})
+	v.Accepted = true
+	return core.Output(out, v, &t, core.OutputView{Reply: reply, Now: now, JSON: opts.JSON})
 }
 
-func actionRefused(command string, t target, status int, body map[string]any) verdict {
-	v := verdict{state: "ERROR", detail: fmt.Sprintf("the server refused %s (%d): tell the owner", command, status)}
+func actionRefused(command string, t core.Target, status int, body map[string]any) core.Verdict {
+	v := core.Verdict{State: "ERROR", Detail: fmt.Sprintf("the server refused %s (%d): tell the owner", command, status)}
 	switch status {
 	case 404:
-		return verdict{state: "NOT-TRACKED", detail: "no check for this commit (" + t.head[:7] + ")"}
+		return core.Verdict{State: "NOT-TRACKED", Detail: "no check for this commit (" + t.Head[:7] + ")"}
 	case 401:
-		v.detail = "the server refused the agent token (401): tell the owner"
+		v.Detail = "the server refused the agent token (401): tell the owner"
 	case 503:
 		if body["error"] == "agent_control_not_configured" {
-			v.detail = "agent control is not configured on the server: tell the owner"
+			v.Detail = "agent control is not configured on the server: tell the owner"
 		} else {
-			v.detail, v.reason = "the CI Scope server is temporarily unavailable; try again in a minute", "server"
+			v.Detail, v.Reason = "the CI Scope server is temporarily unavailable; try again in a minute", "server"
 		}
 	default:
 		if status >= 500 {
 			// A deploy or proxy error, not a refusal; the request may have reached the server before it failed.
-			v.detail, v.reason = fmt.Sprintf("the CI Scope server answered %d; the %s may have been applied", status, command), "server"
+			v.Detail, v.Reason = fmt.Sprintf("the CI Scope server answered %d; the %s may have been applied", status, command), "server"
 		}
 	}
 	return v
@@ -90,33 +66,33 @@ type actionResponse struct {
 	err         error
 }
 
-func actionResult(command string, t target, api server, response actionResponse) verdict {
+func actionResult(command string, t core.Target, api core.Server, response actionResponse) core.Verdict {
 	body, reply, before, readErr := response.body, response.reply, response.before, response.err
 	_, valid := reply["recent"].([]any)
-	if readErr != nil || !valid || boolValue(reply["unavailable"]) {
-		v := verdict{state: "ERROR", detail: command + " was accepted, but the job state could not be read", reason: "control"}
+	if readErr != nil || !valid || core.BoolValue(reply["unavailable"]) {
+		v := core.Verdict{State: "ERROR", Detail: command + " was accepted, but the job state could not be read", Reason: "control"}
 		if command == "rerun" {
 			if known, ok := rerunCounts(body, t); ok {
-				known.reason = "control"
+				known.Reason = "control"
 				return known
 			}
 		}
-		if command == "cancel" && validCount(body["cancelled"]) && intValue(body["cancelled"]) == 0 {
-			v.detail = "nothing to cancel, but the current job state could not be read"
+		if command == "cancel" && validCount(body["cancelled"]) && core.IntValue(body["cancelled"]) == 0 {
+			v.Detail = "nothing to cancel, but the current job state could not be read"
 		}
 		return v
 	}
 	if command == "rerun" {
-		return rerunOutcome(t, body, currentJob(matchingJobs(reply, t)))
+		return rerunOutcome(t, body, core.CurrentJob(core.MatchingJobs(reply, t)))
 	}
 	return cancelOutcome(t, api, body, reply, before)
 }
 
-func rerunOutcome(t target, body, job map[string]any) verdict {
-	v := verdict{state: "ERROR", detail: "rerun was accepted, but the server reply was incomplete", reason: "control", job: job}
+func rerunOutcome(t core.Target, body, job map[string]any) core.Verdict {
+	v := core.Verdict{State: "ERROR", Detail: "rerun was accepted, but the server reply was incomplete", Reason: "control", Job: job}
 	if known, ok := rerunCounts(body, t); ok {
-		known.job = job
-		known.reason = "control"
+		known.Job = job
+		known.Reason = "control"
 		return known
 	}
 	if !validCount(body["requeued"]) || !validCount(body["interrupted"]) || job == nil {
@@ -124,88 +100,76 @@ func rerunOutcome(t target, body, job map[string]any) verdict {
 	}
 	switch {
 	case job["status"] == "queued":
-		v.state, v.detail = "QUEUED", "already queued"
+		v.State, v.Detail = "QUEUED", "already queued"
 	case job["stopping"] == "restart":
-		v.state, v.detail = "RUNNING", "already restarting"
+		v.State, v.Detail = "RUNNING", "already restarting"
 	case job["stopping"] == "cancel":
-		v.state, v.detail = "RUNNING", "being stopped; run ci-scope wait and follow its next: line"
+		v.State, v.Detail = "RUNNING", "being stopped; run ci-scope wait and follow its next: line"
 	case job["status"] == "leased" || job["status"] == "running":
-		v.state, v.detail = "RUNNING", "the check is already running"
+		v.State, v.Detail = "RUNNING", "the check is already running"
 	case job["status"] == "succeeded":
-		v.state, v.detail, v.reason = "PASSED", "check finished before rerun was confirmed", ""
+		v.State, v.Detail, v.Reason = "PASSED", "check finished before rerun was confirmed", ""
 	case job["status"] == "cancelled":
-		v.state, v.detail, v.reason = "CANCELLED", "check finished before rerun was confirmed", ""
+		v.State, v.Detail, v.Reason = "CANCELLED", "check finished before rerun was confirmed", ""
 	case job["status"] == "failed":
 		report, _ := job["report"].(map[string]any)
-		v.state, v.detail, v.reason = "FAILED", "check finished before rerun was confirmed", ""
-		if boolValue(report["environment"]) {
-			v.state, v.detail = "ENVIRONMENT-ERROR", "machine failed, not the code ("+t.head[:7]+")"
+		v.State, v.Detail, v.Reason = "FAILED", "check finished before rerun was confirmed", ""
+		if core.BoolValue(report["environment"]) {
+			v.State, v.Detail = "ENVIRONMENT-ERROR", "machine failed, not the code ("+t.Head[:7]+")"
 		}
 	}
 	return v
 }
 
-func cancelOutcome(t target, api server, body, reply map[string]any, before []map[string]any) verdict {
-	v := verdict{state: "ERROR", detail: "cancel was accepted, but the server reply was incomplete", reason: "control", job: currentJob(matchingJobs(reply, t))}
+func cancelOutcome(t core.Target, api core.Server, body, reply map[string]any, before []map[string]any) core.Verdict {
+	v := core.Verdict{State: "ERROR", Detail: "cancel was accepted, but the server reply was incomplete", Reason: "control", Job: core.CurrentJob(core.MatchingJobs(reply, t))}
 	if !validCount(body["cancelled"]) {
 		return v
 	}
-	count := intValue(body["cancelled"])
+	count := core.IntValue(body["cancelled"])
 	if count == 0 {
-		requests, err := requestRowsForFailure(reply, t, api, 5*time.Second)
+		requests, err := core.RequestRowsForFailure(reply, t, api, 5*time.Second)
 		if err != nil {
-			v.detail = "nothing to cancel; the owner request state could not be read"
+			v.Detail = "nothing to cancel; the owner request state could not be read"
 			return v
 		}
-		v = classify(reply, t, time.Now().UnixMilli(), nil, requests)
-		v.detail = "nothing to cancel"
+		v = core.Classify(reply, t, time.Now().UnixMilli(), nil, requests)
+		v.Detail = "nothing to cancel"
 		return v
 	}
-	candidate, ambiguous := canceledCandidate(matchingJobs(reply, t), before, count, body["matched"])
+	candidate, ambiguous := canceledCandidate(core.MatchingJobs(reply, t), before, count, body["matched"])
 	if ambiguous {
-		v.detail = "cancel was accepted, but concurrent matching job changes make the result ambiguous"
+		v.Detail = "cancel was accepted, but concurrent matching job changes make the result ambiguous"
 		return v
 	}
 	if candidate == nil {
 		return v
 	}
-	v.job = candidate
+	v.Job = candidate
 	if candidate["status"] == "cancelled" {
 		if cancelledWhileRunning(candidate) {
-			v.state, v.detail = "RUNNING", "cancel requested for "+t.head[:7]
+			v.State, v.Detail = "RUNNING", "cancel requested for "+t.Head[:7]
 		} else {
-			v.state, v.detail, v.reason = "CANCELLED", "check cancelled for "+t.head[:7], ""
+			v.State, v.Detail, v.Reason = "CANCELLED", "check cancelled for "+t.Head[:7], ""
 		}
 	} else if candidate["stopping"] == "cancel" {
-		v.state, v.detail = "RUNNING", "cancel requested for "+t.head[:7]
+		v.State, v.Detail = "RUNNING", "cancel requested for "+t.Head[:7]
 	}
 	return v
 }
 
-func validCount(v any) bool { return exactInteger(v) && intValue(v) >= 0 }
-func rerunCounts(body map[string]any, t target) (verdict, bool) {
+func validCount(v any) bool { return core.ExactInteger(v) && core.IntValue(v) >= 0 }
+func rerunCounts(body map[string]any, t core.Target) (core.Verdict, bool) {
 	if !validCount(body["requeued"]) || !validCount(body["interrupted"]) {
-		return verdict{}, false
+		return core.Verdict{}, false
 	}
-	if intValue(body["requeued"]) > 0 {
-		return verdict{state: "QUEUED", detail: "check restarted for " + t.head[:7]}, true
+	if core.IntValue(body["requeued"]) > 0 {
+		return core.Verdict{State: "QUEUED", Detail: "check restarted for " + t.Head[:7]}, true
 	}
-	if intValue(body["interrupted"]) > 0 {
-		return verdict{state: "RUNNING", detail: "restart requested for " + t.head[:7] + "; the current run is being stopped"}, true
+	if core.IntValue(body["interrupted"]) > 0 {
+		return core.Verdict{State: "RUNNING", Detail: "restart requested for " + t.Head[:7] + "; the current run is being stopped"}, true
 	}
-	return verdict{}, false
-}
-
-func matchingJobs(reply map[string]any, t target) []map[string]any {
-	rows, _ := reply["recent"].([]any)
-	found := []map[string]any{}
-	for _, row := range rows {
-		job, ok := row.(map[string]any)
-		if ok && job["headSha"] == t.head && strings.EqualFold(stringValue(job["repository"]), t.repository) {
-			found = append(found, job)
-		}
-	}
-	return found
+	return core.Verdict{}, false
 }
 
 func canceledCandidate(after, before []map[string]any, count int64, matched any) (map[string]any, bool) {
@@ -213,7 +177,7 @@ func canceledCandidate(after, before []map[string]any, count int64, matched any)
 		return nil, false
 	}
 	if len(before) == 0 {
-		if count != 1 || !validCount(matched) || intValue(matched) != 1 || len(after) != 1 {
+		if count != 1 || !validCount(matched) || core.IntValue(matched) != 1 || len(after) != 1 {
 			return nil, false
 		}
 		j := after[0]
@@ -226,7 +190,7 @@ func canceledCandidate(after, before []map[string]any, count int64, matched any)
 		}
 		return nil, true
 	}
-	if count == 1 && validCount(matched) && intValue(matched) == 1 && len(before) == 1 && len(after) == 1 && claimedDuringCancel(before[0], after[0]) {
+	if count == 1 && validCount(matched) && core.IntValue(matched) == 1 && len(before) == 1 && len(after) == 1 && claimedDuringCancel(before[0], after[0]) {
 		return after[0], false
 	}
 	candidates, actionable, newlyVisible, changed := cancelTransitions(after, before)
@@ -237,7 +201,7 @@ func canceledCandidate(after, before []map[string]any, count int64, matched any)
 		return nil, false
 	}
 	if newlyVisible && actionable > 0 || len(candidates) > 0 && actionable > count ||
-		validCount(matched) && int64(len(after)) > intValue(matched) {
+		validCount(matched) && int64(len(after)) > core.IntValue(matched) {
 		return nil, true
 	}
 	if actionable > 1 {
@@ -247,14 +211,14 @@ func canceledCandidate(after, before []map[string]any, count int64, matched any)
 			}
 		}
 	}
-	return currentJob(candidates), false
+	return core.CurrentJob(candidates), false
 }
 
 func cancelTransitions(after, before []map[string]any) ([]map[string]any, int64, bool, bool) {
 	prior := map[string]map[string]any{}
 	var actionable int64
 	for _, j := range before {
-		if id := stringValue(j["id"]); id != "" {
+		if id := core.StringValue(j["id"]); id != "" {
 			prior[id] = j
 		}
 		if activeJob(j) && j["stopping"] != "cancel" {
@@ -264,7 +228,7 @@ func cancelTransitions(after, before []map[string]any) ([]map[string]any, int64,
 	var candidates []map[string]any
 	newlyVisible := false
 	for _, j := range after {
-		old, exists := prior[stringValue(j["id"])]
+		old, exists := prior[core.StringValue(j["id"])]
 		if !exists {
 			if j["status"] == "cancelled" || j["stopping"] == "cancel" {
 				candidates, newlyVisible = append(candidates, j), true
@@ -284,11 +248,11 @@ func cancelTransitions(after, before []map[string]any) ([]map[string]any, int64,
 
 func cancelSnapshotChanged(old, job map[string]any) bool {
 	for _, field := range []string{"agentReruns", "attempts"} {
-		if exactInteger(old[field]) && exactInteger(job[field]) && intValue(old[field]) != intValue(job[field]) {
+		if core.ExactInteger(old[field]) && core.ExactInteger(job[field]) && core.IntValue(old[field]) != core.IntValue(job[field]) {
 			return true
 		}
 	}
-	if exactInteger(job["leasedAt"]) && old["leasedAt"] != job["leasedAt"] {
+	if core.ExactInteger(job["leasedAt"]) && old["leasedAt"] != job["leasedAt"] {
 		return true
 	}
 	terminal := old["status"] == "succeeded" || old["status"] == "failed" || old["status"] == "cancelled"

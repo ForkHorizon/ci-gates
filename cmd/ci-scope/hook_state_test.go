@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestWaiterStopsWhenItsTimeIsUp(t *testing.T) {
@@ -39,11 +41,11 @@ func TestWaiterWakesWithSecondPullRequestsJob(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f := newFakeHook(nil)
 	old := jobState("PASSED", 5) // pull request 7's job, never shown here
-	old.job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
+	old.Job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
 	newer := jobState("FAILED", 9)
-	newer.job["id"] = strings.Replace(newer.job["id"].(string), "~7~", "~8~", 1)
-	newer.job["createdAt"] = float64(f.now().Add(20 * time.Second).UnixMilli())
-	f.answer = func(_ time.Time, calls int) (verdict, error) {
+	newer.Job["id"] = strings.Replace(newer.Job["id"].(string), "~7~", "~8~", 1)
+	newer.Job["createdAt"] = float64(f.now().Add(20 * time.Second).UnixMilli())
+	f.answer = func(_ time.Time, calls int) (core.Verdict, error) {
 		if calls < 7 {
 			return old, nil
 		}
@@ -62,7 +64,7 @@ func TestEveryRemoteMustFetchEveryBranchIntoTrackingRefs(t *testing.T) {
 	} {
 		root, head := pushedRepo(t, t.TempDir(), false)
 		runGit(t, root, setup...)
-		if pushed := isPushed(target{root: root, head: head}); pushed == nil || !*pushed {
+		if pushed := core.IsPushed(core.Target{Root: root, Head: head}); pushed == nil || !*pushed {
 			t.Errorf("%s: isPushed=%v, want counted as pushed", name, pushed)
 		}
 	}
@@ -88,10 +90,10 @@ func TestInterruptedWaiterStopsAtOnce(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	previous := commandContext
-	commandContext = ctx
-	defer func() { commandContext = previous }()
-	f := newFakeHook(func(time.Time, int) (verdict, error) { return verdict{}, errors.New("cancelled") })
+	previous := core.CommandContext
+	core.CommandContext = ctx
+	defer func() { core.CommandContext = previous }()
+	f := newFakeHook(func(time.Time, int) (core.Verdict, error) { return core.Verdict{}, errors.New("cancelled") })
 	if code, _ := waiterRun(t, f); code != 0 || f.calls > 1 {
 		t.Fatalf("code=%d polls=%d", code, f.calls)
 	}
@@ -100,9 +102,9 @@ func TestInterruptedWaiterStopsAtOnce(t *testing.T) {
 func TestInterruptDuringPauseClaimsNothing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
-	previous := commandContext
-	commandContext = ctx
-	defer func() { commandContext = previous; cancel() }()
+	previous := core.CommandContext
+	core.CommandContext = ctx
+	defer func() { core.CommandContext = previous; cancel() }()
 	f := newFakeHook(answerAlways(jobState("FAILED", 5)))
 	f.onSleep = func(d time.Duration) {
 		if d == waiterPause {
@@ -137,7 +139,7 @@ func TestSameHeadPushTakesOverFromExitingWaiter(t *testing.T) {
 func TestTimeoutAfterNewerPushStaysSilent(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
-	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, _ int) (core.Verdict, error) {
 		if now.Sub(start) >= waiterLimit-waiterPoll {
 			newer := repoTarget("/repos/CI Scope Swift", now)
 			newer.Head = strings.Repeat("e", 40)
@@ -154,7 +156,7 @@ func TestTimeoutAfterNewerPushStaysSilent(t *testing.T) {
 
 func TestWaiterOwnerVerdictResetsBlocks(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(func(time.Time, int) (verdict, error) {
+	f := newFakeHook(func(time.Time, int) (core.Verdict, error) {
 		if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { c[0].Blocks = maxStopBlocks; return c }); err != nil {
 			t.Error(err)
 		}
@@ -171,16 +173,16 @@ func TestWaiterOwnerVerdictResetsBlocks(t *testing.T) {
 func TestWaiterDownTimeRestartsAfterAnyAnswer(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
-	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, _ int) (core.Verdict, error) {
 		switch at := now.Sub(start); {
 		case at < 4*time.Minute, at > 4*time.Minute+waiterPoll && at < 8*time.Minute:
-			return verdict{}, errors.New("server down")
+			return core.Verdict{}, errors.New("server down")
 		case at <= 4*time.Minute+waiterPoll: // one answer between the outages; the push was recorded again just now
 			again := repoTarget("/repos/CI Scope Swift", now)
 			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, again) }); err != nil {
 				t.Error(err)
 			}
-			return verdict{state: "NOT-TRACKED"}, nil
+			return core.Verdict{State: "NOT-TRACKED"}, nil
 		}
 		return jobState("PASSED", 5), nil
 	})
@@ -191,7 +193,7 @@ func TestWaiterDownTimeRestartsAfterAnyAnswer(t *testing.T) {
 
 func TestWaiterAsksServerBeforeGit(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(func(_ time.Time, calls int) (verdict, error) {
+	f := newFakeHook(func(_ time.Time, calls int) (core.Verdict, error) {
 		if calls < 3 {
 			return jobState("RUNNING", 3), nil
 		}
@@ -206,7 +208,7 @@ func TestWaiterAsksServerBeforeGit(t *testing.T) {
 func TestWaiterKeepsReplacedCheckWhileGitHasNoAnswer(t *testing.T) {
 	f, older, newer := failedPush(t, 2*notTrackedGrace)
 	f.pushedUnknown = true
-	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	f.answer = func(time.Time, int) (core.Verdict, error) { return jobState("PASSED", 5), nil }
 	f.onSleep = func(time.Duration) {
 		if f.pushedUnknown {
 			f.pushedUnknown = false // git answers at the next poll
@@ -225,7 +227,7 @@ func TestWaiterFollowsCheckRestoredByStopHook(t *testing.T) {
 	if reason, _ := stopOnce(t, f); !strings.Contains(reason, older.Head) {
 		t.Fatalf("stop: %q", reason)
 	}
-	f.answer = func(time.Time, int) (verdict, error) { return jobState("PASSED", 5), nil }
+	f.answer = func(time.Time, int) (core.Verdict, error) { return jobState("PASSED", 5), nil }
 	f.onSleep = func(time.Duration) { delete(f.heads, older.Head) }
 	var errOut bytes.Buffer
 	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {
@@ -247,12 +249,12 @@ func TestWaiterStillLeavesForNewerPush(t *testing.T) {
 func TestWaiterFollowsRestoreMadeDuringItsPoll(t *testing.T) {
 	f, older, newer := failedPush(t, 10*time.Second)
 	delete(f.heads, newer.Head)
-	f.answer = func(time.Time, int) (verdict, error) { // a stop restores the older check while this poll runs
+	f.answer = func(time.Time, int) (core.Verdict, error) { // a stop restores the older check while this poll runs
 		if _, _, err := replaceTarget(sid, readSession(sid)[0], true); err != nil {
 			t.Error(err)
 		}
 		f.heads[older.Head] = jobState("PASSED", 5)
-		return verdict{state: "NOT-TRACKED"}, nil
+		return core.Verdict{State: "NOT-TRACKED"}, nil
 	}
 	var errOut bytes.Buffer
 	if code := waitForVerdict(sid, newer, f.env(), &errOut, false); code != 2 || !strings.HasPrefix(errOut.String(), "CI Scope: PASSED") {

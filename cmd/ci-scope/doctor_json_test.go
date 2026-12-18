@@ -9,12 +9,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestDoctorJSONIncludesContractFields(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var out bytes.Buffer
-	reportDoctor(&out, doctorReport{opts: options{json: true}, verdict: verdict{state: "PASSED"}})
+	reportDoctor(&out, doctorReport{opts: core.Options{JSON: true}, verdict: core.Verdict{State: "PASSED"}})
 	var payload map[string]any
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatal(err)
@@ -34,7 +36,7 @@ func TestDoctorStillReportsLocalDiagnosticsWhenServerDown(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := doctor(server{base: ts.URL}, nil, options{}, &out, nil)
+	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{}, &out, nil)
 	if code != 2 || !strings.Contains(out.String(), "running") || !strings.Contains(out.String(), "agent.err.log") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}

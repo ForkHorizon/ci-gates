@@ -1,5 +1,5 @@
 // Tests job and owner request classification.
-package main
+package core
 
 import (
 	"bytes"
@@ -8,26 +8,26 @@ import (
 )
 
 func TestClassifyTerminalAndQueueStates(t *testing.T) {
-	passed := classify(map[string]any{"recent": []any{map[string]any{"repository": "owner/repo", "headSha": testHead, "status": "succeeded"}}}, target{repository: "owner/repo", head: testHead}, 10, nil)
-	if passed.state != "PASSED" || passed.detail == "" {
+	passed := Classify(map[string]any{"recent": []any{map[string]any{"repository": "owner/repo", "headSha": testHead, "status": "succeeded"}}}, Target{Repository: "owner/repo", Head: testHead}, 10, nil)
+	if passed.State != "PASSED" || passed.Detail == "" {
 		t.Fatalf("unexpected passed verdict: %#v", passed)
 	}
-	queued := classify(map[string]any{"recent": []any{map[string]any{"repository": "owner/repo", "headSha": testHead, "status": "queued"}}, "agentSeenAt": int64(1), "queued": 2}, target{repository: "owner/repo", head: testHead}, 200_000, nil)
-	if queued.state != "AGENT-OFFLINE" {
+	queued := Classify(map[string]any{"recent": []any{map[string]any{"repository": "owner/repo", "headSha": testHead, "status": "queued"}}, "agentSeenAt": int64(1), "queued": 2}, Target{Repository: "owner/repo", Head: testHead}, 200_000, nil)
+	if queued.State != "AGENT-OFFLINE" {
 		t.Fatalf("stale agent should be offline: %#v", queued)
 	}
 }
 
 func TestClassifyMissingAndUnpushed(t *testing.T) {
 	untracked := false
-	v := classify(map[string]any{"recent": []any{}}, target{repository: "owner/repo", head: testHead}, 0, &untracked)
-	if v.state != "NOT-TRACKED" || v.reason != "not-pushed" {
+	v := Classify(map[string]any{"recent": []any{}}, Target{Repository: "owner/repo", Head: testHead}, 0, &untracked)
+	if v.State != "NOT-TRACKED" || v.Reason != "not-pushed" {
 		t.Fatalf("unexpected verdict: %#v", v)
 	}
 }
 
 func TestShellCommandQuotesUserPaths(t *testing.T) {
-	got := (target{flags: []string{"--root", "/tmp/a b"}}).command("wait")
+	got := (Target{Flags: []string{"--root", "/tmp/a b"}}).Command("wait")
 	if got != "ci-scope wait --root '/tmp/a b'" {
 		t.Fatalf("unexpected command: %s", got)
 	}
@@ -53,7 +53,7 @@ func TestFailedVerdictOwnerRequests(t *testing.T) {
 		{gated, nil, "FAILED", "owner-gated"},
 	} {
 		v := failedVerdict(job, tc.report, 100000, tc.requests)
-		if v.state != tc.state || v.reason != tc.reason {
+		if v.State != tc.state || v.Reason != tc.reason {
 			t.Fatalf("got %#v, want %s %s", v, tc.state, tc.reason)
 		}
 	}
@@ -73,12 +73,12 @@ func TestLargeCountsPrintAsIntegers(t *testing.T) {
 }
 
 func TestMalformedJobsAndEmptyOwnerRequests(t *testing.T) {
-	v := classify(map[string]any{"recent": []any{nil}}, target{repository: "owner/repo", head: testHead}, 1, nil)
-	if v.state != "ERROR" || v.reason != "server" {
+	v := Classify(map[string]any{"recent": []any{nil}}, Target{Repository: "owner/repo", Head: testHead}, 1, nil)
+	if v.State != "ERROR" || v.Reason != "server" {
 		t.Fatalf("verdict=%#v", v)
 	}
 	var out bytes.Buffer
-	output(&out, verdict{state: "PASSED"}, &target{head: testHead}, outputView{json: true})
+	Output(&out, Verdict{State: "PASSED"}, &Target{Head: testHead}, OutputView{JSON: true})
 	var payload map[string]any
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestDoctorRestartRefusesWhenAgentIsRecent(t *testing.T) {
@@ -32,7 +34,7 @@ func TestDoctorRestartRefusesWhenAgentIsRecent(t *testing.T) {
 	defer func() { testEndpoint = previousEndpoint }()
 	t.Setenv("HOME", t.TempDir())
 	var out bytes.Buffer
-	code := doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	if code != 2 || strings.Contains(strings.Join(calls, ","), "kickstart") || !strings.Contains(out.String(), "agent is alive") {
 		t.Fatalf("exit=%d calls=%v output=%q", code, calls, out.String())
 	}
@@ -53,7 +55,7 @@ func TestDoctorRestartNeedsValidHealthReply(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	if code != 2 || strings.Contains(strings.Join(calls, ","), "kickstart") {
 		t.Fatalf("exit=%d calls=%v output=%q", code, calls, out.String())
 	}
@@ -140,7 +142,7 @@ func TestDoctorRestartSafetyMatrix(t *testing.T) {
 				return tc.installed, "installed", ts.URL
 			}
 			var out bytes.Buffer
-			_ = doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+			_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 			if (restarts == 1) != tc.restart {
 				t.Fatalf("restarts=%d output=%q", restarts, out.String())
 			}
@@ -163,14 +165,14 @@ func TestRefusedRestartLeavesNoCooldown(t *testing.T) {
 		}
 		return true, "running", ts.URL
 	}
-	if ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false); ok {
+	if ok, _, _ := safeKickstart(core.Server{Base: ts.URL}, ts.URL, false); ok {
 		t.Fatal("restart was not refused")
 	}
-	lock, refusal := lockRestart()
+	lock, refusal := core.LockRestart()
 	if refusal != "" {
 		t.Fatalf("refused restart left a cooldown: %s", refusal)
 	}
-	unlockRestart(lock)
+	core.UnlockRestart(lock)
 }
 
 func TestRefusalKeepsLockModificationTime(t *testing.T) {
@@ -195,14 +197,14 @@ func TestRefusalKeepsLockModificationTime(t *testing.T) {
 	oldLaunch := launchAgentCall
 	defer func() { launchAgentCall = oldLaunch }()
 	launchAgentCall = func(string, time.Duration) (bool, string, string) { return true, "running", ts.URL }
-	if ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false); ok {
+	if ok, _, _ := safeKickstart(core.Server{Base: ts.URL}, ts.URL, false); ok {
 		t.Fatal("restart was not refused")
 	}
-	lock, refusal := lockRestart()
+	lock, refusal := core.LockRestart()
 	if refusal != "" {
 		t.Fatalf("refusal started a cooldown: %s", refusal)
 	}
-	unlockRestart(lock)
+	core.UnlockRestart(lock)
 }
 
 func doctorRestartCount(t *testing.T, reply func(now, start time.Time) (date time.Time, body string)) (int, string) {
@@ -228,7 +230,7 @@ func doctorRestartCount(t *testing.T, reply func(now, start time.Time) (date tim
 		return true, "running", ts.URL
 	}
 	var out bytes.Buffer
-	_ = doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+	_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	return restarts, out.String()
 }
 
@@ -281,7 +283,7 @@ func TestDoctorRefusesWhenServerPortIsClosed(t *testing.T) {
 		return true, "running", closed
 	}
 	var out bytes.Buffer
-	if code := doctor(server{base: closed}, nil, options{restartAgent: true}, &out, nil); code == 0 || kicked || !strings.Contains(out.String(), "could not confirm agent contact") {
+	if code := doctor(core.Server{Base: closed}, nil, core.Options{RestartAgent: true}, &out, nil); code == 0 || kicked || !strings.Contains(out.String(), "could not confirm agent contact") {
 		t.Fatalf("exit=%d kicked=%v output=%q", code, kicked, out.String())
 	}
 }

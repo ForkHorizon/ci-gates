@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestTextErrorsEndWithNextLine(t *testing.T) {
@@ -32,7 +34,7 @@ func TestTextErrorsEndWithNextLine(t *testing.T) {
 
 func TestUniqueFlagPrefixesAreAccepted(t *testing.T) {
 	got, err := parseOptions([]string{"status", "--repo", "owner/repo", "--js", "--hea=" + testHead}, &bytes.Buffer{})
-	if err != nil || got.repository != "owner/repo" || !got.json || got.head != testHead {
+	if err != nil || got.Repository != "owner/repo" || !got.JSON || got.Head != testHead {
 		t.Fatalf("options=%+v err=%v", got, err)
 	}
 	if _, err := parseOptions([]string{"doctor", "--re", "x"}, &bytes.Buffer{}); err == nil {
@@ -49,7 +51,7 @@ func TestRound12HelpTimeoutAndQuickCancel(t *testing.T) {
 			t.Fatalf("%s: err=%v", arg, err)
 		}
 	}
-	if v := timeoutVerdict(verdict{}); v.state != "ERROR" || v.code != 0 || exitCodes[v.state] != 2 || v.reason != "server" {
+	if v := timeoutVerdict(core.Verdict{}); v.State != "ERROR" || v.Code != 0 || core.ExitCodes[v.State] != 2 || v.Reason != "server" {
 		t.Fatalf("no server answer reported as %#v", v)
 	}
 	job := map[string]any{"id": "job", "status": "cancelled", "report": map[string]any{"status": "cancelled"}}
@@ -66,7 +68,7 @@ func TestRootThatIsNotACheckoutNeverUsesTheCurrentRepository(t *testing.T) {
 		}
 	}
 	t.Chdir(cwd)
-	got, err := resolveTarget(options{root: t.TempDir(), head: testHead})
+	got, err := core.ResolveTarget(core.Options{Root: t.TempDir(), Head: testHead})
 	if err == nil || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("target=%+v err=%v", got, err)
 	}
@@ -124,7 +126,7 @@ func TestMalformedAgentTokenIsASetupError(t *testing.T) {
 	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "test-read-token")
 	t.Setenv("CI_SCOPE_AGENT_TOKEN", "abc\n")
 	var out bytes.Buffer
-	code := execute(options{command: "rerun", repository: "owner/repo", head: testHead}, &out, &out)
+	code := execute(core.Options{Command: "rerun", Repository: "owner/repo", Head: testHead}, &out, &out)
 	if code != 2 || !strings.Contains(out.String(), "no agent token") || strings.Contains(out.String(), "may have been applied") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}

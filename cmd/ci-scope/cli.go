@@ -10,14 +10,9 @@ import (
 	"math"
 	"strings"
 	"time"
-)
 
-type options struct {
-	command, root, repository, head string
-	json, restartAgent              bool
-	timeout                         float64
-	waitStarted                     time.Time
-}
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+)
 
 func runCommand(args []string, out, errOut io.Writer) int {
 	options, err := parseOptions(args, errOut)
@@ -26,55 +21,55 @@ func runCommand(args []string, out, errOut io.Writer) int {
 			return 0
 		}
 		if hasJSONFlag(args) {
-			return output(out, verdict{state: "ERROR", detail: redact(err.Error(), configuredSecrets())}, nil, outputView{json: true})
+			return core.Output(out, core.Verdict{State: "ERROR", Detail: core.Redact(err.Error(), core.ConfiguredSecrets())}, nil, core.OutputView{JSON: true})
 		}
-		return output(out, verdict{state: "ERROR", detail: redact(err.Error(), configuredSecrets())}, nil, outputView{})
+		return core.Output(out, core.Verdict{State: "ERROR", Detail: core.Redact(err.Error(), core.ConfiguredSecrets())}, nil, core.OutputView{})
 	}
-	if options.command == "wait" {
-		options.waitStarted = time.Now()
-		ctx, cancel := context.WithDeadline(commandContext, options.waitStarted.Add(time.Duration(options.timeout*float64(time.Second))))
-		previous := commandContext
-		commandContext = ctx
-		defer func() { cancel(); commandContext = previous }()
+	if options.Command == "wait" {
+		options.WaitStarted = time.Now()
+		ctx, cancel := context.WithDeadline(core.CommandContext, options.WaitStarted.Add(time.Duration(options.Timeout*float64(time.Second))))
+		previous := core.CommandContext
+		core.CommandContext = ctx
+		defer func() { cancel(); core.CommandContext = previous }()
 	}
 	return execute(options, out, errOut)
 }
 
-func parseOptions(args []string, errOut io.Writer) (options, error) {
+func parseOptions(args []string, errOut io.Writer) (core.Options, error) {
 	if len(args) == 0 {
-		return options{}, fmt.Errorf("usage: ci-scope {status|wait|rerun|cancel|doctor} [flags]")
+		return core.Options{}, fmt.Errorf("usage: ci-scope {status|wait|rerun|cancel|doctor} [flags]")
 	}
 	command := args[0]
 	switch command {
 	case "status", "wait", "rerun", "cancel", "doctor":
 	default:
-		return options{}, fmt.Errorf("unknown command %q (see ci-scope --help)", command)
+		return core.Options{}, fmt.Errorf("unknown command %q (see ci-scope --help)", command)
 	}
 	flags := flag.NewFlagSet("ci-scope "+command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	result := options{command: command, timeout: 540}
-	flags.StringVar(&result.root, "root", "", "local repository checkout")
-	flags.StringVar(&result.repository, "repository", "", "owner/name")
-	flags.StringVar(&result.head, "head", "", "full commit sha")
-	flags.BoolVar(&result.json, "json", false, "print one JSON object")
+	result := core.Options{Command: command, Timeout: 540}
+	flags.StringVar(&result.Root, "root", "", "local repository checkout")
+	flags.StringVar(&result.Repository, "repository", "", "owner/name")
+	flags.StringVar(&result.Head, "head", "", "full commit sha")
+	flags.BoolVar(&result.JSON, "json", false, "print one JSON object")
 	if command == "wait" {
-		flags.Float64Var(&result.timeout, "timeout", 540, "maximum wait in seconds")
+		flags.Float64Var(&result.Timeout, "timeout", 540, "maximum wait in seconds")
 	}
 	if command == "doctor" {
-		flags.BoolVar(&result.restartAgent, "restart-agent", false, "restart an offline agent")
+		flags.BoolVar(&result.RestartAgent, "restart-agent", false, "restart an offline agent")
 	}
 	if err := flags.Parse(expandPrefixes(flags, args[1:])); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			flags.SetOutput(errOut)
 			flags.Usage()
 		}
-		return options{}, err
+		return core.Options{}, err
 	}
 	if len(flags.Args()) != 0 {
-		return options{}, fmt.Errorf("unexpected argument %q", flags.Args()[0])
+		return core.Options{}, fmt.Errorf("unexpected argument %q", flags.Args()[0])
 	}
-	if command == "wait" && (math.IsNaN(result.timeout) || math.IsInf(result.timeout, 0) || result.timeout <= 0 || result.timeout >= float64(math.MaxInt64)/float64(time.Second)) {
-		return options{}, fmt.Errorf("timeout must be a positive finite number of seconds")
+	if command == "wait" && (math.IsNaN(result.Timeout) || math.IsInf(result.Timeout, 0) || result.Timeout <= 0 || result.Timeout >= float64(math.MaxInt64)/float64(time.Second)) {
+		return core.Options{}, fmt.Errorf("timeout must be a positive finite number of seconds")
 	}
 	return result, nil
 }

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestSessionConcurrentWritersLoseNothing(t *testing.T) {
@@ -103,10 +105,10 @@ func TestUnseenJobFromEarlierPushShownAndNewJobFollowed(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f := newFakeHook(nil)
 	old := jobState("PASSED", 5) // pull request 7's job, never shown here
-	old.job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
+	old.Job["createdAt"] = float64(f.now().Add(-time.Hour).UnixMilli())
 	newer := jobState("FAILED", 9) // the job of the pull request this push opened
-	newer.job["id"] = strings.Replace(newer.job["id"].(string), "~7~", "~8~", 1)
-	newer.job["createdAt"] = float64(f.now().Add(20 * time.Second).UnixMilli())
+	newer.Job["id"] = strings.Replace(newer.Job["id"].(string), "~7~", "~8~", 1)
+	newer.Job["createdAt"] = float64(f.now().Add(20 * time.Second).UnixMilli())
 	f.answer = answerAlways(old)
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if reason, _ := stopOnce(t, f); !strings.Contains(reason, "CI Scope: PASSED") || len(readSession(sid)) != 1 {
@@ -125,7 +127,7 @@ func TestOwnJobFinishedBeforeLongCommandEndsIsShownAtOnce(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f := newFakeHook(nil)
 	own := jobState("FAILED", 5) // git push && a 45 s command: the push is recorded when the command ends
-	own.job["createdAt"] = float64(f.now().Add(-45 * time.Second).UnixMilli())
+	own.Job["createdAt"] = float64(f.now().Add(-45 * time.Second).UnixMilli())
 	f.answer = answerAlways(own)
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if reason, _ := stopOnce(t, f); !strings.Contains(reason, "CI Scope: FAILED") || len(readSession(sid)) != 1 {
@@ -142,7 +144,7 @@ func TestOwnJobFinishedBeforeLongCommandEndsIsShownAtOnce(t *testing.T) {
 
 func TestWaiterGraceFollowsTheLatestPushOfTheHead(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(func(now time.Time, calls int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, calls int) (core.Verdict, error) {
 		if calls == 28 { // about 84 s in: gh pr create records the same head again
 			refreshed := repoTarget("/repos/CI Scope Swift", now)
 			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, refreshed) }); err != nil {
@@ -150,7 +152,7 @@ func TestWaiterGraceFollowsTheLatestPushOfTheHead(t *testing.T) {
 			}
 		}
 		if calls < 45 {
-			return verdict{state: "NOT-TRACKED"}, nil
+			return core.Verdict{State: "NOT-TRACKED"}, nil
 		}
 		return jobState("PASSED", 4), nil
 	})
@@ -161,7 +163,7 @@ func TestWaiterGraceFollowsTheLatestPushOfTheHead(t *testing.T) {
 
 func TestStopKeepsTargetWhenGitGivesNoAnswer(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	f.pushedUnknown = true
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	f.advance(10 * time.Second)
@@ -182,7 +184,7 @@ func TestWaiterKeepsTargetWhenGitGivesNoAnswer(t *testing.T) {
 func TestStopResetsBlocksWhenOwnerRequestWasShownElsewhere(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	owner := jobState("NEEDS-OWNER", 5)
-	markShown(target{}, owner) // the agent's own ci-scope wait printed it
+	core.MarkShown(core.Target{}, owner) // the agent's own ci-scope wait printed it
 	f := newFakeHook(answerAlways(owner))
 	st := repoTarget("/r", f.now())
 	st.Blocks = 9
@@ -195,7 +197,7 @@ func TestStopResetsBlocksWhenOwnerRequestWasShownElsewhere(t *testing.T) {
 func TestStopKeepsTargetWhenApprovedRerunHasNotStarted(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	approved := jobState("FAILED", 5)
-	approved.reason, approved.requestID = "owner-approved", 42
+	approved.Reason, approved.RequestID = "owner-approved", 42
 	f := newFakeHook(answerAlways(approved))
 	sessionWith(t, sid, repoTarget("/r", f.now()))
 	if reason, _ := stopOnce(t, f); !strings.Contains(reason, "approved request #42") || len(readSession(sid)) != 1 {
@@ -227,7 +229,7 @@ func TestWaiterKeepsWaitingForTargetRefreshedDuringThePoll(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	start := time.Unix(1_800_000_000, 0)
 	refreshed := false
-	f := newFakeHook(func(now time.Time, calls int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, calls int) (core.Verdict, error) {
 		if !refreshed && now.Sub(start) >= notTrackedGrace { // gh pr create records the head while this poll runs
 			refreshed = true
 			again := repoTarget("/repos/CI Scope Swift", now.Add(time.Millisecond))
@@ -235,7 +237,7 @@ func TestWaiterKeepsWaitingForTargetRefreshedDuringThePoll(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		return verdict{state: "NOT-TRACKED"}, nil
+		return core.Verdict{State: "NOT-TRACKED"}, nil
 	})
 	code, _ := waiterRun(t, f)
 	if elapsed := f.now().Sub(start); code != 0 || len(readSession(sid)) != 0 || elapsed < 2*notTrackedGrace || elapsed > 2*notTrackedGrace+5*time.Second {
@@ -246,11 +248,11 @@ func TestWaiterKeepsWaitingForTargetRefreshedDuringThePoll(t *testing.T) {
 func TestPushedFailedCommandWithoutPushDropsTarget(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root, _ := pushedRepo(t, t.TempDir(), false)
-	in, ok := parseHookInput([]byte(`{"hook_event_name":"PostToolUseFailure","session_id":"` + sid + `","cwd":` + mustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push"},"error":"Exit code 128"}`))
+	in, ok := parseHookInput([]byte(`{"hook_event_name":"PostToolUseFailure","session_id":"` + sid + `","cwd":` + core.MustJSON(root) + `,"tool_name":"Bash","tool_input":{"command":"git push"},"error":"Exit code 128"}`))
 	if !ok {
 		t.Fatal("input")
 	}
-	f := newFakeHook(answerAlways(verdict{state: "NOT-TRACKED"}))
+	f := newFakeHook(answerAlways(core.Verdict{State: "NOT-TRACKED"}))
 	env := f.env()
 	env.pushed = liveHookEnv(t.Context()).pushed // real git: the commit is not on the remote
 	if code := runHookPushed("claude", false, in, env, &bytes.Buffer{}); code != 0 || len(readSession(sid)) != 0 {
