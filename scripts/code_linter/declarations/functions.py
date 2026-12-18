@@ -5,12 +5,12 @@ import re
 
 from .function_state import FunctionScanState
 from .pending_functions import close_functions, finish_pending_line
-from .language import ruby
-from .language.shell import shell_function_lengths
-from .language.scanner import scan_c_style_lines
+from ..language import ruby
+from ..language.shell import shell_function_lengths
+from ..language.scanner import scan_c_style_lines
 from .objective_c import clear_objective_c_candidate, objective_c_method_start, objective_c_selector
 from . import signatures
-from .language import javascript_ordering, javascript_tracking
+from ..language import javascript_ordering, javascript_tracking
 from .declaration_context import track_declaration_context
 from .swift_closures import track_swift_signature
 

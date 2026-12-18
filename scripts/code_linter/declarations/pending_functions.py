@@ -5,12 +5,12 @@ from typing import TYPE_CHECKING
 
 from .cpp_operators import cpp_operator_signature_complete
 from .cpp_destructors import cpp_destructor_has_body, cpp_destructor_signature_complete
-from .language.javascript_methods import (
+from ..language.javascript_methods import (
     has_method_body_brace,
     is_typescript_method_declaration,
     should_reject_incomplete_method,
 )
-from .config.model import FunctionBlock
+from ..config.model import FunctionBlock
 from .signatures import matching_paren, parameter_start
 
 if TYPE_CHECKING:

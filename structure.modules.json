@@ -20,18 +20,7 @@
   },
   "linter-declarations": {
    "paths": [
-    "scripts/code_linter/functions",
-    "scripts/code_linter/function_state",
-    "scripts/code_linter/signatures",
-    "scripts/code_linter/declaration_helpers",
-    "scripts/code_linter/declaration_context",
-    "scripts/code_linter/pending_functions",
-    "scripts/code_linter/cpp_destructors",
-    "scripts/code_linter/cpp_operators",
-    "scripts/code_linter/objective_c",
-    "scripts/code_linter/php_signatures",
-    "scripts/code_linter/swift_closures",
-    "scripts/code_linter/swift_syntax"
+    "scripts/code_linter/declarations"
    ],
    "uses": [
     "linter-config",
