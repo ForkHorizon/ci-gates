@@ -1,5 +1,5 @@
 // Test helpers for the hooks: a fake clock and server, throwaway git repositories, and session fixtures.
-package main
+package hook
 
 import (
 	"os"
@@ -12,6 +12,9 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
+
+// testHead is the commit the hook tests ask about; main's and internal/core's tests declare the same value.
+const testHead = "0123456789abcdef0123456789abcdef01234567"
 
 // fakeHook is a scripted server and a simulated clock shared by goroutines.
 type fakeHook struct {

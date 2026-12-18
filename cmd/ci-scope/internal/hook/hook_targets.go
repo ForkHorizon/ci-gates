@@ -1,5 +1,5 @@
 // Finds, follows and removes a session's target for one repository and branch, under the session file's lock.
-package main
+package hook
 
 // currentTarget is the session's target for st's branch, if it still names st's head.
 func currentTarget(session string, st sessionTarget) (sessionTarget, bool) {

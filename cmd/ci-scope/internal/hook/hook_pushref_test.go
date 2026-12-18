@@ -1,5 +1,5 @@
 // Tests that the push hook records the branch a push named, not where the checkout moved afterwards.
-package main
+package hook
 
 import (
 	"bytes"

@@ -1,5 +1,5 @@
 // Tests that chains of replaced targets and many pushes in one command stay bounded.
-package main
+package hook
 
 import (
 	"bytes"

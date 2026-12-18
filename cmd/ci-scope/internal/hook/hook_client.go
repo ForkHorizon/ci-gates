@@ -1,5 +1,5 @@
 // Holds everything that differs between Claude Code and Codex hooks: input fields and output shapes.
-package main
+package hook
 
 import (
 	"encoding/json"

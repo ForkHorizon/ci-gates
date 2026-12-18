@@ -1,5 +1,5 @@
 // Parses ci-scope hook {stop|pushed} [--agent claude|codex] [--record-only] and reads the hook JSON on stdin.
-package main
+package hook
 
 import (
 	"context"
@@ -16,7 +16,7 @@ const hookUsage = "usage: ci-scope hook {stop|pushed} [--agent claude|codex] [--
 
 // runHook exits 0 on malformed input: a broken hook must never trap an agent. Usage errors exit 1, which both
 // clients show without blocking.
-func runHook(args []string, stdin io.Reader, out, errOut io.Writer) int {
+func RunHook(args []string, stdin io.Reader, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] != "stop" && args[0] != "pushed" {
 		_, _ = fmt.Fprintln(errOut, hookUsage)
 		return 1

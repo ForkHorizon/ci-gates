@@ -1,5 +1,5 @@
 // Tests the hooks after a failed push: the earlier check is restored, shown once or dropped.
-package main
+package hook
 
 import (
 	"bytes"

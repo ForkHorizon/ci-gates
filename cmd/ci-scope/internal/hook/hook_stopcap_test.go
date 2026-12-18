@@ -1,5 +1,5 @@
 // Tests that the Stop hook gives up before Claude Code overrides it.
-package main
+package hook
 
 import (
 	"bytes"
@@ -39,7 +39,7 @@ func TestStopBudgetCountsSlowStdin(t *testing.T) {
 	sessionWith(t, sid, repoTarget("/r", time.Now()))
 	stdin := &slowReader{delay: 1500 * time.Millisecond, text: strings.NewReader(`{"session_id":"` + sid + `"}`)}
 	started := time.Now()
-	if code := runHook([]string{"stop"}, stdin, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 || time.Since(started) > stopBudget+500*time.Millisecond {
+	if code := RunHook([]string{"stop"}, stdin, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 || time.Since(started) > stopBudget+500*time.Millisecond {
 		t.Fatalf("code=%d took=%s", code, time.Since(started))
 	}
 }

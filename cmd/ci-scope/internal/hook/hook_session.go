@@ -1,7 +1,7 @@
 //go:build darwin || linux || freebsd
 
 // Stores the checks one agent session started: ~/.cache/ci-scope/sessions/<session id>.json, locked and atomic.
-package main
+package hook
 
 import (
 	"crypto/sha256"

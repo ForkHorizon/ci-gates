@@ -1,5 +1,5 @@
 // ci-scope hook stop: keeps an agent from ending its turn while a check it started is unfinished or unread.
-package main
+package hook
 
 import (
 	"fmt"

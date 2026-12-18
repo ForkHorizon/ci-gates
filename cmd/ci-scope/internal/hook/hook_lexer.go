@@ -1,5 +1,5 @@
 // Splits shell text into simple commands of words, as data: quotes, heredocs, comments, subshells and $(...).
-package main
+package hook
 
 import (
 	"regexp"

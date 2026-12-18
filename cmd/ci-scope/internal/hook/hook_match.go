@@ -1,5 +1,5 @@
 // Finds git push and gh pr create/ready in a shell command and the directory each one acted on.
-package main
+package hook
 
 import (
 	"cmp"

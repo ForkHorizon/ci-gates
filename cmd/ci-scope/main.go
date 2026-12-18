@@ -8,6 +8,7 @@ import (
 	"os/signal"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hook"
 )
 
 var installMarker = "ci-scope-managed-hook"
@@ -30,7 +31,7 @@ func run(args []string, out, errOut *os.File) int {
 		return 0
 	}
 	if len(args) > 0 && args[0] == "hook" {
-		return runHook(args[1:], os.Stdin, out, errOut)
+		return hook.RunHook(args[1:], os.Stdin, out, errOut)
 	}
 	return runCommand(args, out, errOut)
 }

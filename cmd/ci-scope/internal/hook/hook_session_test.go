@@ -1,5 +1,5 @@
 // Tests the session file: concurrent writers, corrupt content and the 7-day prune.
-package main
+package hook
 
 import (
 	"bytes"

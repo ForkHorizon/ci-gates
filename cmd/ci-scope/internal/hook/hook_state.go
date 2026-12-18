@@ -1,5 +1,5 @@
 // The one place the hooks read a target's state, and the services and wording they share.
-package main
+package hook
 
 import (
 	"bytes"

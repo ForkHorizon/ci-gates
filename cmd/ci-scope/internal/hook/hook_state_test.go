@@ -1,5 +1,5 @@
 // Tests the hook waiter: its time limit, later jobs, and which remotes fetch what.
-package main
+package hook
 
 import (
 	"bytes"

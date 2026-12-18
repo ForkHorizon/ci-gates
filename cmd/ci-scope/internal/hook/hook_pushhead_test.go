@@ -1,5 +1,5 @@
 // Tests that a push of HEAD followed by switches in the same command records the branch pushed (HEAD reflog).
-package main
+package hook
 
 import (
 	"os"

@@ -1,5 +1,5 @@
 // Tests the hook entry points end to end: stdin JSON, a temporary HOME, a local HTTP server and real git.
-package main
+package hook
 
 import (
 	"bytes"
@@ -41,7 +41,7 @@ func liveHome(t *testing.T, handler http.HandlerFunc) *atomic.Int32 {
 func hookRun(args []string, stdin string) (int, string, string, time.Duration) {
 	var out, errOut bytes.Buffer
 	started := time.Now()
-	code := runHook(args, strings.NewReader(stdin), &out, &errOut)
+	code := RunHook(args, strings.NewReader(stdin), &out, &errOut)
 	return code, out.String(), errOut.String(), time.Since(started)
 }
 
