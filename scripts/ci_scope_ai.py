@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from ci_scope_models import CheckSpec
+from ci_policy.ci_scope_models import CheckSpec
 
 
 @dataclass(frozen=True)

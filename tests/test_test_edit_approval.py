@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.protected_files import fingerprint_file
+from scripts.ci_policy.protected_files import fingerprint_file
 from scripts.test_approvals import load_approvals
 from scripts.test_approvals import ApprovalState
 from scripts.test_protection import scan_with_approvals

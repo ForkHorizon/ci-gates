@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 
 try:
-    from ci_scope_manifest import ManifestError
-    from ci_scope_models import CheckSpec
+    from ci_policy.ci_scope_manifest import ManifestError
+    from ci_policy.ci_scope_models import CheckSpec
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_adapters by tools.
-    from .ci_scope_manifest import ManifestError
-    from .ci_scope_models import CheckSpec
+    from .ci_policy.ci_scope_manifest import ManifestError
+    from .ci_policy.ci_scope_models import CheckSpec
 
 
 DEFAULT_AI_MODEL = "qwen3-coder:30b-a3b-q4_K_M"

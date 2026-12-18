@@ -23,7 +23,7 @@ try:
     from ci_agent.ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from legacy_gates import legacy_gate_workflows
-    from protected_files import check_protected_files, select_protected_paths
+    from ci_policy.protected_files import check_protected_files, select_protected_paths
     from server_config import build_check_specs
     from step_counter import StepCounter
     from step_plan import ACTIVE, StepPlan, check_steps
@@ -39,7 +39,7 @@ except ModuleNotFoundError:
     from .ci_agent.ci_scope_server import Server, fetch_approved_tests, fetch_project_with_approvals, open_test_request
     from .ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from .legacy_gates import legacy_gate_workflows
-    from .protected_files import check_protected_files, select_protected_paths
+    from .ci_policy.protected_files import check_protected_files, select_protected_paths
     from .server_config import build_check_specs
     from .step_counter import StepCounter
     from .step_plan import ACTIVE, StepPlan, check_steps

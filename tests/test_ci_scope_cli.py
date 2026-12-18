@@ -13,7 +13,7 @@ from unittest import mock
 from scripts import ci_scope_cli as cli
 from scripts import ci_scope_run as run
 from scripts.ci_agent import ci_scope_server as srv
-from scripts.protected_files import fingerprint_file
+from scripts.ci_policy.protected_files import fingerprint_file
 
 CARGO = '[workspace.lints.rust]\nunsafe_code = "forbid"\n'
 CONFIG = {

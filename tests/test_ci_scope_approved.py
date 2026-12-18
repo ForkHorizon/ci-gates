@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts import ci_scope_run as run
 from scripts.ci_agent import ci_scope_server as srv
-from scripts.protected_files import fingerprint_file
+from scripts.ci_policy.protected_files import fingerprint_file
 from tests.test_ci_scope_cli import CARGO, CONFIG, git
 
 

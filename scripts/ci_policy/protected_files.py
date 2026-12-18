@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from toml_scope import cargo_lint_path, python_tool_path, toml_scope
+    from ci_policy.toml_scope import cargo_lint_path, python_tool_path, toml_scope
 except ModuleNotFoundError:
     try:
         from .toml_scope import cargo_lint_path, python_tool_path, toml_scope

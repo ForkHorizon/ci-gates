@@ -6,7 +6,7 @@ import argparse
 import os
 from collections.abc import Sequence
 
-from ci_scope_models import CheckSpec, ResolvedManifest
+from ci_policy.ci_scope_models import CheckSpec, ResolvedManifest
 
 
 def build_report(

@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 try:
-    from protected_files import fingerprint_file
+    from ci_policy.protected_files import fingerprint_file
 except ModuleNotFoundError:
-    from .protected_files import fingerprint_file
+    from .ci_policy.protected_files import fingerprint_file
 
 Approvals = dict[str, set[str | None]]
 

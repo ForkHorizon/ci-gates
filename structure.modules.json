@@ -104,18 +104,9 @@
   },
   "ci-policy": {
    "paths": [
-    "scripts/ci_scope_manifest",
-    "scripts/ci_scope_check_catalog",
-    "scripts/ci_scope_manifest_checks",
-    "scripts/ci_scope_models",
-    "scripts/policy_preflight",
+    "scripts/ci_policy",
     "scripts/policy_signature_guard",
-    "scripts/protected_files",
-    "scripts/toml_scope",
     "scripts/forbidden_constructs",
-    "scripts/forbidden_rust",
-    "scripts/forbidden_yaml",
-    "scripts/source_comments",
     "scripts/validate-ci-scope.py"
    ],
    "uses": [

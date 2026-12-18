@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.policy_preflight import (
+from scripts.ci_policy.policy_preflight import (
     make_policy_record,
     preflight,
 )
