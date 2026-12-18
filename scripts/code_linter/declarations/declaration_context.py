@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from .language import javascript_tracking
+from ..language import javascript_tracking
 from .swift_syntax import swift_type_declaration_kind
 
 if TYPE_CHECKING:
