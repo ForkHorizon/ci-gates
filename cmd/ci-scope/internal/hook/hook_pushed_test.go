@@ -1,5 +1,5 @@
 // Tests the push hook: recording the target, and the waiter that wakes Claude Code with a verdict.
-package main
+package hook
 
 import (
 	"bytes"

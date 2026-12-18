@@ -1,5 +1,5 @@
 // Tests whether a job already shown is older or newer than the push.
-package main
+package hook
 
 import (
 	"strings"

@@ -1,5 +1,5 @@
 // The parts of the shell lexer that read quoted text, heredoc bodies, backticks and case statements.
-package main
+package hook
 
 import (
 	"strings"

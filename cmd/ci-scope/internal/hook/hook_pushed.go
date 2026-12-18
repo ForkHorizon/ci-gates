@@ -1,5 +1,5 @@
 // ci-scope hook pushed: records a push of this session and, in Claude Code, waits to wake the agent with the verdict.
-package main
+package hook
 
 import (
 	"io"

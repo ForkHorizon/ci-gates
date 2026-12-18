@@ -1,5 +1,5 @@
 // Tests the Stop hook: one block per unfinished state, one showing per verdict, the 12-block bound.
-package main
+package hook
 
 import (
 	"bytes"

@@ -1,5 +1,5 @@
 // Tests pushes run in the background: kept until they land, and the Stop hook waits for them.
-package main
+package hook
 
 import (
 	"bytes"

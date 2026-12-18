@@ -1,5 +1,5 @@
 // Tests the hooks when the marker folder cannot be written: a verdict or owner request still shows once.
-package main
+package hook
 
 import (
 	"bytes"

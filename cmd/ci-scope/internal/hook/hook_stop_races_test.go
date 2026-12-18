@@ -1,5 +1,5 @@
 // Tests the Stop hook against pushes and waiter restores made while it runs.
-package main
+package hook
 
 import (
 	"bytes"

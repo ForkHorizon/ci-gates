@@ -1,5 +1,5 @@
 // Tests which shell commands count as a push and which directory each acted on.
-package main
+package hook
 
 import (
 	"bytes"
@@ -202,7 +202,7 @@ func TestDeeplyNestedSubstitutionIsBounded(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if code := runHook([]string{"pushed"}, strings.NewReader(`{"session_id":"s","tool_input":{"command":"`+strings.Repeat("$(", 1<<20)+`"}}`), &out, &out); code != 0 {
+	if code := RunHook([]string{"pushed"}, strings.NewReader(`{"session_id":"s","tool_input":{"command":"`+strings.Repeat("$(", 1<<20)+`"}}`), &out, &out); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 }

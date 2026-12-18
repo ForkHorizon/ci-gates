@@ -1,5 +1,5 @@
 // Reads the local branch a git push names, so the target is what was pushed even if the checkout moved after it.
-package main
+package hook
 
 import (
 	"os"
