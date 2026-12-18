@@ -12,14 +12,14 @@ from pathlib import Path, PurePosixPath
 
 try:
     from ci_policy.protected_files import content_fingerprint
-    from rust_tests import cargo_test_keys, rust_tests, tests_lost
-    from test_approvals import ApprovalState, all_approved, change_item, load_approvals
-    from test_skips import skip_findings
+    from edit_protection.rust_tests import cargo_test_keys, rust_tests, tests_lost
+    from edit_protection.test_approvals import ApprovalState, all_approved, change_item, load_approvals
+    from edit_protection.test_skips import skip_findings
 except ModuleNotFoundError:
     from .ci_policy.protected_files import content_fingerprint
-    from .rust_tests import cargo_test_keys, rust_tests, tests_lost
-    from .test_approvals import ApprovalState, all_approved, change_item, load_approvals
-    from .test_skips import skip_findings
+    from .edit_protection.rust_tests import cargo_test_keys, rust_tests, tests_lost
+    from .edit_protection.test_approvals import ApprovalState, all_approved, change_item, load_approvals
+    from .edit_protection.test_skips import skip_findings
 
 TEST_PATTERNS = (
     r"(^|/)tests?/",
