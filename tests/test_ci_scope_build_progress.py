@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import _progress
-from scripts import ci_scope_activity as activity
+from scripts.step_tracking import ci_scope_activity as activity
 from scripts import ci_scope_run as run
 
 

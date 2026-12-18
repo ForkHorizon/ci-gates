@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from check_reporting import MAX_LOG_BYTES
+from step_tracking.check_reporting import MAX_LOG_BYTES
 from ci_scope_adapters import commands_for
 
 SPEC = importlib.util.spec_from_file_location("run_checks", ROOT / "scripts/run-checks.py")

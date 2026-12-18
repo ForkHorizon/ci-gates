@@ -16,10 +16,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 try:
-    from ci_scope_activity import CURRENT, command_label, emit
-    from remembered_total import remember_count, remembered_count, step_key
-    from step_counter import StepCounter
-    from step_listing import listed_count, whole_step
+    from step_tracking.ci_scope_activity import CURRENT, command_label, emit
+    from step_tracking.remembered_total import remember_count, remembered_count, step_key
+    from step_tracking.step_counter import StepCounter
+    from step_tracking.step_listing import listed_count, whole_step
 except ModuleNotFoundError:
     from .ci_scope_activity import CURRENT, command_label, emit
     from .remembered_total import remember_count, remembered_count, step_key

@@ -10,7 +10,7 @@ import unittest
 from contextlib import suppress
 from pathlib import Path
 
-from scripts import check_commands as commands
+from scripts.step_tracking import check_commands as commands
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 # A gate whose Popen is followed at once by the agent's cancel: the command exists, the gate has not registered it yet.
@@ -18,8 +18,8 @@ GATE = """
 import os, signal, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, {scripts!r})
-import check_commands
-from cargo_test_total import listed_total
+from step_tracking import check_commands
+from step_tracking.cargo_test_total import listed_total
 from ci_scope_run import run_command
 
 real_popen = subprocess.Popen

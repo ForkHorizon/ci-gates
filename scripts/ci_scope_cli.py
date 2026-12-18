@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 try:
-    from check_commands import stop_with_the_gate
+    from step_tracking.check_commands import stop_with_the_gate
     from ci_agent.ci_scope_errors import CliError, NotRegisteredError
     from ci_scope_run import RunRequest, TIERS, git, repository_slug, run_checks_versioned, run_command, verdict_line
     from ci_agent.ci_scope_server import (
@@ -25,7 +25,7 @@ try:
         http_fetch,
     )
 except ModuleNotFoundError:
-    from .check_commands import stop_with_the_gate
+    from .step_tracking.check_commands import stop_with_the_gate
     from .ci_agent.ci_scope_errors import CliError, NotRegisteredError
     from .ci_scope_run import RunRequest, TIERS, git, repository_slug, run_checks_versioned, run_command, verdict_line
     from .ci_agent.ci_scope_server import (

@@ -27,7 +27,9 @@ def listen_env(command: list[str], env: dict[str, str]) -> dict[str, str]:
     if any("pytest" in part for part in command):
         env["CI_SCOPE_PYTEST_PROGRESS"] = "1"
         env["PYTEST_ADDOPTS"] = f"{env.get('PYTEST_ADDOPTS', '')} -p ci_scope_pytest_progress".strip()
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent), env.get("PYTHONPATH")]))
+        env["PYTHONPATH"] = os.pathsep.join(
+            filter(None, [str(Path(__file__).resolve().parents[1]), env.get("PYTHONPATH")])
+        )
     return env
 
 

@@ -8,10 +8,10 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
-from scripts import remembered_total as remembered
-from scripts import step_counter as counting
-from scripts import step_listing as listing
-from scripts import step_plan
+from scripts.step_tracking import remembered_total as remembered
+from scripts.step_tracking import step_counter as counting
+from scripts.step_tracking import step_listing as listing
+from scripts.step_tracking import step_plan
 from tests.test_step_safety import PLAN_MODULE, StepLane, printing
 
 OUT = Path("/tmp/x.json")

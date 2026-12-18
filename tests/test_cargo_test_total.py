@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import cargo_test_total as total
+from scripts.step_tracking import cargo_test_total as total
 
 LISTING = "a: test\nb: test\n\n2 tests, 0 benchmarks\nc: test\n\n1 test, 1 benchmark\n"
 

@@ -9,8 +9,8 @@ from types import SimpleNamespace as Obj
 from unittest import mock
 
 from scripts import ci_scope_run as run
-from scripts.ci_scope_activity import TestCounter
-from scripts.ci_scope_results import COUNT_UNKNOWN, tests_passed
+from scripts.step_tracking.ci_scope_activity import TestCounter
+from scripts.step_tracking.ci_scope_results import COUNT_UNKNOWN, tests_passed
 
 
 def counted(lines):

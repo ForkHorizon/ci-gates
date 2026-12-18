@@ -14,7 +14,7 @@ from unittest import mock
 from scripts import ci_scope_adapters as adapters
 from scripts import ci_scope_run as run
 from scripts import server_config
-from scripts import step_plan as steps
+from scripts.step_tracking import step_plan as steps
 
 
 def printing(*lines, code=0):

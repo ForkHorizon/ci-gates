@@ -11,10 +11,10 @@ from pathlib import Path
 
 try:
     from ci_policy.ci_scope_models import CheckSpec
-    from step_plan import lane_steps
+    from step_tracking.step_plan import lane_steps
 except ModuleNotFoundError:
     from .ci_policy.ci_scope_models import CheckSpec
-    from .step_plan import lane_steps
+    from .step_tracking.step_plan import lane_steps
 
 EVENTS = ("pull_request", "merge_group", "push", "local")
 LANGUAGE_CHECKS = {

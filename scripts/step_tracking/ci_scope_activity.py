@@ -16,10 +16,10 @@ from pathlib import Path
 
 try:
     from _progress import redact
-    from command_output import listen_env, without_redraws
-    from runner_lines import SKIPPED, finished_runner, summary
+    from step_tracking.command_output import listen_env, without_redraws
+    from step_tracking.runner_lines import SKIPPED, finished_runner, summary
 except ModuleNotFoundError:
-    from ._progress import redact
+    from .._progress import redact
     from .command_output import listen_env, without_redraws
     from .runner_lines import SKIPPED, finished_runner, summary
 
