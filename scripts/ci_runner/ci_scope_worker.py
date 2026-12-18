@@ -4,9 +4,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from ci_scope_adapters import commands_for
+from ci_runner.ci_scope_adapters import commands_for
 from ci_policy.ci_scope_models import ResolvedManifest
-from ci_scope_process import run_process
+from ci_runner.ci_scope_process import run_process
 
 
 @dataclass(frozen=True)

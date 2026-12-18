@@ -11,9 +11,9 @@ from pathlib import Path
 from types import SimpleNamespace as Obj
 from unittest import mock
 
-from scripts import ci_scope_adapters as adapters
+from scripts.ci_runner import ci_scope_adapters as adapters
 from scripts import ci_scope_run as run
-from scripts import server_config
+from scripts.ci_runner import server_config
 from scripts.step_tracking import step_plan as steps
 
 

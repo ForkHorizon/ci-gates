@@ -14,7 +14,7 @@ from pathlib import Path
 try:
     from step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from step_tracking.command_output import check_env
-    from ci_scope_adapters import commands_for, skip_reason
+    from ci_runner.ci_scope_adapters import commands_for, skip_reason
     from ci_agent.ci_scope_agent_target import git, repository_slug
     from step_tracking.cargo_test_total import listed_total
     from step_tracking.remembered_total import remember_total, remembered_total
@@ -24,13 +24,13 @@ try:
     from step_tracking.ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from step_tracking.legacy_gates import legacy_gate_workflows
     from ci_policy.protected_files import check_protected_files, select_protected_paths
-    from server_config import build_check_specs
+    from ci_runner.server_config import build_check_specs
     from step_tracking.step_counter import StepCounter
     from step_tracking.step_plan import ACTIVE, StepPlan, check_steps
 except ModuleNotFoundError:
     from .step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from .step_tracking.command_output import check_env
-    from .ci_scope_adapters import commands_for, skip_reason
+    from .ci_runner.ci_scope_adapters import commands_for, skip_reason
     from .ci_agent.ci_scope_agent_target import git, repository_slug
     from .step_tracking.cargo_test_total import listed_total
     from .step_tracking.remembered_total import remember_total, remembered_total
@@ -40,7 +40,7 @@ except ModuleNotFoundError:
     from .step_tracking.ci_scope_results import COUNT_UNKNOWN, MAX_RAW_DETAIL, check_result, clip, verdict_line
     from .step_tracking.legacy_gates import legacy_gate_workflows
     from .ci_policy.protected_files import check_protected_files, select_protected_paths
-    from .server_config import build_check_specs
+    from .ci_runner.server_config import build_check_specs
     from .step_tracking.step_counter import StepCounter
     from .step_tracking.step_plan import ACTIVE, StepPlan, check_steps
 

@@ -10,7 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from ci_scope_adapters import commands_for
+from ci_runner.ci_scope_adapters import commands_for
 from ci_scope_run import run_command
 
 BASE, HEAD = "a" * 40, "b" * 40
