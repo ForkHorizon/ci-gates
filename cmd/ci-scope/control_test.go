@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
@@ -36,7 +37,7 @@ func TestRerunReportsAcceptedQueueAndExitsZero(t *testing.T) {
 	api := core.Server{Base: ts.URL, Read: "read"}
 	var output bytes.Buffer
 	target := core.Target{Repository: "owner/repo", Head: testHead}
-	code := runAction(core.Options{Command: "rerun"}, target, api, "agent-secret", &output)
+	code := action.RunAction(core.Options{Command: "rerun"}, target, api, "agent-secret", &output)
 	if code != 0 || !strings.Contains(output.String(), "CI Scope: QUEUED — check restarted") {
 		t.Fatalf("exit=%d output=%q", code, output.String())
 	}
@@ -62,7 +63,7 @@ func TestAcceptedCancelAttributesQueuedTransition(t *testing.T) {
 	}))
 	defer ts.Close()
 	var output bytes.Buffer
-	code := runAction(core.Options{Command: "cancel"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &output)
+	code := action.RunAction(core.Options{Command: "cancel"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &output)
 	if code != 0 || !strings.Contains(output.String(), "CI Scope: CANCELLED — check cancelled") {
 		t.Fatalf("exit=%d output=%q", code, output.String())
 	}
@@ -115,7 +116,7 @@ func TestActionRefusalStatusCodes(t *testing.T) {
 			}))
 			defer ts.Close()
 			var output bytes.Buffer
-			code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent-secret", &output)
+			code := action.RunAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent-secret", &output)
 			if code != tc.code || !strings.Contains(output.String(), tc.want) {
 				t.Fatalf("exit=%d output=%q", code, output.String())
 			}
@@ -155,7 +156,7 @@ func TestActionOutcomeTable(t *testing.T) {
 			}))
 			defer ts.Close()
 			var out bytes.Buffer
-			code := runAction(core.Options{Command: tc.command}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
+			code := action.RunAction(core.Options{Command: tc.command}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
 			if code != 0 || !strings.Contains(out.String(), tc.want) {
 				t.Fatalf("exit=%d output=%q", code, out.String())
 			}
@@ -190,7 +191,7 @@ func TestAcceptedRerunWhenFollowupFails(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
+	code := action.RunAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
 	if code != 0 || !strings.Contains(out.String(), "QUEUED — check restarted") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
@@ -213,12 +214,12 @@ func TestOwnerLookupUsesJobRepositoryAndPropagatesFailure(t *testing.T) {
 func TestCancelAttributionRejectsConcurrentRerunsAndExtraJobs(t *testing.T) {
 	old := map[string]any{"id": "one", "status": "running", "attempts": 1}
 	changed := map[string]any{"id": "one", "status": "cancelled", "attempts": 2}
-	if _, ambiguous := canceledCandidate([]map[string]any{changed}, []map[string]any{old}, 1, 1); !ambiguous {
+	if _, ambiguous := action.CanceledCandidate([]map[string]any{changed}, []map[string]any{old}, 1, 1); !ambiguous {
 		t.Fatal("rerun must not be attributed to cancel")
 	}
 	other := map[string]any{"id": "two", "status": "running"}
 	changed["attempts"] = 1
-	if _, ambiguous := canceledCandidate([]map[string]any{changed, other}, []map[string]any{old, other}, 1, 2); !ambiguous {
+	if _, ambiguous := action.CanceledCandidate([]map[string]any{changed, other}, []map[string]any{old, other}, 1, 2); !ambiguous {
 		t.Fatal("concurrent actionable jobs must not be attributed to one cancel")
 	}
 }

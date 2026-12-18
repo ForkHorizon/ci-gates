@@ -1,11 +1,11 @@
 // Distinguishes cancellation of queued and claimed jobs.
-package main
+package action
 
 import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
-func cancelledWhileRunning(job map[string]any) bool {
+func CancelledWhileRunning(job map[string]any) bool {
 	return job["report"] != nil || job["stopping"] == "cancel"
 }
 
