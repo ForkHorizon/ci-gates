@@ -1,7 +1,9 @@
 // The parts of the shell lexer that read quoted text, heredoc bodies, backticks and case statements.
 package main
 
-import "strings"
+import (
+	"strings"
+)
 
 // backtick lexes `...` like $( ... ); past maxSubstitutionLevel its text is only an unknown word.
 func (l *shellLexer) backtick() {

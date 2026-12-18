@@ -8,15 +8,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // blockShownDir puts a file where the marker folder belongs, so no marker can be written.
 func blockShownDir(t *testing.T) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(shownDir()), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(core.ShownDir()), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(shownDir(), nil, 0600); err != nil {
+	if err := os.WriteFile(core.ShownDir(), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -57,13 +59,13 @@ func TestUnwritableMarkerShowsOwnerRequestOnce(t *testing.T) {
 
 func TestReadOnlyMarkerFolderDoesNotHideVerdict(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if err := os.MkdirAll(shownDir(), 0700); err != nil {
+	if err := os.MkdirAll(core.ShownDir(), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(shownDir(), 0500); err != nil {
+	if err := os.Chmod(core.ShownDir(), 0500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(shownDir(), 0700) })
+	t.Cleanup(func() { _ = os.Chmod(core.ShownDir(), 0700) })
 	if got := claimVerdict(jobState("FAILED", 5)); got != claimFailed {
 		t.Fatalf("an unwritable marker counted as %d, not claimFailed", got)
 	}
@@ -93,7 +95,7 @@ func TestUnwritableMarkerWaiterLeavesOwnerRequest(t *testing.T) {
 func TestUnwritableMarkerStopSilentWhenWaiterRemovedTarget(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	blockShownDir(t)
-	f := newFakeHook(func(time.Time, int) (verdict, error) {
+	f := newFakeHook(func(time.Time, int) (core.Verdict, error) {
 		if _, err := dropTarget(sid, repoTarget("/r", time.Unix(1_800_000_000, 0))); err != nil { // the waiter shows it
 			t.Error(err)
 		}
@@ -109,7 +111,7 @@ func TestUnwritableMarkerRefreshDuringStopShowsOnceLater(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	blockShownDir(t)
 	refreshed := false
-	f := newFakeHook(func(now time.Time, _ int) (verdict, error) {
+	f := newFakeHook(func(now time.Time, _ int) (core.Verdict, error) {
 		if !refreshed { // gh pr ready records the head again while this stop runs
 			refreshed = true
 			again := repoTarget("/r", now.Add(time.Second))
@@ -149,7 +151,7 @@ func TestWaiterUnwritableMarkerKeepsOwnerApprovedTarget(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	blockShownDir(t)
 	approved := jobState("FAILED", 5)
-	approved.reason, approved.requestID = "owner-approved", 42
+	approved.Reason, approved.RequestID = "owner-approved", 42
 	f := newFakeHook(answerAlways(approved))
 	if code, _ := waiterRun(t, f); code != 0 || len(readSession(sid)) != 1 {
 		t.Fatalf("code=%d session=%+v", code, readSession(sid))
@@ -162,7 +164,7 @@ func TestRestoreDoesNotReshowOwnerRequestWithoutMarker(t *testing.T) {
 	f := newFakeHook(nil)
 	older := repoTarget("/r", f.now().Add(-time.Hour))
 	newer := onBranch(repoTarget("/r", f.now()), "", strings.Repeat("e", 40))
-	f.heads = map[string]verdict{older.Head: jobState("NEEDS-OWNER", 5), newer.Head: {state: "NOT-TRACKED"}}
+	f.heads = map[string]core.Verdict{older.Head: jobState("NEEDS-OWNER", 5), newer.Head: {State: "NOT-TRACKED"}}
 	f.unpushed = map[string]bool{newer.Head: true}
 	sessionWith(t, sid, older)
 	if first, _ := stopOnce(t, f); first == "" {
@@ -187,7 +189,7 @@ func TestOwnerRequestShownWithoutMarkerNotShownAgainOnceWritable(t *testing.T) {
 	if first, _ := stopOnce(t, f); first == "" {
 		t.Fatal("owner request hidden")
 	}
-	if err := os.Remove(shownDir()); err != nil { // the marker folder can be written again
+	if err := os.Remove(core.ShownDir()); err != nil { // the marker folder can be written again
 		t.Fatal(err)
 	}
 	if again, _ := stopOnce(t, f); again != "" {

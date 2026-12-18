@@ -1,5 +1,5 @@
 // Tests the restart lock file.
-package main
+package core
 
 import (
 	"os"
@@ -28,9 +28,9 @@ func TestRestartLockRecognizesLegacyMonotonicMarker(t *testing.T) {
 	if err := os.WriteFile(path, []byte("12345.000000000"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	f, refusal := lockRestart()
+	f, refusal := LockRestart()
 	if f != nil {
-		unlockRestart(f)
+		UnlockRestart(f)
 		t.Fatal("recent legacy restart was allowed")
 	}
 	if refusal == "" {
@@ -40,9 +40,9 @@ func TestRestartLockRecognizesLegacyMonotonicMarker(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	f, refusal = lockRestart()
+	f, refusal = LockRestart()
 	if f == nil || refusal != "" {
 		t.Fatalf("expired legacy marker blocked restart: %s", refusal)
 	}
-	unlockRestart(f)
+	UnlockRestart(f)
 }

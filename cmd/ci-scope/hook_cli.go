@@ -8,6 +8,8 @@ import (
 	"io"
 	"path/filepath"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 const hookUsage = "usage: ci-scope hook {stop|pushed} [--agent claude|codex] [--record-only]"
@@ -27,7 +29,7 @@ func runHook(args []string, stdin io.Reader, out, errOut io.Writer) int {
 		_, _ = fmt.Fprintln(errOut, hookUsage)
 		return 1
 	}
-	if !filepath.IsAbs(homeDir()) { // no home folder: the hooks' files would land in the current directory
+	if !filepath.IsAbs(core.HomeDir()) { // no home folder: the hooks' files would land in the current directory
 		return 0
 	}
 	started := time.Now()
@@ -42,11 +44,11 @@ func runHook(args []string, stdin io.Reader, out, errOut io.Writer) int {
 	if args[0] == "stop" {
 		// Server and git end with the judging budget, counted from the start (a slow stdin uses it up); the file
 		// write follows.
-		ctx, cancel := context.WithDeadline(commandContext, started.Add(stopBudget))
+		ctx, cancel := context.WithDeadline(core.CommandContext, started.Add(stopBudget))
 		defer cancel()
 		return runHookStop(input, liveHookEnv(ctx), out)
 	}
-	ctx, cancel := context.WithTimeout(commandContext, waiterLimit+2*time.Minute)
+	ctx, cancel := context.WithTimeout(core.CommandContext, waiterLimit+2*time.Minute)
 	defer cancel()
 	return runHookPushed(*client, *recordOnly, input, liveHookEnv(ctx), errOut)
 }

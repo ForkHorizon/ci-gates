@@ -1,5 +1,5 @@
 // Redacts sensitive values from diagnostic output.
-package main
+package core
 
 import (
 	"encoding/json"
@@ -25,7 +25,7 @@ var secretSnapshot struct {
 	values []string
 }
 
-func rememberSecrets(secrets []string) func() {
+func RememberSecrets(secrets []string) func() {
 	secretSnapshot.Lock()
 	previous := secretSnapshot.values
 	secretSnapshot.values = append(append([]string{}, previous...), secrets...)
@@ -37,14 +37,14 @@ func rememberSecrets(secrets []string) func() {
 	}
 }
 
-func configuredSecrets() []string {
+func ConfiguredSecrets() []string {
 	s := []string{os.Getenv("CI_SCOPE_CONFIG_TOKEN"), os.Getenv("CI_SCOPE_AGENT_TOKEN")}
 	secretSnapshot.RLock()
 	s = append(s, secretSnapshot.values...)
 	secretSnapshot.RUnlock()
 	if home, e := os.UserHomeDir(); e == nil {
 		if d, _, e := readDevice(filepath.Join(home, ".config/ci-scope/device.json")); e == nil {
-			s = append(s, stringValue(d["token"]), stringValue(d["agentToken"]))
+			s = append(s, StringValue(d["token"]), StringValue(d["agentToken"]))
 		}
 	}
 	return s
@@ -66,21 +66,21 @@ func maskSecrets(text string, secrets []string) string {
 	}
 	return text
 }
-func mustJSON(value any) string {
+func MustJSON(value any) string {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return "{}"
 	}
 	return string(raw)
 }
-func redact(text string, secrets []string) string {
-	return scrubText(text, secrets, "")
+func Redact(text string, secrets []string) string {
+	return ScrubText(text, secrets, "")
 }
 
-func scrubValue(value any, secrets []string, head string) any {
+func ScrubValue(value any, secrets []string, head string) any {
 	switch v := value.(type) {
 	case string:
-		return scrubText(v, secrets, head)
+		return ScrubText(v, secrets, head)
 	case map[string]any:
 		if v == nil {
 			return nil
@@ -88,15 +88,15 @@ func scrubValue(value any, secrets []string, head string) any {
 		clean := make(map[string]any, len(v))
 		for key, item := range v {
 			lower := strings.ToLower(key)
-			cleanKey := scrubText(key, secrets, "")
+			cleanKey := ScrubText(key, secrets, "")
 			if credentialKey.MatchString(lower) {
 				clean[cleanKey] = "[redacted]"
-			} else if key == "id" && validJobIdentity(stringValue(item)) {
-				clean[cleanKey] = scrubInstruction(stringValue(item), secrets)
-			} else if (key == "headSha" || key == "baseSha" || key == "sha") && headPattern.MatchString(stringValue(item)) {
-				clean[cleanKey] = scrubInstruction(stringValue(item), secrets)
+			} else if key == "id" && validJobIdentity(StringValue(item)) {
+				clean[cleanKey] = ScrubInstruction(StringValue(item), secrets)
+			} else if (key == "headSha" || key == "baseSha" || key == "sha") && HeadPattern.MatchString(StringValue(item)) {
+				clean[cleanKey] = ScrubInstruction(StringValue(item), secrets)
 			} else {
-				clean[cleanKey] = scrubValue(item, secrets, head)
+				clean[cleanKey] = ScrubValue(item, secrets, head)
 			}
 		}
 		return clean
@@ -106,13 +106,13 @@ func scrubValue(value any, secrets []string, head string) any {
 		}
 		clean := make([]any, len(v))
 		for i, item := range v {
-			clean[i] = scrubValue(item, secrets, head)
+			clean[i] = ScrubValue(item, secrets, head)
 		}
 		return clean
 	case []string:
 		clean := make([]string, len(v))
 		for i, item := range v {
-			clean[i] = scrubText(item, secrets, head)
+			clean[i] = ScrubText(item, secrets, head)
 		}
 		return clean
 	default:
@@ -130,19 +130,19 @@ func validJobIdentity(id string) bool {
 	}
 	repo, err := url.PathUnescape(parts[0])
 	pr, numberErr := strconv.Atoi(parts[1])
-	return err == nil && numberErr == nil && pr > 0 && repositoryPattern.MatchString(repo) && headPattern.MatchString(parts[2]) && headPattern.MatchString(parts[3])
+	return err == nil && numberErr == nil && pr > 0 && RepositoryPattern.MatchString(repo) && HeadPattern.MatchString(parts[2]) && HeadPattern.MatchString(parts[3])
 }
 
-func scrubInstruction(text string, secrets []string) string {
+func ScrubInstruction(text string, secrets []string) string {
 	text = maskSecrets(text, secrets)
 	// No credential-prefix rule here: it would rewrite a root such as "Basic Projects" into a command that cannot run.
 	return cleanControls(credentialField.ReplaceAllString(text, "${1}[redacted]"))
 }
 
-func scrubText(text string, secrets []string, head string) string {
+func ScrubText(text string, secrets []string, head string) string {
 	text = maskSecrets(text, secrets)
 	const placeholder = "\x00HEAD\x00"
-	if headPattern.MatchString(head) {
+	if HeadPattern.MatchString(head) {
 		text = strings.ReplaceAll(text, head, placeholder)
 	}
 	text = credentialField.ReplaceAllString(text, "${1}[redacted]")
@@ -151,8 +151,8 @@ func scrubText(text string, secrets []string, head string) string {
 }
 
 // redactLog also hides long runs that look random (2+ digits and 4+ letters), except commit SHAs.
-func redactLog(text string, secrets []string) string {
-	return logTokenLike.ReplaceAllStringFunc(redact(text, secrets), redactTokenLike)
+func RedactLog(text string, secrets []string) string {
+	return logTokenLike.ReplaceAllStringFunc(Redact(text, secrets), redactTokenLike)
 }
 
 func redactTokenLike(match string) string {
@@ -181,8 +181,8 @@ func cleanControls(text string) string {
 		return r
 	}, text)
 }
-func oneLine(text string, limit int) string {
-	text = redact(text, configuredSecrets())
+func OneLine(text string, limit int) string {
+	text = Redact(text, ConfiguredSecrets())
 	text = strings.Join(strings.Fields(text), " ")
 	runes := []rune(text)
 	if len(runes) > limit && limit > 0 {

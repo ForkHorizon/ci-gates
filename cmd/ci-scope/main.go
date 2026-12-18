@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 var installMarker = "ci-scope-managed-hook"
-var commandContext = context.Background()
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	commandContext = ctx
+	core.CommandContext = ctx
 	code := run(os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)

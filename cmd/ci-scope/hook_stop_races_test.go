@@ -7,14 +7,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestStopCountsBlockWhenWaiterRestoresMeanwhile(t *testing.T) {
 	f, older, _ := failedPush(t, 10*time.Second)
 	env := f.env()
 	judge := env.state
-	env.state = func(tg target, budget time.Duration) (verdict, error) {
-		if tg.head == older.Head { // the waiter puts the older check back while this stop judges it
+	env.state = func(tg core.Target, budget time.Duration) (core.Verdict, error) {
+		if tg.Head == older.Head { // the waiter puts the older check back while this stop judges it
 			if _, _, err := replaceTarget(sid, readSession(sid)[0], true); err != nil {
 				t.Error(err)
 			}
@@ -44,7 +46,7 @@ func TestTwoBranchesAtOneHeadBlockWithOneMessage(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
 		t.Fatal(err)
 	}
-	if reason := stringValue(reply["reason"]); strings.Count(reason, "still running") != 1 {
+	if reason := core.StringValue(reply["reason"]); strings.Count(reason, "still running") != 1 {
 		t.Fatalf("reason=%q", reason)
 	}
 }
@@ -54,8 +56,8 @@ func TestStopResultNotAppliedToNewerPushMadeMeanwhile(t *testing.T) {
 	env := f.env()
 	judge := env.state
 	newest := onBranch(repoTarget("/repos/CI Scope Swift", f.now().Add(time.Second)), "", strings.Repeat("d", 40))
-	env.state = func(tg target, budget time.Duration) (verdict, error) {
-		if tg.head == older.Head { // a newer push replaces the failed one while this stop judges
+	env.state = func(tg core.Target, budget time.Duration) (core.Verdict, error) {
+		if tg.Head == older.Head { // a newer push replaces the failed one while this stop judges
 			if err := updateSession(sid, func(c []sessionTarget) []sessionTarget { return recordTarget(c, newest) }); err != nil {
 				t.Error(err)
 			}

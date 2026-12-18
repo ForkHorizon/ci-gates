@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // earlierRepo is branchRepo (on feature, with a branch other at main) set up by an earlier command: its reflog
@@ -184,7 +186,7 @@ func TestHeadOnRemoteInSingleBranchClone(t *testing.T) {
 	if pushed, known := headOnRemote(t.Context(), root, runGit(t, root, "rev-parse", "HEAD")); !pushed || !known {
 		t.Fatalf("pushed=%v known=%v", pushed, known)
 	}
-	if pushed := isPushed(target{root: root, head: runGit(t, root, "rev-parse", "HEAD")}); pushed == nil || !*pushed {
+	if pushed := core.IsPushed(core.Target{Root: root, Head: runGit(t, root, "rev-parse", "HEAD")}); pushed == nil || !*pushed {
 		t.Fatal("ci-scope wait disagrees with the hooks in a single-branch clone")
 	}
 	full, _ := pushedRepo(t, t.TempDir(), false) // every branch fetched: an unpushed commit is not on the remote
@@ -204,7 +206,7 @@ func TestIsPushedWithoutOriginOrWithoutRemote(t *testing.T) {
 
 func assertNotPushed(t *testing.T, root, head string) {
 	t.Helper()
-	if pushed := isPushed(target{root: root, head: head}); pushed == nil || *pushed {
+	if pushed := core.IsPushed(core.Target{Root: root, Head: head}); pushed == nil || *pushed {
 		t.Fatalf("isPushed=%v, want false", pushed)
 	}
 	if pushed, known := headOnRemote(t.Context(), root, head); pushed || !known {

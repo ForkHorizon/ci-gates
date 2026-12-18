@@ -3,6 +3,7 @@ package main
 
 import (
 	"cmp"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -195,7 +196,7 @@ func changeDirectory(dir string, args []string) string {
 		}
 	}
 	if len(args) == 0 {
-		return homeDir()
+		return core.HomeDir()
 	}
 	return absoluteDir(dir, args[0])
 }
@@ -284,7 +285,7 @@ func absoluteDir(base, path string) string {
 	case path == "" || path == "-" || len(path) > maxPathLength:
 		return ""
 	case path == "~" || strings.HasPrefix(path, "~/"):
-		dir = filepath.Join(homeDir(), strings.TrimPrefix(path, "~"))
+		dir = filepath.Join(core.HomeDir(), strings.TrimPrefix(path, "~"))
 	case filepath.IsAbs(path):
 		dir = filepath.Clean(path)
 	case base == "":

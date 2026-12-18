@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestWaitDoesNotRestartBefore120Seconds(t *testing.T) {
@@ -15,13 +17,13 @@ func TestWaitDoesNotRestartBefore120Seconds(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	now := start
 	restarts := make(chan struct{}, 10)
-	poll := func(time.Duration) (verdict, map[string]any, error) {
+	poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 		if now.Sub(start) >= 118*time.Second {
-			return verdict{state: "PASSED"}, nil, nil
+			return core.Verdict{State: "PASSED"}, nil, nil
 		}
-		return verdict{state: "AGENT-OFFLINE"}, nil, nil
+		return core.Verdict{State: "AGENT-OFFLINE"}, nil, nil
 	}
-	code := waitLoop(options{timeout: 150, json: true}, target{}, &bytes.Buffer{}, waitServices{
+	code := waitLoop(core.Options{Timeout: 150, JSON: true}, core.Target{}, &bytes.Buffer{}, waitServices{
 		clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }},
 		poll:  poll, restart: func(context.Context) { restarts <- struct{}{} },
 	})
@@ -83,19 +85,19 @@ func TestWaitGraceAtDeadlineAndSlowRecovery(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			start := time.Unix(1_800_000_000, 0)
 			now := start
-			poll := func(time.Duration) (verdict, map[string]any, error) {
+			poll := func(time.Duration) (core.Verdict, map[string]any, error) {
 				if tc.slow {
 					if now.Sub(start) >= 56*time.Second {
 						now = now.Add(4 * time.Second)
-						return verdict{state: "PASSED"}, nil, nil
+						return core.Verdict{State: "PASSED"}, nil, nil
 					}
 					now = now.Add(4 * time.Second)
-					return verdict{}, nil, context.DeadlineExceeded
+					return core.Verdict{}, nil, context.DeadlineExceeded
 				}
-				return verdict{state: "NOT-TRACKED"}, nil, nil
+				return core.Verdict{State: "NOT-TRACKED"}, nil, nil
 			}
 			var out bytes.Buffer
-			code := waitLoop(options{timeout: tc.timeout}, target{}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
+			code := waitLoop(core.Options{Timeout: tc.timeout}, core.Target{}, &out, waitServices{clock: waitClock{now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}, poll: poll, restart: func(context.Context) {}})
 			if code != tc.want {
 				t.Fatalf("exit=%d elapsed=%v output=%q", code, now.Sub(start), out.String())
 			}

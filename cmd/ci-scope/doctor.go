@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 const agentService = "com.forkhorizon.ci-scope.agent"
@@ -22,31 +24,31 @@ var launchAgentCall = launchAgent
 var doctorNow = time.Now
 var doctorPause = doctorSleep
 
-func runDoctor(opts options, out, errOut io.Writer) int {
-	settings, secrets, err := loadSettings()
-	defer rememberSecrets(secrets)()
+func runDoctor(opts core.Options, out, errOut io.Writer) int {
+	settings, secrets, err := core.LoadSettings()
+	defer core.RememberSecrets(secrets)()
 	if err != nil {
-		return setupError(opts, out, err, secrets)
+		return core.SetupError(opts, out, err, secrets)
 	}
-	api := server{base: settings.url, read: settings.readToken, ctx: commandContext}
+	api := core.Server{Base: settings.URL, Read: settings.ReadToken, Ctx: core.CommandContext}
 	return doctor(api, nil, opts, out, secrets)
 }
-func runDoctorForTarget(opts options, t target, api server, out io.Writer, secrets []string) int {
+func runDoctorForTarget(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
 	return doctor(api, &t, opts, out, secrets)
 }
 
-func doctor(api server, t *target, opts options, out io.Writer, secrets []string) int {
-	reply, err := api.fetch(jobsPath, 5*time.Second)
+func doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, secrets []string) int {
+	reply, err := api.Fetch(jobsPath, 5*time.Second)
 	if err != nil {
 		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, "the CI Scope server could not confirm agent contact")
 	}
-	if boolValue(reply["unavailable"]) {
+	if core.BoolValue(reply["unavailable"]) {
 		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, "the CI Scope server job queue is unavailable")
 	}
 	if problem := validHealth(reply); problem != "" {
 		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, problem)
 	}
-	now := intValue(reply["_serverNowMs"])
+	now := core.IntValue(reply["_serverNowMs"])
 	date, hasDate := reply["_date"].(string)
 	if parsed, parseErr := http.ParseTime(date); parseErr == nil {
 		now = parsed.UnixMilli()
@@ -56,69 +58,69 @@ func doctor(api server, t *target, opts options, out io.Writer, secrets []string
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
-	seen := intValue(reply["agentSeenAt"])
+	seen := core.IntValue(reply["agentSeenAt"])
 	installed, state, endpoint := launchAgentCall("print", 2*time.Second)
 	detail := "agentSeenAt: no contact reported"
 	if seen > 0 {
-		detail = "agentSeenAt: " + age(now-seen) + " ago"
+		detail = "agentSeenAt: " + core.Age(now-seen) + " ago"
 	}
 	detail += "; launchd: " + state
 	restartBlocked := false
-	if opts.restartAgent {
+	if opts.RestartAgent {
 		message, blocked := restartDecision(api, agentHealth{seen: seen, now: now, dated: hasDate, installed: installed, endpoint: endpoint})
 		detail += "; " + message
 		restartBlocked = blocked
 	}
 	stateName := "PASSED"
-	if opts.restartAgent && restartBlocked {
+	if opts.RestartAgent && restartBlocked {
 		stateName = "ERROR"
-	} else if (seen == 0 || now-seen > 120000) && !opts.restartAgent {
+	} else if (seen == 0 || now-seen > 120000) && !opts.RestartAgent {
 		stateName = "AGENT-OFFLINE"
 	}
-	return reportDoctor(out, doctorReport{target: t, opts: opts, reply: reply, verdict: verdict{state: stateName, detail: detail, reason: "doctor"}, secrets: secrets})
+	return reportDoctor(out, doctorReport{target: t, opts: opts, reply: reply, verdict: core.Verdict{State: stateName, Detail: detail, Reason: "doctor"}, secrets: secrets})
 }
 
 func doctorUnavailable(out io.Writer, report doctorReport, problem string) int {
 	_, state, _ := launchAgentCall("print", 2*time.Second)
-	report.verdict = verdict{state: "ERROR", detail: problem + "; launchd: " + state, reason: "doctor"}
+	report.verdict = core.Verdict{State: "ERROR", Detail: problem + "; launchd: " + state, Reason: "doctor"}
 	return reportDoctor(out, report)
 }
 
 type doctorReport struct {
-	target  *target
-	opts    options
+	target  *core.Target
+	opts    core.Options
 	reply   map[string]any
-	verdict verdict
+	verdict core.Verdict
 	secrets []string
 }
 
 func reportDoctor(out io.Writer, report doctorReport) int {
 	t, opts, reply, v, secrets := report.target, report.opts, report.reply, report.verdict, report.secrets
-	detail := v.detail
+	detail := v.Detail
 	log := errorLog(secrets)
 	next := "check the agent diagnostics above"
 	command := "ci-scope doctor"
 	if t != nil {
-		command = t.command("doctor")
+		command = t.Command("doctor")
 	}
 	if strings.Contains(detail, "restart requested") {
 		next = "run " + command + " again to check agent contact"
 	}
-	if opts.json {
-		payload := map[string]any{"state": v.state, "exitCode": exitCodes[v.state], "detail": v.detail, "job": nil,
+	if opts.JSON {
+		payload := map[string]any{"state": v.State, "exitCode": core.ExitCodes[v.State], "detail": v.Detail, "job": nil,
 			"sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "stallMs": reply["stallMs"],
 			"ownerRequests": []any{}, "log": log, "next": next}
-		clean := scrubValue(payload, secrets, "").(map[string]any)
-		clean["next"] = scrubInstruction(next, secrets)
-		_, _ = fmt.Fprintln(out, mustJSON(clean))
+		clean := core.ScrubValue(payload, secrets, "").(map[string]any)
+		clean["next"] = core.ScrubInstruction(next, secrets)
+		_, _ = fmt.Fprintln(out, core.MustJSON(clean))
 	} else {
-		_, _ = fmt.Fprintf(out, "CI Scope: %s — %s\n", v.state, redact(detail, secrets))
+		_, _ = fmt.Fprintf(out, "CI Scope: %s — %s\n", v.State, core.Redact(detail, secrets))
 		for _, line := range log {
 			_, _ = fmt.Fprintln(out, line)
 		}
-		_, _ = fmt.Fprintf(out, "next: %s\n", scrubInstruction(next, secrets))
+		_, _ = fmt.Fprintf(out, "next: %s\n", core.ScrubInstruction(next, secrets))
 	}
-	return exitCodes[v.state]
+	return core.ExitCodes[v.State]
 }
 
 func launchAgent(operation string, timeout time.Duration) (bool, string, string) {
@@ -150,17 +152,8 @@ func launchState(out []byte) string {
 	return "installed"
 }
 
-func exactInteger(v any) bool {
-	switch n := v.(type) {
-	case int, int64:
-		return true
-	case float64:
-		return n == float64(int64(n))
-	}
-	return false
-}
 func errorLog(secrets []string) []string {
-	home := homeDir()
+	home := core.HomeDir()
 	path := filepath.Join(home, "Library/Logs/CI-Scope/agent.err.log")
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -193,7 +186,7 @@ func errorLog(secrets []string) []string {
 		lines = lines[len(lines)-20:]
 	}
 	for i := range lines {
-		lines[i] = redactLog(lines[i], secrets)
+		lines[i] = core.RedactLog(lines[i], secrets)
 	}
 	return lines
 }
@@ -204,13 +197,13 @@ type agentHealth struct {
 	endpoint         string
 }
 
-func restartDecision(api server, health agentHealth) (string, bool) {
+func restartDecision(api core.Server, health agentHealth) (string, bool) {
 	switch {
 	case !health.dated:
 		return "the CI Scope server did not supply a valid response time", true
 	case !health.installed:
 		return "the LaunchAgent is not installed or its state could not be read", true
-	case !sameEndpoint(api.base, health.endpoint):
+	case !sameEndpoint(api.Base, health.endpoint):
 		return "the configured CI Scope server does not match the installed LaunchAgent", true
 	case health.seen > 0 && health.now-health.seen <= 120000:
 		return "the agent is alive (heard from within 120s)", true
@@ -228,14 +221,14 @@ func restartDecision(api server, health agentHealth) (string, bool) {
 	return "restart requested", false
 }
 
-func confirmAbsent(api server) string {
+func confirmAbsent(api core.Server) string {
 	until := doctorNow().Add(45 * time.Second)
 	for doctorNow().Before(until) {
-		if !doctorPause(api.ctx, minDuration(pollInterval, until.Sub(doctorNow()))) {
+		if !doctorPause(api.Ctx, core.MinDuration(core.PollInterval, until.Sub(doctorNow()))) {
 			return "restart cancelled"
 		}
-		reply, err := api.fetch(jobsPath, 5*time.Second)
-		if err != nil || boolValue(reply["unavailable"]) || validHealth(reply) != "" {
+		reply, err := api.Fetch(jobsPath, 5*time.Second)
+		if err != nil || core.BoolValue(reply["unavailable"]) || validHealth(reply) != "" {
 			return "the CI Scope server could not confirm agent contact"
 		}
 		if reply["agentSeenAt"] != nil {

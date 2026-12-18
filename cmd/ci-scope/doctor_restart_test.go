@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestEndpointIdentityPreservesEscapedPaths(t *testing.T) {
@@ -48,7 +50,7 @@ func TestDoctorRefusalsNeverKickstart(t *testing.T) {
 				return mode != "uninstalled", "test", ts.URL
 			}
 			var out strings.Builder
-			_ = doctor(server{base: ts.URL}, nil, options{restartAgent: true}, &out, nil)
+			_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 			if restarts != 0 {
 				t.Fatalf("restarts=%d output=%q", restarts, out.String())
 			}
@@ -80,7 +82,7 @@ func TestRestartRefreshesCooldownAtKickstart(t *testing.T) {
 		}
 		return true, "running", ts.URL
 	}
-	ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false)
+	ok, _, _ := safeKickstart(core.Server{Base: ts.URL}, ts.URL, false)
 	if !ok || records < 3 {
 		t.Fatalf("restart=%v records=%d", ok, records)
 	}
@@ -108,7 +110,7 @@ func TestRestartRechecksHealthAfterRecording(t *testing.T) {
 		return true, "running", ts.URL
 	}
 	recordRestartCall = func(f *os.File) error { connected.Store(true); return nil }
-	ok, _, _ := safeKickstart(server{base: ts.URL}, ts.URL, false)
+	ok, _, _ := safeKickstart(core.Server{Base: ts.URL}, ts.URL, false)
 	if ok || kicked {
 		t.Fatal("restarted after agent reconnected during coordination")
 	}

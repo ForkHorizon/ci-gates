@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // hookInput is what both hooks read from the client's JSON on stdin.
@@ -23,9 +25,9 @@ func parseHookInput(raw []byte) (hookInput, bool) {
 	if json.Unmarshal(raw, &data) != nil || data == nil {
 		return hookInput{}, false
 	}
-	input := hookInput{sessionID: stringValue(data["session_id"]), cwd: stringValue(data["cwd"]), toolName: stringValue(data["tool_name"])}
+	input := hookInput{sessionID: core.StringValue(data["session_id"]), cwd: core.StringValue(data["cwd"]), toolName: core.StringValue(data["tool_name"])}
 	tool, _ := data["tool_input"].(map[string]any)
-	input.background = boolValue(tool["run_in_background"])
+	input.background = core.BoolValue(tool["run_in_background"])
 	switch command := tool["command"].(type) {
 	case string:
 		input.command = command
@@ -49,7 +51,7 @@ func argvCommand(argv []any) string {
 		return words[2]
 	}
 	for i, word := range words {
-		words[i] = shellQuote(word)
+		words[i] = core.ShellQuote(word)
 	}
 	return strings.Join(words, " ")
 }
@@ -59,12 +61,12 @@ func hookWakes(client string) bool { return client == "claude" }
 
 // writeStopBlock keeps the agent working: both clients read {"decision":"block","reason":...} from a Stop hook.
 func writeStopBlock(out io.Writer, reason string) {
-	_, _ = fmt.Fprintln(out, mustJSON(map[string]any{"decision": "block", "reason": reason}))
+	_, _ = fmt.Fprintln(out, core.MustJSON(map[string]any{"decision": "block", "reason": reason}))
 }
 
 // writeStopNote lets the turn end with a line for the transcript (Codex needs JSON, not plain text, on stdout).
 func writeStopNote(out io.Writer, note string) {
-	_, _ = fmt.Fprintln(out, mustJSON(map[string]any{"systemMessage": note}))
+	_, _ = fmt.Fprintln(out, core.MustJSON(map[string]any{"systemMessage": note}))
 }
 
 // writeWake hands the verdict to an asyncRewake hook: exit code 2 with the text on stderr wakes the session.

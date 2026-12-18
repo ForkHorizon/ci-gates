@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 type waitClock struct {
@@ -12,6 +14,6 @@ type waitClock struct {
 }
 type waitServices struct {
 	clock   waitClock
-	poll    func(time.Duration) (verdict, map[string]any, error)
+	poll    func(time.Duration) (core.Verdict, map[string]any, error)
 	restart func(context.Context)
 }

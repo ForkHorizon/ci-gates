@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 // The Stop hook's 3 s: 2.5 s to judge the targets (server and git), then at most stopLockWait for the file.
@@ -75,11 +77,11 @@ func judgeStopTarget(st sessionTarget, env hookEnv, deadline time.Time) stopResu
 		return stopResult{keep: true}
 	}
 	switch {
-	case v.state == "NOT-TRACKED":
+	case v.State == "NOT-TRACKED":
 		return notTrackedStop(st, env, deadline)
-	case v.state == "QUEUED" || v.state == "RUNNING" || v.state == "AGENT-OFFLINE" || v.state == "NEEDS-OWNER" && v.requestID == 0:
+	case v.State == "QUEUED" || v.State == "RUNNING" || v.State == "AGENT-OFFLINE" || v.State == "NEEDS-OWNER" && v.RequestID == 0:
 		return boundedBlock(st, stillRunningMessage(st))
-	case v.state == "NEEDS-OWNER" || v.reason == "owner-approved":
+	case v.State == "NEEDS-OWNER" || v.Reason == "owner-approved":
 		// Kept: the check reruns after the approval, and the next stop must see that run with a fresh block count,
 		// whoever showed this verdict (the agent's own wait, the waiter or this hook).
 		if shownOnTarget(v, st) {
@@ -90,12 +92,12 @@ func judgeStopTarget(st sessionTarget, env hookEnv, deadline time.Time) stopResu
 			return stopResult{message: statusText(v, st, env.now()), keep: true, resetBlocks: true}
 		case claimFailed:
 			// No marker: the target remembers it, so a kept target does not show it at every stop.
-			if name, ok := shownMarkerName(v, hookReviewKey); ok {
+			if name, ok := core.ShownMarkerName(v, hookReviewKey); ok {
 				return stopResult{message: statusText(v, st, env.now()), keep: true, resetBlocks: true, needsApply: true, shown: name}
 			}
 		}
 		return stopResult{keep: true, resetBlocks: true}
-	case finalStates[v.state]:
+	case core.FinalStates[v.State]:
 		switch claimVerdict(v) {
 		case claimed: // shown now; a job older than the push keeps the target for a second pull request's job
 			older := olderThanPush(v, st, env.now())

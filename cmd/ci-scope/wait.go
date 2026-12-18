@@ -10,9 +10,10 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
-const pollInterval = 3 * time.Second
 const serverGrace = 60 * time.Second
 const pushGrace = 90 * time.Second
 
@@ -21,7 +22,7 @@ type firstCount struct {
 	elapsed time.Duration
 }
 
-func runWaitLoop(opts options, t target, api server, out io.Writer, secrets []string) int {
+func runWaitLoop(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
 	return runWaitWith(opts, t, api, out, waitClock{now: time.Now, sleep: interruptibleSleep})
 }
 
@@ -30,27 +31,27 @@ func interruptibleSleep(delay time.Duration) {
 	defer timer.Stop()
 	select {
 	case <-timer.C:
-	case <-commandContext.Done():
+	case <-core.CommandContext.Done():
 	}
 }
 
-func runWaitWith(opts options, t target, api server, out io.Writer, timing waitClock) int {
+func runWaitWith(opts core.Options, t core.Target, api core.Server, out io.Writer, timing waitClock) int {
 	clock, sleep := timing.now, timing.sleep
-	pushed := isPushed(t)
+	pushed := core.IsPushed(t)
 	poller := waitPoller{
 		clock: clock, target: t, pushed: pushed,
-		jobs: func(budget time.Duration) (map[string]any, error) { return fetchJobs(api, t, budget) },
+		jobs: func(budget time.Duration) (map[string]any, error) { return core.FetchJobs(api, t, budget) },
 		requests: func(reply map[string]any, budget time.Duration) ([]any, error) {
-			return requestRowsForFailure(reply, t, api, budget)
+			return core.RequestRowsForFailure(reply, t, api, budget)
 		},
 	}
 	var worker restartWorker
 	restart := func(ctx context.Context) {
 		worker.start(ctx, func(ctx context.Context) {
 			bounded := api
-			bounded.ctx = ctx
+			bounded.Ctx = ctx
 			var diagnostics bytes.Buffer
-			_ = doctor(bounded, nil, options{command: "doctor", restartAgent: true}, &diagnostics, configuredSecrets())
+			_ = doctor(bounded, nil, core.Options{Command: "doctor", RestartAgent: true}, &diagnostics, core.ConfiguredSecrets())
 		})
 	}
 	code := waitLoop(opts, t, out, waitServices{clock: waitClock{now: clock, sleep: sleep}, poll: poller.poll, restart: restart})
@@ -65,20 +66,20 @@ type waitTracker struct {
 	lastState, lastActivity, lastProgress string
 	counts                                map[string]firstCount
 	lastReply                             map[string]any
-	lastVerdict                           verdict
+	lastVerdict                           core.Verdict
 	lastLine                              string
 	boundaryProbe                         string
 }
 
-func waitLoop(opts options, t target, out io.Writer, services waitServices) int {
+func waitLoop(opts core.Options, t core.Target, out io.Writer, services waitServices) int {
 	clock := services.clock.now
-	ctx, cancel := context.WithCancel(commandContext)
+	ctx, cancel := context.WithCancel(core.CommandContext)
 	defer cancel()
 	tracker := waitTracker{start: clock(), counts: map[string]firstCount{}}
-	if !opts.waitStarted.IsZero() {
-		tracker.start = opts.waitStarted
+	if !opts.WaitStarted.IsZero() {
+		tracker.start = opts.WaitStarted
 	}
-	deadline := tracker.start.Add(time.Duration(opts.timeout * float64(time.Second)))
+	deadline := tracker.start.Add(time.Duration(opts.Timeout * float64(time.Second)))
 	for clock().Before(deadline) {
 		if ctx.Err() != nil {
 			return finishWait(out, opts, t, &tracker, clock())
@@ -86,33 +87,33 @@ func waitLoop(opts options, t target, out io.Writer, services waitServices) int 
 		started := clock()
 		budget := tracker.pollBudget(deadline, started)
 		if v, done := tracker.graceVerdict(started); done {
-			if tracker.boundaryProbe == v.state {
-				return output(out, v, &t, outputView{reply: tracker.lastReply, now: started.UnixMilli(), json: opts.json})
+			if tracker.boundaryProbe == v.State {
+				return core.Output(out, v, &t, core.OutputView{Reply: tracker.lastReply, Now: started.UnixMilli(), JSON: opts.JSON})
 			}
-			tracker.boundaryProbe = v.state
-			budget = minDuration(5*time.Second, deadline.Sub(started))
+			tracker.boundaryProbe = v.State
+			budget = core.MinDuration(5*time.Second, deadline.Sub(started))
 		}
 		v, reply, err := services.poll(budget)
 		now := clock()
 		if ctx.Err() != nil {
 			return finishWait(out, opts, t, &tracker, now)
 		}
-		if rejectedRequest(err) {
-			return output(out, verdict{state: "ERROR", detail: err.Error(), reason: "auth"}, &t, outputView{reply: reply, now: now.UnixMilli(), json: opts.json})
+		if core.RejectedRequest(err) {
+			return core.Output(out, core.Verdict{State: "ERROR", Detail: err.Error(), Reason: "auth"}, &t, core.OutputView{Reply: reply, Now: now.UnixMilli(), JSON: opts.JSON})
 		}
-		if err != nil || boolValue(reply["unavailable"]) || v.state == "ERROR" && v.reason == "server" {
+		if err != nil || core.BoolValue(reply["unavailable"]) || v.State == "ERROR" && v.Reason == "server" {
 			if v, done := tracker.failedPoll(started, now); done {
-				return output(out, v, &t, outputView{reply: tracker.lastReply, now: now.UnixMilli(), json: opts.json})
+				return core.Output(out, v, &t, core.OutputView{Reply: tracker.lastReply, Now: now.UnixMilli(), JSON: opts.JSON})
 			}
 		} else {
 			tracker.lastReply = reply
 			tracker.boundaryProbe = ""
 			tracker.recoverAgent(v, now, ctx, services.restart)
 			if tracker.observe(v, now, out, opts) {
-				return output(out, v, &t, outputView{reply: reply, now: now.UnixMilli(), json: opts.json})
+				return core.Output(out, v, &t, core.OutputView{Reply: reply, Now: now.UnixMilli(), JSON: opts.JSON})
 			}
 		}
-		delay := minDuration(pollInterval-clock().Sub(started), tracker.pollBudget(deadline, clock()))
+		delay := core.MinDuration(core.PollInterval-clock().Sub(started), tracker.pollBudget(deadline, clock()))
 		if delay > 0 {
 			services.clock.sleep(delay)
 		}
@@ -120,24 +121,24 @@ func waitLoop(opts options, t target, out io.Writer, services waitServices) int 
 	return finishWait(out, opts, t, &tracker, clock())
 }
 
-func finishWait(out io.Writer, opts options, t target, tracker *waitTracker, now time.Time) int {
-	if errors.Is(commandContext.Err(), context.Canceled) {
-		return interruptedWait(out, opts, t, tracker.lastVerdict.job, tracker.lastReply)
+func finishWait(out io.Writer, opts core.Options, t core.Target, tracker *waitTracker, now time.Time) int {
+	if errors.Is(core.CommandContext.Err(), context.Canceled) {
+		return interruptedWait(out, opts, t, tracker.lastVerdict.Job, tracker.lastReply)
 	}
 	if v, done := tracker.graceVerdict(now); done {
-		return output(out, v, &t, outputView{reply: tracker.lastReply, now: now.UnixMilli(), json: opts.json})
+		return core.Output(out, v, &t, core.OutputView{Reply: tracker.lastReply, Now: now.UnixMilli(), JSON: opts.JSON})
 	}
 	return stoppedWait(out, opts, t, tracker.lastVerdict, tracker.lastReply)
 }
 
 // failedPoll records a failed read. A failed final probe ends the wait with the window's verdict (never a second probe).
-func (w *waitTracker) failedPoll(started, now time.Time) (verdict, bool) {
+func (w *waitTracker) failedPoll(started, now time.Time) (core.Verdict, bool) {
 	if w.boundaryProbe != "" {
 		v, _ := w.graceVerdict(now)
 		return v, true
 	}
 	w.noteFailure(started)
-	return verdict{}, false
+	return core.Verdict{}, false
 }
 
 func (w *waitTracker) noteFailure(started time.Time) {
@@ -147,30 +148,30 @@ func (w *waitTracker) noteFailure(started time.Time) {
 	}
 }
 
-func stoppedWait(out io.Writer, opts options, t target, last verdict, reply map[string]any) int {
-	if errors.Is(commandContext.Err(), context.Canceled) {
-		return interruptedWait(out, opts, t, last.job, reply)
+func stoppedWait(out io.Writer, opts core.Options, t core.Target, last core.Verdict, reply map[string]any) int {
+	if errors.Is(core.CommandContext.Err(), context.Canceled) {
+		return interruptedWait(out, opts, t, last.Job, reply)
 	}
-	return output(out, timeoutVerdict(last), &t, outputView{reply: reply, now: time.Now().UnixMilli(), json: opts.json})
+	return core.Output(out, timeoutVerdict(last), &t, core.OutputView{Reply: reply, Now: time.Now().UnixMilli(), JSON: opts.JSON})
 }
 
 // timeoutVerdict keeps the last state seen (exit 3; NEEDS-OWNER 4; ERROR 2 when nothing was read). AGENT-OFFLINE keeps its own next: line, because
 // waiting again cannot help a dead agent; a job that has not appeared yet is reported as QUEUED.
-func timeoutVerdict(last verdict) verdict {
-	v := verdict{state: last.state, detail: "timed out waiting for the check", reason: "timeout", job: last.job, code: 3}
+func timeoutVerdict(last core.Verdict) core.Verdict {
+	v := core.Verdict{State: last.State, Detail: "timed out waiting for the check", Reason: "timeout", Job: last.Job, Code: 3}
 	switch {
-	case last.state == "AGENT-OFFLINE":
-		v.detail, v.reason = last.detail+"; timed out waiting for the check", last.reason
-	case last.state == "":
+	case last.State == "AGENT-OFFLINE":
+		v.Detail, v.Reason = last.Detail+"; timed out waiting for the check", last.Reason
+	case last.State == "":
 		// Nothing was ever read: a server error (exit 2), as the contract maps ERROR.
-		return verdict{state: "ERROR", detail: "timed out before the CI Scope server answered", reason: "server"}
-	case last.state == "NEEDS-OWNER":
+		return core.Verdict{State: "ERROR", Detail: "timed out before the CI Scope server answered", Reason: "server"}
+	case last.State == "NEEDS-OWNER":
 		// The exit code follows the state (4); next: says to wait again until the request id is recorded.
-		v.code = 0
-	case last.state == "NOT-TRACKED":
-		v.state, v.detail, v.job = "QUEUED", "timed out waiting for the job to appear", nil
-	case last.state != "RUNNING":
-		v.state = "QUEUED"
+		v.Code = 0
+	case last.State == "NOT-TRACKED":
+		v.State, v.Detail, v.Job = "QUEUED", "timed out waiting for the job to appear", nil
+	case last.State != "RUNNING":
+		v.State = "QUEUED"
 	}
 	return v
 }
@@ -178,32 +179,32 @@ func timeoutVerdict(last verdict) verdict {
 func (w *waitTracker) pollBudget(deadline, now time.Time) time.Duration {
 	budget := deadline.Sub(now)
 	// A known NOT-TRACKED keeps its 90 s window even while the server fails.
-	if w.lastVerdict.state == "NOT-TRACKED" {
-		budget = minDuration(budget, pushGrace-now.Sub(w.start))
+	if w.lastVerdict.State == "NOT-TRACKED" {
+		budget = core.MinDuration(budget, pushGrace-now.Sub(w.start))
 	}
 	if !w.downSince.IsZero() {
-		budget = minDuration(budget, serverGrace-now.Sub(w.downSince))
+		budget = core.MinDuration(budget, serverGrace-now.Sub(w.downSince))
 	}
 	return budget
 }
 
-func (w *waitTracker) graceVerdict(now time.Time) (verdict, bool) {
-	if w.lastVerdict.state == "NOT-TRACKED" && now.Sub(w.start) >= pushGrace {
+func (w *waitTracker) graceVerdict(now time.Time) (core.Verdict, bool) {
+	if w.lastVerdict.State == "NOT-TRACKED" && now.Sub(w.start) >= pushGrace {
 		return w.lastVerdict, true
 	}
 	if !w.downSince.IsZero() && now.Sub(w.downSince) >= serverGrace {
-		return verdict{state: "ERROR", detail: "the CI Scope server did not answer after 60 seconds", reason: "server"}, true
+		return core.Verdict{State: "ERROR", Detail: "the CI Scope server did not answer after 60 seconds", Reason: "server"}, true
 	}
-	return verdict{}, false
+	return core.Verdict{}, false
 }
 
-func interruptedWait(out io.Writer, opts options, t target, job, reply map[string]any) int {
-	return output(out, verdict{state: "ERROR", detail: "interrupted", reason: "interrupted", code: 130, job: job}, &t, outputView{reply: reply, now: time.Now().UnixMilli(), json: opts.json})
+func interruptedWait(out io.Writer, opts core.Options, t core.Target, job, reply map[string]any) int {
+	return core.Output(out, core.Verdict{State: "ERROR", Detail: "interrupted", Reason: "interrupted", Code: 130, Job: job}, &t, core.OutputView{Reply: reply, Now: time.Now().UnixMilli(), JSON: opts.JSON})
 }
 
-func (w *waitTracker) recoverAgent(v verdict, now time.Time, ctx context.Context, restart func(context.Context)) {
+func (w *waitTracker) recoverAgent(v core.Verdict, now time.Time, ctx context.Context, restart func(context.Context)) {
 	w.downSince = time.Time{}
-	if v.state == "AGENT-OFFLINE" {
+	if v.State == "AGENT-OFFLINE" {
 		if w.offlineSince.IsZero() {
 			w.offlineSince = now
 		}
@@ -216,64 +217,58 @@ func (w *waitTracker) recoverAgent(v verdict, now time.Time, ctx context.Context
 	}
 }
 
-func (w *waitTracker) observe(v verdict, now time.Time, out io.Writer, opts options) bool {
+func (w *waitTracker) observe(v core.Verdict, now time.Time, out io.Writer, opts core.Options) bool {
 	w.lastVerdict = v
 	w.downSince = time.Time{}
-	done := finalStates[v.state] || v.state == "ERROR" || v.state == "NEEDS-OWNER" && v.requestID > 0 ||
-		v.state == "NOT-TRACKED" && (v.reason == "not-pushed" || now.Sub(w.start) >= pushGrace)
-	if !done && !opts.json && v.state != "NOT-TRACKED" {
+	done := core.FinalStates[v.State] || v.State == "ERROR" || v.State == "NEEDS-OWNER" && v.RequestID > 0 ||
+		v.State == "NOT-TRACKED" && (v.Reason == "not-pushed" || now.Sub(w.start) >= pushGrace)
+	if !done && !opts.JSON && v.State != "NOT-TRACKED" {
 		w.progress(v, now, out)
 	}
 	return done
 }
 
-func (w *waitTracker) progress(v verdict, now time.Time, out io.Writer) {
-	activity := stringValue(v.job["activity"])
-	raw, err := json.Marshal(v.job["progress"])
+func (w *waitTracker) progress(v core.Verdict, now time.Time, out io.Writer) {
+	activity := core.StringValue(v.Job["activity"])
+	raw, err := json.Marshal(v.Job["progress"])
 	if err != nil {
 		return
 	}
 	progress := string(raw)
-	if v.state != w.lastState || activity != w.lastActivity || progress != w.lastProgress {
+	if v.State != w.lastState || activity != w.lastActivity || progress != w.lastProgress {
 		var line bytes.Buffer
 		printProgress(&line, v, now.UnixMilli(), now.Sub(w.start), w.counts)
 		if line.String() != w.lastLine {
 			_, _ = out.Write(line.Bytes())
 			w.lastLine = line.String()
 		}
-		w.lastState, w.lastActivity, w.lastProgress = v.state, activity, progress
+		w.lastState, w.lastActivity, w.lastProgress = v.State, activity, progress
 	}
 }
 
-func printProgress(out io.Writer, v verdict, now int64, elapsed time.Duration, first map[string]firstCount) {
-	parts := []string{"CI Scope: " + v.state + " — " + oneLine(redact(v.detail, configuredSecrets()), 400)}
-	if v.job != nil && stringValue(v.job["activity"]) != "" {
-		parts = append(parts, oneLine(stringValue(v.job["activity"]), 240))
+func printProgress(out io.Writer, v core.Verdict, now int64, elapsed time.Duration, first map[string]firstCount) {
+	parts := []string{"CI Scope: " + v.State + " — " + core.OneLine(core.Redact(v.Detail, core.ConfiguredSecrets()), 400)}
+	if v.Job != nil && core.StringValue(v.Job["activity"]) != "" {
+		parts = append(parts, core.OneLine(core.StringValue(v.Job["activity"]), 240))
 	}
-	for index, line := range checkLines(v.job, now) {
+	for index, line := range core.CheckLines(v.Job, now) {
 		line = strings.TrimSpace(line)
-		items, _ := v.job["progress"].([]any)
+		items, _ := v.Job["progress"].([]any)
 		if index < len(items) {
 			if item, ok := items[index].(map[string]any); ok {
-				id := stringValue(item["id"])
+				id := core.StringValue(item["id"])
 				if current, ok := item["current"].(float64); ok && id != "" {
 					seen, exists := first[id]
 					if !exists {
 						first[id] = firstCount{int64(current), elapsed}
 						seen = first[id]
 					}
-					line += fmt.Sprintf(" (was %d, %s ago)", seen.value, age(int64((elapsed-seen.elapsed)/time.Millisecond)))
+					line += fmt.Sprintf(" (was %d, %s ago)", seen.value, core.Age(int64((elapsed-seen.elapsed)/time.Millisecond)))
 				}
 			}
 		}
-		parts = append(parts, redact(line, configuredSecrets()))
+		parts = append(parts, core.Redact(line, core.ConfiguredSecrets()))
 	}
 	_ = elapsed
 	_, _ = io.WriteString(out, strings.Join(parts, " | ")+"\n")
-}
-func minDuration(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
 }

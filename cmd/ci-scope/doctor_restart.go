@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func validHealth(reply map[string]any) string {
@@ -16,7 +18,7 @@ func validHealth(reply map[string]any) string {
 		return "the CI Scope server returned an invalid jobs reply"
 	}
 	seen, exists := reply["agentSeenAt"]
-	if !exists || seen != nil && (!exactInteger(seen) || intValue(seen) <= 0) {
+	if !exists || seen != nil && (!core.ExactInteger(seen) || core.IntValue(seen) <= 0) {
 		return "the CI Scope server returned an invalid agentSeenAt"
 	}
 	return ""
@@ -78,11 +80,11 @@ func sameEndpoint(left, right string) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b) && strings.TrimRight(a.EscapedPath(), "/") == strings.TrimRight(b.EscapedPath(), "/")
 }
 
-func safeKickstart(api server, endpoint string, nullConfirmed bool) (bool, string, string) {
-	if api.ctx != nil && api.ctx.Err() != nil {
+func safeKickstart(api core.Server, endpoint string, nullConfirmed bool) (bool, string, string) {
+	if api.Ctx != nil && api.Ctx.Err() != nil {
 		return false, "restart cancelled", ""
 	}
-	lock, refusal := lockRestart()
+	lock, refusal := core.LockRestart()
 	if refusal != "" {
 		return false, refusal, ""
 	}
@@ -92,18 +94,18 @@ func safeKickstart(api server, endpoint string, nullConfirmed bool) (bool, strin
 		if !kicked {
 			restore()
 		}
-		unlockRestart(lock)
+		core.UnlockRestart(lock)
 	}()
 	if err := recordRestartCall(lock); err != nil {
 		return false, "could not safely coordinate an agent restart", ""
 	}
 	installed, _, loaded := launchAgentCall("print", 2*time.Second)
-	if !installed || !sameEndpoint(api.base, loaded) || !sameEndpoint(api.base, endpoint) {
+	if !installed || !sameEndpoint(api.Base, loaded) || !sameEndpoint(api.Base, endpoint) {
 		return false, "LaunchAgent configuration changed", loaded
 	}
 	checkedAt := time.Now().UnixNano()
-	reply, err := api.fetch(jobsPath, time.Second)
-	if err != nil || boolValue(reply["unavailable"]) || validHealth(reply) != "" {
+	reply, err := api.Fetch(jobsPath, time.Second)
+	if err != nil || core.BoolValue(reply["unavailable"]) || validHealth(reply) != "" {
 		return false, "fresh health check failed", ""
 	}
 	if refusal := aliveAtServerTime(reply); refusal != "" {
@@ -112,7 +114,7 @@ func safeKickstart(api server, endpoint string, nullConfirmed bool) (bool, strin
 	if reply["agentSeenAt"] == nil && !nullConfirmed {
 		return false, "waiting to confirm absent contact", loaded
 	}
-	if api.ctx != nil && api.ctx.Err() != nil {
+	if api.Ctx != nil && api.Ctx.Err() != nil {
 		return false, "restart cancelled", loaded
 	}
 	if err := recordRestartCall(lock); err != nil {
@@ -127,7 +129,7 @@ func safeKickstart(api server, endpoint string, nullConfirmed bool) (bool, strin
 	return ok, message, detail
 }
 
-var recordRestartCall = recordRestart
+var recordRestartCall = core.RecordRestart
 
 // snapshotLock returns a function that puts back the lock's content and modification time: when no kickstart
 // ran, a refusal must not look like a fresh restart (the cooldown falls back to the mtime for odd content).
@@ -136,7 +138,7 @@ func snapshotLock(lock *os.File) func() {
 	n, _ := lock.ReadAt(previous, 0)
 	info, statErr := lock.Stat()
 	return func() {
-		_ = writeLock(lock, previous[:n])
+		_ = core.WriteLock(lock, previous[:n])
 		if statErr == nil {
 			_ = os.Chtimes(lock.Name(), info.ModTime(), info.ModTime())
 		}
@@ -150,7 +152,7 @@ func aliveAtServerTime(reply map[string]any) string {
 	if err != nil {
 		return "the CI Scope server did not supply a valid response time"
 	}
-	if seen := intValue(reply["agentSeenAt"]); seen > 0 && parsed.UnixMilli()-seen <= 120000 {
+	if seen := core.IntValue(reply["agentSeenAt"]); seen > 0 && parsed.UnixMilli()-seen <= 120000 {
 		return "the agent is alive (heard from within 120s)"
 	}
 	return ""

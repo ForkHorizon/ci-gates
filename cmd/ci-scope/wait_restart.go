@@ -1,7 +1,9 @@
 // Joins the background doctor before the wait command exits.
 package main
 
-import "context"
+import (
+	"context"
+)
 
 type restartWorker struct {
 	done chan struct{}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
 
 func TestActionTimeoutSaysItMayHaveBeenApplied(t *testing.T) {
@@ -25,7 +27,7 @@ func TestActionTimeoutSaysItMayHaveBeenApplied(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	var out bytes.Buffer
-	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL, ctx: ctx}, "agent-secret", &out)
+	code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL, Ctx: ctx}, "agent-secret", &out)
 	if code != 2 || !strings.Contains(out.String(), "the rerun may have been applied") || !strings.Contains(out.String(), "next: the CI Scope server did not answer") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
@@ -36,7 +38,7 @@ func TestActionProxyErrorIsAnOutage(t *testing.T) {
 	for _, status := range []int{502, 504} {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
 		var out bytes.Buffer
-		code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent-secret", &out)
+		code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent-secret", &out)
 		ts.Close()
 		text := out.String()
 		if code != 2 || strings.Contains(text, "tell the owner") || !strings.Contains(text, "may have been applied") || !strings.Contains(text, "next: the CI Scope server did not answer") {
@@ -59,7 +61,7 @@ func TestResetAfterActionWasSentMayHaveBeenApplied(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent-secret", &out)
+	code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent-secret", &out)
 	if code != 2 || !strings.Contains(out.String(), "the rerun may have been applied") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
@@ -67,7 +69,7 @@ func TestResetAfterActionWasSentMayHaveBeenApplied(t *testing.T) {
 	base := closed.URL
 	closed.Close()
 	out.Reset()
-	if runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: base}, "agent-secret", &out); !strings.Contains(out.String(), "cannot reach the CI Scope server") {
+	if runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: base}, "agent-secret", &out); !strings.Contains(out.String(), "cannot reach the CI Scope server") {
 		t.Fatalf("closed port: %q", out.String())
 	}
 }
@@ -82,8 +84,8 @@ func TestCancelClaimRaceAndCompletedCancellation(t *testing.T) {
 	after[0]["status"] = "cancelled"
 	after[0]["report"] = map[string]any{"checks": []any{}}
 	reply := map[string]any{"recent": []any{after[0]}}
-	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{}, map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
-	if v.state != "RUNNING" || v.detail != "cancel requested for "+testHead[:7] {
+	v := cancelOutcome(core.Target{Repository: "owner/repo", Head: testHead}, core.Server{}, map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
+	if v.State != "RUNNING" || v.Detail != "cancel requested for "+testHead[:7] {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
@@ -102,9 +104,9 @@ func TestCancelCompletedRunningJobReportsRequest(t *testing.T) {
 		"id": "job", "repository": "owner/repo", "headSha": testHead,
 		"status": "cancelled", "attempts": 1.0, "report": map[string]any{},
 	}}}
-	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{},
+	v := cancelOutcome(core.Target{Repository: "owner/repo", Head: testHead}, core.Server{},
 		map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
-	if v.state != "RUNNING" || v.detail != "cancel requested for "+testHead[:7] {
+	if v.State != "RUNNING" || v.Detail != "cancel requested for "+testHead[:7] {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
@@ -115,9 +117,9 @@ func TestQueuedCancellationAfterLeaseExpiry(t *testing.T) {
 		"id": "job", "repository": "owner/repo", "headSha": testHead,
 		"status": "cancelled", "attempts": 1.0,
 	}}}
-	v := cancelOutcome(target{repository: "owner/repo", head: testHead}, server{},
+	v := cancelOutcome(core.Target{Repository: "owner/repo", Head: testHead}, core.Server{},
 		map[string]any{"cancelled": 1.0, "matched": 1.0}, reply, before)
-	if v.state != "CANCELLED" {
+	if v.State != "CANCELLED" {
 		t.Fatalf("verdict=%#v", v)
 	}
 }
@@ -137,7 +139,7 @@ func TestRefusalStatusSurvivesTruncatedBody(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := runAction(options{command: "rerun"}, target{repository: "owner/repo", head: testHead}, server{base: ts.URL}, "agent", &out)
+	code := runAction(core.Options{Command: "rerun"}, core.Target{Repository: "owner/repo", Head: testHead}, core.Server{Base: ts.URL}, "agent", &out)
 	if code != 5 || !strings.Contains(out.String(), "NOT-TRACKED") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}
