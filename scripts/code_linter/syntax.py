@@ -8,9 +8,9 @@ try:
 except ModuleNotFoundError:  # Python 3.10: report an explicit capability gap.
     tomllib = None
 
-from .model import Issue
-from .gitignore import gitignore_syntax_issues
-from .json_safety import exceeds_json_depth
+from .config.model import Issue
+from .config.gitignore import gitignore_syntax_issues
+from .config.json_safety import exceeds_json_depth
 from .ruby import ruby_syntax_issues
 from .shell import shell_syntax_issues
 from .scanner import CStyleScanState, scan_c_style_line

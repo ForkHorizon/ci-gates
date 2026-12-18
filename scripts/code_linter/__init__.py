@@ -1,4 +1,4 @@
-from .config import (
+from .config.config import (
     DEFAULT_CONFIG,
     DEFAULT_IGNORE,
     LANGUAGE_BY_EXTENSION,
@@ -12,7 +12,7 @@ from .config import (
     language_for_path,
     load_config,
 )
-from .coverage import (
+from .config.coverage import (
     COVERAGE_MODES,
     DEFAULT_COVERAGE_EXCEPTIONS,
     UNSUPPORTED_SURFACE_BY_EXTENSION,
@@ -25,10 +25,10 @@ from .functions import (
     python_function_lengths,
     ruby_function_lengths,
 )
-from .github import escape_github_data, escape_github_property, format_github_command
+from .config.github import escape_github_data, escape_github_property, format_github_command
 from .literals import strip_strings
 from .nesting import check_nesting_depth
-from .paths import (
+from .config.paths import (
     all_repo_paths,
     changed_paths,
     collect_path_inventory,

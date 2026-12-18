@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-config_io = importlib.import_module("code_linter.config_io")
+config_io = importlib.import_module("code_linter.config.config_io")
 code_linter = importlib.import_module("code_linter")
 
 

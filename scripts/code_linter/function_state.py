@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .model import FunctionBlock
+from .config.model import FunctionBlock
 
 
 @dataclass

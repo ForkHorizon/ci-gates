@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from code_linter.paths import candidate_paths
+from code_linter.config.paths import candidate_paths
 
 
 class WorktreePathTests(unittest.TestCase):

@@ -17,7 +17,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import code_linter
 
-config_module = importlib.import_module("code_linter.config")
+config_module = importlib.import_module("code_linter.config.config")
 
 
 class ConfigReadErrorTests(unittest.TestCase):

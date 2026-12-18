@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-paths = importlib.import_module("code_linter.paths")
+paths = importlib.import_module("code_linter.config.paths")
 code_linter = importlib.import_module("code_linter")
 swift_paths = importlib.import_module("swift_quality_support")
 

@@ -9,7 +9,7 @@ SCRIPTS = ROOT / "scripts"
 import sys
 
 sys.path.insert(0, str(SCRIPTS))
-coverage = importlib.import_module("code_linter.coverage")
+coverage = importlib.import_module("code_linter.config.coverage")
 
 
 class ProbeStream:

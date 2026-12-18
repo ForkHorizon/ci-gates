@@ -4,7 +4,7 @@ import re
 import shutil
 import subprocess
 
-from .model import Issue
+from .config.model import Issue
 from .scanner import scan_c_style_lines
 
 SHELL_FUNCTION = re.compile(r"^(?:function\s+)?([A-Za-z_][A-Za-z0-9_-]*)\s*(?:\(\s*\))?\s*\{")

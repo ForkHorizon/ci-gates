@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 
 from .literals import strip_ruby_comment
-from .model import Issue
+from .config.model import Issue
 
 RUBY_BLOCK_START = re.compile(r"^\s*(class|module|if|unless|case|begin|for|while|until)\b|(^|[^A-Za-z0-9_])do\b")
 RUBY_DEF_PATTERN = re.compile(

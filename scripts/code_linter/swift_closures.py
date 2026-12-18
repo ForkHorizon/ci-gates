@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
-from .model import FunctionBlock
+from .config.model import FunctionBlock
 from .signatures import count_params_in_signature, detect_brace_function
 from .swift_syntax import detect_swift, swift_type_declaration_kind
 
