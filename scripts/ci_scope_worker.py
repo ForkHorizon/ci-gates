@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ci_scope_adapters import commands_for
-from ci_scope_models import ResolvedManifest
+from ci_policy.ci_scope_models import ResolvedManifest
 from ci_scope_process import run_process
 
 

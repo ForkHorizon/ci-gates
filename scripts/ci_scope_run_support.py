@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 
-from ci_scope_manifest import resolve_manifest_file
-from ci_scope_models import ResolvedManifest
-from policy_preflight import PolicyError, preflight
+from ci_policy.ci_scope_manifest import resolve_manifest_file
+from ci_policy.ci_scope_models import ResolvedManifest
+from ci_policy.policy_preflight import PolicyError, preflight
 
 
 def prepare_manifest(args) -> tuple[ResolvedManifest, str]:

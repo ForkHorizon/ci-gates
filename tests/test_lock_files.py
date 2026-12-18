@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "protected_files.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "ci_policy" / "protected_files.py"
 SPEC = importlib.util.spec_from_file_location("protected_files", SCRIPT)
 pf = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None

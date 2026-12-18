@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from ci_scope_manifest import ManifestError, canonical_manifest, validate_only
+from ci_policy.ci_scope_manifest import ManifestError, canonical_manifest, validate_only
 
 
 def main(argv: list[str] | None = None) -> int:

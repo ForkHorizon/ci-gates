@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from ci_scope_manifest_fields import EVENTS, ManifestError, _error
-    from ci_scope_models import CheckSpec, ResolvedManifest
+    from ci_policy.ci_scope_manifest_fields import EVENTS, ManifestError, _error
+    from ci_policy.ci_scope_models import CheckSpec, ResolvedManifest
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_manifest by tests and tools.
     from .ci_scope_manifest_fields import EVENTS, ManifestError, _error
     from .ci_scope_models import CheckSpec, ResolvedManifest
@@ -185,4 +185,4 @@ def canonical_manifest(manifest: ResolvedManifest) -> dict[str, Any]:
 if __package__:
     from .ci_scope_manifest_checks import resolve_check as _resolve_check_impl
 else:
-    from ci_scope_manifest_checks import resolve_check as _resolve_check_impl
+    from ci_policy.ci_scope_manifest_checks import resolve_check as _resolve_check_impl

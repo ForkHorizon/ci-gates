@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from ci_scope_check_catalog import CheckDefinition
+    from ci_policy.ci_scope_check_catalog import CheckDefinition
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_manifest_fields by tests and tools.
     from .ci_scope_check_catalog import CheckDefinition
 

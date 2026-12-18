@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.ci_scope_manifest import (
+from scripts.ci_policy.ci_scope_manifest import (
     ManifestError,
     canonical_manifest,
     load_manifest,

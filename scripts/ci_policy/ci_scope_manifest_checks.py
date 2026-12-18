@@ -4,9 +4,9 @@ from pathlib import Path
 from collections.abc import Mapping
 
 try:
-    from ci_scope_check_catalog import CHECK_CATALOG
-    from ci_scope_models import CheckSpec
-    from ci_scope_manifest_fields import (
+    from ci_policy.ci_scope_check_catalog import CHECK_CATALOG
+    from ci_policy.ci_scope_models import CheckSpec
+    from ci_policy.ci_scope_manifest_fields import (
         CHECK_ID,
         EVENTS,
         _check_path,

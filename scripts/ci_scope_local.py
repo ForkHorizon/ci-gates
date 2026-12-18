@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from check_reporting import safe_text, write_result
-from ci_scope_models import ResolvedManifest
+from ci_policy.ci_scope_models import ResolvedManifest
 
 
 def write_compact_result(path, report, manifest: ResolvedManifest, args, timestamps: tuple[datetime, datetime]):

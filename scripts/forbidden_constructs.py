@@ -12,17 +12,17 @@ from pathlib import Path
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
-    from forbidden_rust_attributes import join_attributes
-    from forbidden_rust_rules import RUST_RULES
-    from forbidden_yaml_rules import YAML_RULES
-    from source_comments import split_comments
+    from ci_policy.forbidden_rust_attributes import join_attributes
+    from ci_policy.forbidden_rust_rules import RUST_RULES
+    from ci_policy.forbidden_yaml_rules import YAML_RULES
+    from ci_policy.source_comments import split_comments
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
-    from .forbidden_rust_attributes import join_attributes
-    from .forbidden_rust_rules import RUST_RULES
-    from .forbidden_yaml_rules import YAML_RULES
-    from .source_comments import split_comments
+    from .ci_policy.forbidden_rust_attributes import join_attributes
+    from .ci_policy.forbidden_rust_rules import RUST_RULES
+    from .ci_policy.forbidden_yaml_rules import YAML_RULES
+    from .ci_policy.source_comments import split_comments
 
 
 @dataclass(frozen=True)
