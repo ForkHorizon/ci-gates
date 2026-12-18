@@ -1,5 +1,5 @@
 // Validates agent health and coordinates safe restarts.
-package main
+package doctor
 
 import (
 	"context"

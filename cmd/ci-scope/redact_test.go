@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/doctor"
 )
 
 func TestStatusKeepsLongNamesAndRedactsTokens(t *testing.T) {
@@ -83,7 +84,7 @@ func TestDoctorLogTailMasksConfiguredSecrets(t *testing.T) {
 	if err := os.WriteFile(path, []byte("connect failed with plainsecret42 header\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(errorLog([]string{"plainsecret42"}), "\n"); strings.Contains(got, "plainsecret42") {
+	if got := strings.Join(doctor.ErrorLog([]string{"plainsecret42"}), "\n"); strings.Contains(got, "plainsecret42") {
 		t.Fatalf("configured secret in log tail: %q", got)
 	}
 }
@@ -112,7 +113,7 @@ func TestDoctorLogTailUsesTheBroadRule(t *testing.T) {
 	if err := os.WriteFile(path, []byte("retry with bCYw0nHl4Q8sX2kF9aZt-QDpR1vU7mE3yG6jL5oN0iW\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(errorLog(nil), "\n"); strings.Contains(got, "QDpR1vU7") {
+	if got := strings.Join(doctor.ErrorLog(nil), "\n"); strings.Contains(got, "QDpR1vU7") {
 		t.Fatalf("unknown secret in log tail: %q", got)
 	}
 }
@@ -138,7 +139,7 @@ func TestCredentialLabelsAndStructuredKeys(t *testing.T) {
 func TestDoctorInstructionsMaskConfiguredSecrets(t *testing.T) {
 	var out bytes.Buffer
 	target := core.Target{Flags: []string{"--root", "/tmp/privateValue/checkout"}}
-	reportDoctor(&out, doctorReport{target: &target, verdict: core.Verdict{State: "PASSED", Detail: "restart requested"}, secrets: []string{"privateValue"}})
+	doctor.ReportDoctor(&out, doctor.DoctorReport{Target: &target, Verdict: core.Verdict{State: "PASSED", Detail: "restart requested"}, Secrets: []string{"privateValue"}})
 	if strings.Contains(out.String(), "privateValue") {
 		t.Fatalf("leaked %q", out.String())
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/doctor"
 )
 
 const serverGrace = 60 * time.Second
@@ -51,7 +52,7 @@ func runWaitWith(opts core.Options, t core.Target, api core.Server, out io.Write
 			bounded := api
 			bounded.Ctx = ctx
 			var diagnostics bytes.Buffer
-			_ = doctor(bounded, nil, core.Options{Command: "doctor", RestartAgent: true}, &diagnostics, core.ConfiguredSecrets())
+			_ = doctor.Doctor(bounded, nil, core.Options{Command: "doctor", RestartAgent: true}, &diagnostics, core.ConfiguredSecrets())
 		})
 	}
 	code := waitLoop(opts, t, out, waitServices{clock: waitClock{now: clock, sleep: sleep}, poll: poller.poll, restart: restart})

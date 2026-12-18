@@ -1,5 +1,5 @@
 // Tests when doctor restarts the agent: refusals, endpoint identity and the restart cooldown.
-package main
+package doctor
 
 import (
 	"fmt"
@@ -50,7 +50,7 @@ func TestDoctorRefusalsNeverKickstart(t *testing.T) {
 				return mode != "uninstalled", "test", ts.URL
 			}
 			var out strings.Builder
-			_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
+			_ = Doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 			if restarts != 0 {
 				t.Fatalf("restarts=%d output=%q", restarts, out.String())
 			}
@@ -113,5 +113,19 @@ func TestRestartRechecksHealthAfterRecording(t *testing.T) {
 	ok, _, _ := safeKickstart(core.Server{Base: ts.URL}, ts.URL, false)
 	if ok || kicked {
 		t.Fatal("restarted after agent reconnected during coordination")
+	}
+}
+
+func TestFreshCheckNullContactNeedsTheGraceWait(t *testing.T) {
+	calls := 0
+	got, _ := doctorRestartCount(t, func(now, _ time.Time) (time.Time, string) {
+		calls++
+		if calls == 1 {
+			return now, fmt.Sprintf(`{"recent":[],"agentSeenAt":%d}`, now.Add(-121*time.Second).UnixMilli())
+		}
+		return now, `{"recent":[],"agentSeenAt":null}`
+	})
+	if got != 0 {
+		t.Fatal("kickstart on null contact without the 45 s wait")
 	}
 }

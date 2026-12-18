@@ -10,11 +10,12 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/doctor"
 )
 
 func execute(opts core.Options, out, errOut io.Writer) int {
 	if opts.Command == "doctor" && opts.Root == "" && opts.Repository == "" && opts.Head == "" {
-		return runDoctor(opts, out, errOut)
+		return doctor.RunDoctor(opts, out, errOut)
 	}
 	settings, secrets, err := core.LoadSettings()
 	defer core.RememberSecrets(secrets)()
@@ -39,7 +40,7 @@ func execute(opts core.Options, out, errOut io.Writer) int {
 		return runWait(opts, t, api, out, secrets)
 	}
 	if opts.Command == "doctor" {
-		return runDoctorForTarget(opts, t, api, out, secrets)
+		return doctor.RunDoctorForTarget(opts, t, api, out, secrets)
 	}
 	if opts.Command == "rerun" || opts.Command == "cancel" {
 		return action.RunAction(opts, t, api, settings.AgentToken, out)
