@@ -1,5 +1,5 @@
 // Inspects agent health and controls safe restarts.
-package main
+package doctor
 
 import (
 	"context"
@@ -24,29 +24,29 @@ var launchAgentCall = launchAgent
 var doctorNow = time.Now
 var doctorPause = doctorSleep
 
-func runDoctor(opts core.Options, out, errOut io.Writer) int {
+func RunDoctor(opts core.Options, out, errOut io.Writer) int {
 	settings, secrets, err := core.LoadSettings()
 	defer core.RememberSecrets(secrets)()
 	if err != nil {
 		return core.SetupError(opts, out, err, secrets)
 	}
 	api := core.Server{Base: settings.URL, Read: settings.ReadToken, Ctx: core.CommandContext}
-	return doctor(api, nil, opts, out, secrets)
+	return Doctor(api, nil, opts, out, secrets)
 }
-func runDoctorForTarget(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
-	return doctor(api, &t, opts, out, secrets)
+func RunDoctorForTarget(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
+	return Doctor(api, &t, opts, out, secrets)
 }
 
-func doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, secrets []string) int {
+func Doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, secrets []string) int {
 	reply, err := api.Fetch(jobsPath, 5*time.Second)
 	if err != nil {
-		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, "the CI Scope server could not confirm agent contact")
+		return doctorUnavailable(out, DoctorReport{Target: t, opts: opts, reply: reply, Secrets: secrets}, "the CI Scope server could not confirm agent contact")
 	}
 	if core.BoolValue(reply["unavailable"]) {
-		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, "the CI Scope server job queue is unavailable")
+		return doctorUnavailable(out, DoctorReport{Target: t, opts: opts, reply: reply, Secrets: secrets}, "the CI Scope server job queue is unavailable")
 	}
 	if problem := validHealth(reply); problem != "" {
-		return doctorUnavailable(out, doctorReport{target: t, opts: opts, reply: reply, secrets: secrets}, problem)
+		return doctorUnavailable(out, DoctorReport{Target: t, opts: opts, reply: reply, Secrets: secrets}, problem)
 	}
 	now := core.IntValue(reply["_serverNowMs"])
 	date, hasDate := reply["_date"].(string)
@@ -77,27 +77,27 @@ func doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, s
 	} else if (seen == 0 || now-seen > 120000) && !opts.RestartAgent {
 		stateName = "AGENT-OFFLINE"
 	}
-	return reportDoctor(out, doctorReport{target: t, opts: opts, reply: reply, verdict: core.Verdict{State: stateName, Detail: detail, Reason: "doctor"}, secrets: secrets})
+	return ReportDoctor(out, DoctorReport{Target: t, opts: opts, reply: reply, Verdict: core.Verdict{State: stateName, Detail: detail, Reason: "doctor"}, Secrets: secrets})
 }
 
-func doctorUnavailable(out io.Writer, report doctorReport, problem string) int {
+func doctorUnavailable(out io.Writer, report DoctorReport, problem string) int {
 	_, state, _ := launchAgentCall("print", 2*time.Second)
-	report.verdict = core.Verdict{State: "ERROR", Detail: problem + "; launchd: " + state, Reason: "doctor"}
-	return reportDoctor(out, report)
+	report.Verdict = core.Verdict{State: "ERROR", Detail: problem + "; launchd: " + state, Reason: "doctor"}
+	return ReportDoctor(out, report)
 }
 
-type doctorReport struct {
-	target  *core.Target
+type DoctorReport struct {
+	Target  *core.Target
 	opts    core.Options
 	reply   map[string]any
-	verdict core.Verdict
-	secrets []string
+	Verdict core.Verdict
+	Secrets []string
 }
 
-func reportDoctor(out io.Writer, report doctorReport) int {
-	t, opts, reply, v, secrets := report.target, report.opts, report.reply, report.verdict, report.secrets
+func ReportDoctor(out io.Writer, report DoctorReport) int {
+	t, opts, reply, v, secrets := report.Target, report.opts, report.reply, report.Verdict, report.Secrets
 	detail := v.Detail
-	log := errorLog(secrets)
+	log := ErrorLog(secrets)
 	next := "check the agent diagnostics above"
 	command := "ci-scope doctor"
 	if t != nil {
@@ -152,7 +152,7 @@ func launchState(out []byte) string {
 	return "installed"
 }
 
-func errorLog(secrets []string) []string {
+func ErrorLog(secrets []string) []string {
 	home := core.HomeDir()
 	path := filepath.Join(home, "Library/Logs/CI-Scope/agent.err.log")
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)

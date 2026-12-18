@@ -1,5 +1,5 @@
 // Tests the JSON shape of the doctor command and its local diagnostics.
-package main
+package doctor
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 func TestDoctorJSONIncludesContractFields(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var out bytes.Buffer
-	reportDoctor(&out, doctorReport{opts: core.Options{JSON: true}, verdict: core.Verdict{State: "PASSED"}})
+	ReportDoctor(&out, DoctorReport{opts: core.Options{JSON: true}, Verdict: core.Verdict{State: "PASSED"}})
 	var payload map[string]any
 	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestDoctorStillReportsLocalDiagnosticsWhenServerDown(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{}, &out, nil)
+	code := Doctor(core.Server{Base: ts.URL}, nil, core.Options{}, &out, nil)
 	if code != 2 || !strings.Contains(out.String(), "running") || !strings.Contains(out.String(), "agent.err.log") {
 		t.Fatalf("exit=%d output=%q", code, out.String())
 	}

@@ -1,5 +1,5 @@
 // Tests agent restart safety and LaunchAgent parsing.
-package main
+package doctor
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ func TestDoctorRestartRefusesWhenAgentIsRecent(t *testing.T) {
 	defer func() { testEndpoint = previousEndpoint }()
 	t.Setenv("HOME", t.TempDir())
 	var out bytes.Buffer
-	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
+	code := Doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	if code != 2 || strings.Contains(strings.Join(calls, ","), "kickstart") || !strings.Contains(out.String(), "agent is alive") {
 		t.Fatalf("exit=%d calls=%v output=%q", code, calls, out.String())
 	}
@@ -55,7 +55,7 @@ func TestDoctorRestartNeedsValidHealthReply(t *testing.T) {
 	}))
 	defer ts.Close()
 	var out bytes.Buffer
-	code := doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
+	code := Doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	if code != 2 || strings.Contains(strings.Join(calls, ","), "kickstart") {
 		t.Fatalf("exit=%d calls=%v output=%q", code, calls, out.String())
 	}
@@ -73,7 +73,7 @@ var testEndpoint = "https://ci.example"
 func TestDoctorLogTailRedactsTokensAndHandlesMissingFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	if lines := errorLog(nil); len(lines) != 1 || !strings.Contains(lines[0], "missing") {
+	if lines := ErrorLog(nil); len(lines) != 1 || !strings.Contains(lines[0], "missing") {
 		t.Fatalf("missing log: %v", lines)
 	}
 	path := filepath.Join(home, "Library/Logs/CI-Scope/agent.err.log")
@@ -83,7 +83,7 @@ func TestDoctorLogTailRedactsTokensAndHandlesMissingFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("token: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Join(errorLog(nil), "\n")
+	lines := strings.Join(ErrorLog(nil), "\n")
 	if strings.Contains(lines, "ghp_") || !strings.Contains(lines, "[redacted]") {
 		t.Fatalf("log=%q", lines)
 	}
@@ -142,7 +142,7 @@ func TestDoctorRestartSafetyMatrix(t *testing.T) {
 				return tc.installed, "installed", ts.URL
 			}
 			var out bytes.Buffer
-			_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
+			_ = Doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 			if (restarts == 1) != tc.restart {
 				t.Fatalf("restarts=%d output=%q", restarts, out.String())
 			}
@@ -230,7 +230,7 @@ func doctorRestartCount(t *testing.T, reply func(now, start time.Time) (date tim
 		return true, "running", ts.URL
 	}
 	var out bytes.Buffer
-	_ = doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
+	_ = Doctor(core.Server{Base: ts.URL}, nil, core.Options{RestartAgent: true}, &out, nil)
 	return restarts, out.String()
 }
 
@@ -283,7 +283,7 @@ func TestDoctorRefusesWhenServerPortIsClosed(t *testing.T) {
 		return true, "running", closed
 	}
 	var out bytes.Buffer
-	if code := doctor(core.Server{Base: closed}, nil, core.Options{RestartAgent: true}, &out, nil); code == 0 || kicked || !strings.Contains(out.String(), "could not confirm agent contact") {
+	if code := Doctor(core.Server{Base: closed}, nil, core.Options{RestartAgent: true}, &out, nil); code == 0 || kicked || !strings.Contains(out.String(), "could not confirm agent contact") {
 		t.Fatalf("exit=%d kicked=%v output=%q", code, kicked, out.String())
 	}
 }
