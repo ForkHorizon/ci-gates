@@ -11,10 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 try:
+    from ci_policy.protected_files import content_fingerprint
     from rust_tests import cargo_test_keys, rust_tests, tests_lost
     from test_approvals import ApprovalState, all_approved, change_item, load_approvals
     from test_skips import skip_findings
 except ModuleNotFoundError:
+    from .ci_policy.protected_files import content_fingerprint
     from .rust_tests import cargo_test_keys, rust_tests, tests_lost
     from .test_approvals import ApprovalState, all_approved, change_item, load_approvals
     from .test_skips import skip_findings
@@ -174,11 +176,15 @@ def _runner_finding(
 
 
 def _config_approved(root: Path, revisions: tuple[str, str, str], path: str, state: ApprovalState) -> bool:
-    if path not in state.config_approved:
-        return False
-    git_mode, base, head = revisions
-    now, before = (None, "HEAD") if git_mode == "worktree" else (head, base)
-    return change_item(root, (now, before), "modified", path)["fingerprint"] in state.config_approved[path]
+    """Only an approval of the whole content counts: a protected fingerprint can leave out what changed (a
+    Cargo.toml's covers lint settings only, not [[test]])."""
+    git_mode, _base, head = revisions
+    file = root / path
+    if git_mode == "committed":
+        content = _show(root, head, path)
+    else:
+        content = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else None
+    return content is not None and content_fingerprint(content) in state.config_approved.get(path, ())
 
 
 def _test_edit(

@@ -131,6 +131,13 @@ def fingerprint_file(path: str, content: str) -> str:
     return hashlib.sha256(protected_scope(path, content).encode("utf-8")).hexdigest()
 
 
+def content_fingerprint(content: str) -> str:
+    """The whole file, line endings aside: what an approval of a runner config change is tied to.
+
+    Mirrors CI-Scope-Web `contentFingerprint`."""
+    return hashlib.sha256(re.sub(r"\r\n?", "\n", content).encode("utf-8")).hexdigest()
+
+
 def _matches_expected(path: str, content: str, expected: str) -> bool:
     """Lock files were once fingerprinted whole; a baseline taken then still matches until the owner replaces it."""
     if fingerprint_file(path, content) == expected:

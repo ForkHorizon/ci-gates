@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.ci_policy.protected_files import fingerprint_file
+from scripts.ci_policy.protected_files import content_fingerprint, fingerprint_file
 from scripts.test_approvals import load_approvals
 from scripts.test_approvals import ApprovalState
 from scripts.test_protection import scan_with_approvals
@@ -92,6 +92,30 @@ class ScanApprovalTests(Repo):
         self.assertEqual(
             rules({"conftest.py": {fingerprint_file("conftest.py", "x = 3\n")}}), ["runner-config-changed"]
         )
+
+    def test_a_cargo_test_target_is_cleared_only_by_its_whole_content(self):
+        cargo = '[package]\nname = "x"\nautotests = false\n'
+        hub = cargo + '\n[[test]]\nname = "hub"\npath = "tests/hub.rs"\n'
+        other = cargo + '\n[[test]]\nname = "other"\npath = "tests/other.rs"\n'
+        (self.root / "Cargo.toml").write_text(cargo, encoding="utf-8")
+        git(self.root, "add", "Cargo.toml")
+        git(self.root, "commit", "-q", "-m", "cargo")
+        approved = {TEST: {fingerprint_file(TEST, NEW)}}
+
+        def rules(content, config):
+            (self.root / "Cargo.toml").write_text(content, encoding="utf-8")
+            state = ApprovalState(approved, [], {"Cargo.toml": config})
+            return [f.rule_id for f in scan_with_approvals(self.root, ("worktree", "HEAD~1", "HEAD"), None, state)]
+
+        self.assertEqual(fingerprint_file("Cargo.toml", hub), fingerprint_file("Cargo.toml", cargo))
+        self.assertEqual(rules(hub, {fingerprint_file("Cargo.toml", hub)}), ["test-build-config-changed"])
+        self.assertEqual(rules(hub, {content_fingerprint(hub)}), [])
+        self.assertEqual(rules(other, {content_fingerprint(hub)}), ["test-build-config-changed"])
+
+    def test_content_fingerprint_shares_its_vector_with_the_server(self):
+        vector = "356f51a1b8af9396d50dd6fe08839a42eb86024d37b1fec0012b757c4149446f"
+        self.assertEqual(content_fingerprint('[[test]]\r\nname = "x"\n'), vector)
+        self.assertEqual(content_fingerprint('[[test]]\nname = "x"\n'), vector)
 
     def test_a_missing_approvals_file_means_none(self):
         self.assertEqual(load_approvals(None), {})
