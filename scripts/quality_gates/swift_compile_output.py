@@ -7,9 +7,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from _progress import progress
-from swift_compile_common import escape_github_message, fail, shell_display, truncate
-from swift_compile_model import WarningRecord
-from swift_compile_result import BuildResult, WarningPolicy
+from quality_gates.swift_compile_common import escape_github_message, fail, shell_display, truncate
+from quality_gates.swift_compile_model import WarningRecord
+from quality_gates.swift_compile_result import BuildResult, WarningPolicy
 
 
 def run_and_collect(command: Sequence[str], root: Path, config: dict, policy: WarningPolicy) -> BuildResult:

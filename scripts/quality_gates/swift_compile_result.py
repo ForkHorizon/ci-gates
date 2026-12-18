@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from re import Pattern
 
-from swift_compile_model import WarningRecord
+from quality_gates.swift_compile_model import WarningRecord
 
 
 @dataclass(frozen=True)

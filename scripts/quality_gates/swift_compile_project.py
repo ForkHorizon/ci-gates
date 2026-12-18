@@ -5,8 +5,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from swift_compile_common import fail, require_path, stripped, trimmed_error
-from swift_compile_model import SwiftProject
+from quality_gates.swift_compile_common import fail, require_path, stripped, trimmed_error
+from quality_gates.swift_compile_model import SwiftProject
 
 
 def ensure_developer_dir() -> None:

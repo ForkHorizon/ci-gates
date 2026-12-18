@@ -9,7 +9,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from swift_quality_support import SwiftProject
+from quality_gates.swift_quality_support import SwiftProject
 
 SPEC = importlib.util.spec_from_file_location("swift_compile_gate", ROOT / "scripts" / "swift-compile-gate.py")
 COMPILE = importlib.util.module_from_spec(SPEC)

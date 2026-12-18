@@ -15,16 +15,16 @@ from pathlib import Path
 from re import Pattern
 from collections.abc import Sequence
 
-from swift_compile_common import (
+from quality_gates.swift_compile_common import (
     as_string_list,
     emit_error,
     emit_file_error,
     github_path,
     truncate,
 )
-from swift_compile_output import annotate_critical_warnings, run_and_collect
-from swift_compile_project import detect_project, xcodebuild_base_command
-from swift_compile_result import WarningPolicy
+from quality_gates.swift_compile_output import annotate_critical_warnings, run_and_collect
+from quality_gates.swift_compile_project import detect_project, xcodebuild_base_command
+from quality_gates.swift_compile_result import WarningPolicy
 
 
 DEFAULT_IGNORE = [
