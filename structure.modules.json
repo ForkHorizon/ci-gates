@@ -31,11 +31,7 @@
   "linter-engine": {
    "paths": [
     "scripts/code_linter/__init__.py",
-    "scripts/code_linter/runner",
-    "scripts/code_linter/nesting",
-    "scripts/code_linter/structure",
-    "scripts/code_linter/syntax",
-    "scripts/code_linter/source_validation",
+    "scripts/code_linter/engine",
     "scripts/code-linter.py",
     "scripts/run-parser-mutations.py"
    ],

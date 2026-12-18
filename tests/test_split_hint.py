@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from code_linter.config.config import LIMIT_DEFAULTS
-from code_linter.runner import source_issues
+from code_linter.engine.runner import source_issues
 
 LIMITS = {**LIMIT_DEFAULTS, "max_file_lines": 3}
 

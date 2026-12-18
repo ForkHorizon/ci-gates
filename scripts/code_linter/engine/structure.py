@@ -6,8 +6,8 @@ import re
 import tokenize
 from collections.abc import Sequence
 
-from .config.model import Issue
-from .language.scanner import brace_events, scan_c_style_lines
+from ..config.model import Issue
+from ..language.scanner import brace_events, scan_c_style_lines
 
 DOC_LINE_PREFIXES = ("///", "//!")
 LICENSE_HEADER_SCAN_LINES = 5

@@ -27,7 +27,7 @@ from .declarations.functions import (
 )
 from .config.github import escape_github_data, escape_github_property, format_github_command
 from .language.literals import strip_strings
-from .nesting import check_nesting_depth
+from .engine.nesting import check_nesting_depth
 from .config.paths import (
     all_repo_paths,
     changed_paths,
@@ -37,7 +37,7 @@ from .config.paths import (
     should_ignore,
     to_relative,
 )
-from .runner import (
+from .engine.runner import (
     check_paths,
     escape_github_message,
     limits_for_language,
@@ -48,14 +48,14 @@ from .runner import (
 )
 from .language.scanner import scan_c_style_lines
 from .declarations.signatures import count_params_in_signature, detect_brace_function
-from .structure import (
+from .engine.structure import (
     brace_type_declarations,
     check_comment_blocks,
     check_types_per_file,
     comment_line_flags,
     comment_line_kinds,
 )
-from .syntax import check_syntax
+from .engine.syntax import check_syntax
 
 __all__ = [
     "COVERAGE_MODES",

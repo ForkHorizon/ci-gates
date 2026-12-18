@@ -14,7 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-runner = importlib.import_module("code_linter.runner")
+runner = importlib.import_module("code_linter.engine.runner")
 spec = importlib.util.spec_from_file_location("coverage_enforcement_linter", SCRIPTS / "code-linter.py")
 linter = importlib.util.module_from_spec(spec)
 sys.modules["coverage_enforcement_linter"] = linter

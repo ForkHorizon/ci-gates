@@ -16,7 +16,7 @@ import code_linter.config.paths as linter_paths
 from code_linter.config.coverage import CoverageGap, PathInventory
 from code_linter.config.github import format_github_command
 from code_linter.config.model import Issue
-from code_linter.runner import print_coverage_report
+from code_linter.engine.runner import print_coverage_report
 from _progress import progress
 
 

@@ -17,7 +17,7 @@ sys.modules["linter_security"] = linter
 spec.loader.exec_module(linter)
 
 paths = importlib.import_module("code_linter.config.paths")
-runner = importlib.import_module("code_linter.runner")
+runner = importlib.import_module("code_linter.engine.runner")
 
 
 class SymlinkSafetyTests(unittest.TestCase):
