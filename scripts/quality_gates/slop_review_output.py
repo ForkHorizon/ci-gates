@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 
-from slop_review_policy import CACHE_DIR
+from quality_gates.slop_review_policy import CACHE_DIR
 
 
 def report(findings: list[dict], file_count: int, candidate_count: int) -> None:

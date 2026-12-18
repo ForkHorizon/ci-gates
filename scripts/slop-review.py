@@ -23,8 +23,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from _progress import progress
-from slop_review_output import git, report, write_journal
-from slop_review_policy import (
+from quality_gates.slop_review_output import git, report, write_journal
+from quality_gates.slop_review_policy import (
     DEFAULT_CONFIG,
     FIND_PROMPT,
     FIND_SCHEMA,

@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from swift_quality_support import collect_swift_paths
+from quality_gates.swift_quality_support import collect_swift_paths
 
 
 class SwiftWorktreeTests(unittest.TestCase):

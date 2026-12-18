@@ -15,7 +15,7 @@ from pathlib import Path
 from collections.abc import Sequence
 
 from _progress import progress
-from swift_quality_support import (
+from quality_gates.swift_quality_support import (
     collect_swift_paths,
     detect_project,
     ensure_developer_dir,
