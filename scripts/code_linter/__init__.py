@@ -34,9 +34,9 @@ from .config.paths import (
     collect_path_inventory,
     collect_paths,
     unsupported_surface,
-    should_ignore,
     to_relative,
 )
+from workflow_progress.ignore_patterns import should_ignore
 from .engine.runner import (
     check_paths,
     escape_github_message,

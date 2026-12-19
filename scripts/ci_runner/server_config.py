@@ -132,7 +132,9 @@ def build_check_specs(config: dict, config_dir: Path) -> list[CheckSpec]:
         )
         if rules["params"]["forbidSuppressions"]:
             specs.append(_spec("forbidden-constructs", "forbidden-constructs", params={"mode": "new"}))
-        specs.append(_spec("duplicate-blocks", "duplicate-blocks", params={"mode": "new"}))
+        duplicates_path = config_dir / "duplicate-blocks.json"
+        duplicates_path.write_text(json.dumps({"exclude": list(rules["params"]["ignore"])}) + "\n", encoding="utf-8")
+        specs.append(_spec("duplicate-blocks", "duplicate-blocks", config=str(duplicates_path), params={"mode": "new"}))
         specs.append(_spec("file-roles", "file-roles", params={"mode": "new"}))
     if lanes["agent-guard"]["enabled"]:
         specs.append(_spec("test-protection", "test-protection"))
