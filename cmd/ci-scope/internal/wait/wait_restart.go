@@ -1,5 +1,5 @@
 // Joins the background doctor before the wait command exits.
-package main
+package wait
 
 import (
 	"context"

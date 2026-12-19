@@ -15,6 +15,7 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/doctor"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/wait"
 )
 
 func TestStatusKeepsLongNamesAndRedactsTokens(t *testing.T) {
@@ -222,7 +223,7 @@ func TestProgressAndJSONKeysScrubConfiguredSecrets(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CI_SCOPE_AGENT_TOKEN", "privateValue")
 	var out bytes.Buffer
-	printProgress(&out, core.Verdict{State: "RUNNING", Job: map[string]any{"activity": "privateValue running"}}, 1, 0, map[string]firstCount{})
+	wait.PrintProgress(&out, core.Verdict{State: "RUNNING", Job: map[string]any{"activity": "privateValue running"}}, 1, 0, map[string]wait.FirstCount{})
 	if strings.Contains(out.String(), "privateValue") {
 		t.Fatal("progress exposed token")
 	}

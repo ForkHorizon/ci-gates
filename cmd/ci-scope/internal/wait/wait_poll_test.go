@@ -1,5 +1,5 @@
 // Tests the wait polling loop: clipped lines and the not-tracked boundary probe.
-package main
+package wait
 
 import (
 	"bytes"

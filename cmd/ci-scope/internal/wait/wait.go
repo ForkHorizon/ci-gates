@@ -1,5 +1,5 @@
 // Polls job state with bounded recovery and progress reporting.
-package main
+package wait
 
 import (
 	"bytes"
@@ -18,12 +18,12 @@ import (
 const serverGrace = 60 * time.Second
 const pushGrace = 90 * time.Second
 
-type firstCount struct {
+type FirstCount struct {
 	value   int64
 	elapsed time.Duration
 }
 
-func runWaitLoop(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
+func RunWaitLoop(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
 	return runWaitWith(opts, t, api, out, waitClock{now: time.Now, sleep: interruptibleSleep})
 }
 
@@ -65,7 +65,7 @@ type waitTracker struct {
 	downSince, offlineSince               time.Time
 	restarted                             bool
 	lastState, lastActivity, lastProgress string
-	counts                                map[string]firstCount
+	counts                                map[string]FirstCount
 	lastReply                             map[string]any
 	lastVerdict                           core.Verdict
 	lastLine                              string
@@ -76,7 +76,7 @@ func waitLoop(opts core.Options, t core.Target, out io.Writer, services waitServ
 	clock := services.clock.now
 	ctx, cancel := context.WithCancel(core.CommandContext)
 	defer cancel()
-	tracker := waitTracker{start: clock(), counts: map[string]firstCount{}}
+	tracker := waitTracker{start: clock(), counts: map[string]FirstCount{}}
 	if !opts.WaitStarted.IsZero() {
 		tracker.start = opts.WaitStarted
 	}
@@ -129,7 +129,7 @@ func finishWait(out io.Writer, opts core.Options, t core.Target, tracker *waitTr
 	if v, done := tracker.graceVerdict(now); done {
 		return core.Output(out, v, &t, core.OutputView{Reply: tracker.lastReply, Now: now.UnixMilli(), JSON: opts.JSON})
 	}
-	return stoppedWait(out, opts, t, tracker.lastVerdict, tracker.lastReply)
+	return StoppedWait(out, opts, t, tracker.lastVerdict, tracker.lastReply)
 }
 
 // failedPoll records a failed read. A failed final probe ends the wait with the window's verdict (never a second probe).
@@ -149,16 +149,16 @@ func (w *waitTracker) noteFailure(started time.Time) {
 	}
 }
 
-func stoppedWait(out io.Writer, opts core.Options, t core.Target, last core.Verdict, reply map[string]any) int {
+func StoppedWait(out io.Writer, opts core.Options, t core.Target, last core.Verdict, reply map[string]any) int {
 	if errors.Is(core.CommandContext.Err(), context.Canceled) {
 		return interruptedWait(out, opts, t, last.Job, reply)
 	}
-	return core.Output(out, timeoutVerdict(last), &t, core.OutputView{Reply: reply, Now: time.Now().UnixMilli(), JSON: opts.JSON})
+	return core.Output(out, TimeoutVerdict(last), &t, core.OutputView{Reply: reply, Now: time.Now().UnixMilli(), JSON: opts.JSON})
 }
 
 // timeoutVerdict keeps the last state seen (exit 3; NEEDS-OWNER 4; ERROR 2 when nothing was read). AGENT-OFFLINE keeps its own next: line, because
 // waiting again cannot help a dead agent; a job that has not appeared yet is reported as QUEUED.
-func timeoutVerdict(last core.Verdict) core.Verdict {
+func TimeoutVerdict(last core.Verdict) core.Verdict {
 	v := core.Verdict{State: last.State, Detail: "timed out waiting for the check", Reason: "timeout", Job: last.Job, Code: 3}
 	switch {
 	case last.State == "AGENT-OFFLINE":
@@ -238,7 +238,7 @@ func (w *waitTracker) progress(v core.Verdict, now time.Time, out io.Writer) {
 	progress := string(raw)
 	if v.State != w.lastState || activity != w.lastActivity || progress != w.lastProgress {
 		var line bytes.Buffer
-		printProgress(&line, v, now.UnixMilli(), now.Sub(w.start), w.counts)
+		PrintProgress(&line, v, now.UnixMilli(), now.Sub(w.start), w.counts)
 		if line.String() != w.lastLine {
 			_, _ = out.Write(line.Bytes())
 			w.lastLine = line.String()
@@ -247,7 +247,7 @@ func (w *waitTracker) progress(v core.Verdict, now time.Time, out io.Writer) {
 	}
 }
 
-func printProgress(out io.Writer, v core.Verdict, now int64, elapsed time.Duration, first map[string]firstCount) {
+func PrintProgress(out io.Writer, v core.Verdict, now int64, elapsed time.Duration, first map[string]FirstCount) {
 	parts := []string{"CI Scope: " + v.State + " — " + core.OneLine(core.Redact(v.Detail, core.ConfiguredSecrets()), 400)}
 	if v.Job != nil && core.StringValue(v.Job["activity"]) != "" {
 		parts = append(parts, core.OneLine(core.StringValue(v.Job["activity"]), 240))
@@ -261,7 +261,7 @@ func printProgress(out io.Writer, v core.Verdict, now int64, elapsed time.Durati
 				if current, ok := item["current"].(float64); ok && id != "" {
 					seen, exists := first[id]
 					if !exists {
-						first[id] = firstCount{int64(current), elapsed}
+						first[id] = FirstCount{int64(current), elapsed}
 						seen = first[id]
 					}
 					line += fmt.Sprintf(" (was %d, %s ago)", seen.value, core.Age(int64((elapsed-seen.elapsed)/time.Millisecond)))

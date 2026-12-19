@@ -1,5 +1,5 @@
 // Tests polling and recovery with a simulated clock.
-package main
+package wait
 
 import (
 	"bytes"
@@ -18,6 +18,9 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 )
+
+// testHead is the commit the wait tests ask about; the other packages' tests declare the same value.
+const testHead = "0123456789abcdef0123456789abcdef01234567"
 
 func TestWaitReturnsFinalVerdictWithoutSleeping(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -285,7 +288,7 @@ func TestWaitTimeoutKeepsAgentOfflineAndNotYetTracked(t *testing.T) {
 }
 
 func TestWaitTimeoutDuringOwnerRecordingExitsFour(t *testing.T) {
-	v := timeoutVerdict(core.Verdict{State: "NEEDS-OWNER", Reason: "recording"})
+	v := TimeoutVerdict(core.Verdict{State: "NEEDS-OWNER", Reason: "recording"})
 	var out bytes.Buffer
 	if code := core.Output(&out, v, &core.Target{Repository: "owner/repo", Head: testHead}, core.OutputView{}); code != 4 || !strings.Contains(out.String(), "wait again") {
 		t.Fatalf("exit=%d output=%q", code, out.String())

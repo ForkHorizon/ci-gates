@@ -11,6 +11,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/doctor"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/wait"
 )
 
 func execute(opts core.Options, out, errOut io.Writer) int {
@@ -28,7 +29,7 @@ func execute(opts core.Options, out, errOut io.Writer) int {
 	t, err := core.ResolveTarget(opts)
 	if err != nil {
 		if opts.Command == "wait" && errors.Is(core.CommandContext.Err(), context.Canceled) {
-			return stoppedWait(out, opts, optionTarget(opts), core.Verdict{}, nil)
+			return wait.StoppedWait(out, opts, optionTarget(opts), core.Verdict{}, nil)
 		}
 		if opts.Command == "wait" && core.CommandContext.Err() != nil {
 			err = fmt.Errorf("the wait timed out while reading the checkout")
@@ -63,7 +64,7 @@ func optionTarget(opts core.Options) core.Target {
 }
 
 func runWait(opts core.Options, t core.Target, api core.Server, out io.Writer, secrets []string) int {
-	return runWaitLoop(opts, t, api, out, secrets)
+	return wait.RunWaitLoop(opts, t, api, out, secrets)
 }
 
 // runStatus prints the state of the check once.
