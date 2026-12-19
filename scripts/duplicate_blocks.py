@@ -12,9 +12,11 @@ import sys
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
+    from workflow_progress.ignore_patterns import should_ignore
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
+    from .workflow_progress.ignore_patterns import should_ignore
 
 
 EXTENSIONS = {".py", ".go", ".swift", ".ts", ".tsx", ".js", ".mjs", ".cs"}
@@ -117,10 +119,11 @@ def _merge_matches(matches):
 
 def _source_files(root: Path, excludes: list[str]):
     for directory, names, filenames in os.walk(root):
+        base = Path(directory).relative_to(root)
         names[:] = [
             name
             for name in names
-            if name not in EXCLUDED_PARTS and not any(Path(name).match(pattern) for pattern in excludes)
+            if name not in EXCLUDED_PARTS and not should_ignore((base / name).as_posix(), excludes)
         ]
         for name in filenames:
             path = Path(directory) / name
@@ -130,7 +133,7 @@ def _source_files(root: Path, excludes: list[str]):
                 and ".compiled." not in name
                 and ".generated." not in name
                 and not path.is_symlink()
-                and not any(Path(relative).match(pattern) for pattern in excludes)
+                and not should_ignore(relative, excludes)
             ):
                 yield relative, path
 
