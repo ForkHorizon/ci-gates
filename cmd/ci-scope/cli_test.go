@@ -13,6 +13,7 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/action"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/wait"
 )
 
 func TestTextErrorsEndWithNextLine(t *testing.T) {
@@ -52,7 +53,7 @@ func TestRound12HelpTimeoutAndQuickCancel(t *testing.T) {
 			t.Fatalf("%s: err=%v", arg, err)
 		}
 	}
-	if v := timeoutVerdict(core.Verdict{}); v.State != "ERROR" || v.Code != 0 || core.ExitCodes[v.State] != 2 || v.Reason != "server" {
+	if v := wait.TimeoutVerdict(core.Verdict{}); v.State != "ERROR" || v.Code != 0 || core.ExitCodes[v.State] != 2 || v.Reason != "server" {
 		t.Fatalf("no server answer reported as %#v", v)
 	}
 	job := map[string]any{"id": "job", "status": "cancelled", "report": map[string]any{"status": "cancelled"}}

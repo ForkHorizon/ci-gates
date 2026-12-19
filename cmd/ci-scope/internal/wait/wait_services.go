@@ -1,5 +1,5 @@
 // Holds the polling services and clock used by wait.
-package main
+package wait
 
 import (
 	"context"

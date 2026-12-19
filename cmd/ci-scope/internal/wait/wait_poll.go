@@ -1,5 +1,5 @@
 // Coordinates the jobs and owner-request reads for a wait poll.
-package main
+package wait
 
 import (
 	"time"

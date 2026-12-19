@@ -1,5 +1,5 @@
 // Tests the restart-after-120-seconds guard of the wait command.
-package main
+package wait
 
 import (
 	"bytes"
