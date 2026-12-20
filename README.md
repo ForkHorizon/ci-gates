@@ -238,3 +238,4 @@ change any verdict until the pin is moved. If a rollout misbehaves, move the pin
 back or revert the commit.
 
 bg wake test 2026-12-20 (#0194 release re-test; close unmerged)
+bg wake 2026-12-20 13:36
