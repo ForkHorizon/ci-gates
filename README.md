@@ -240,3 +240,4 @@ codex stop test 2026-12-20 11:16
 codex stop test 2026-12-20 11:29
 wake idle 2026-12-20 11:40
 wake idle 2026-12-20 11:44
+wake busy 2026-12-20 11:49
