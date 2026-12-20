@@ -40,7 +40,7 @@ func runHookPushed(client string, recordOnly bool, input hookInput, env hookEnv,
 	background = background || input.background
 	for _, dir := range dirs {
 		if st, ok := pushTarget(dir, named[dir], since); ok {
-			st.PushedAt, st.Background = env.now().UnixMilli(), background
+			st.PushedAt, st.Background, st.BackgroundOutput = env.now().UnixMilli(), background, input.backgroundOutput
 			if updateSession(input.sessionID, func(current []sessionTarget) []sessionTarget { return recordTarget(current, st) }) == nil {
 				last = &st
 			}
@@ -103,6 +103,7 @@ func recordTarget(current []sessionTarget, st sessionTarget) []sessionTarget {
 			continue
 		}
 		if t.Head == st.Head {
+			// BackgroundOutput stays the new push's own: another command's end says nothing of this push.
 			st.Blocks, st.Shown, st.Background, st.Previous = t.Blocks, t.Shown, st.Background || t.Background, t.Previous
 		} else {
 			old := t // with its own previous ones: two failed pushes in a row must not lose the check before them
@@ -186,8 +187,12 @@ func afterNotTracked(session string, st sessionTarget, env hookEnv, now time.Tim
 	if !ok { // gone during the poll: the Stop hook may have put back the check this head replaced
 		return followTarget(session, st)
 	}
-	expired := now.Sub(time.UnixMilli(current.PushedAt)) >= notTrackedGrace
-	if !expired && background {
+	running, ended := backgroundPush(current, now)
+	if running { // the client's background command is still pushing: the remote refs say nothing yet
+		return st, true
+	}
+	expired := now.Sub(pushWindowStart(current, ended)) >= notTrackedGrace
+	if !expired && background && ended.IsZero() {
 		return st, true
 	}
 	pushed, known := env.pushed(current.RepositoryRoot, current.Head)

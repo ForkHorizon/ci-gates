@@ -115,11 +115,17 @@ func judgeStopTarget(st sessionTarget, env hookEnv, deadline time.Time) stopResu
 // notTrackedStop: no job yet. Within 90 s of a push that is on the remote (or may still be landing) it blocks;
 // a head not on the remote goes, and the target it replaced comes back and is judged in this same stop.
 func notTrackedStop(st sessionTarget, env hookEnv, deadline time.Time) stopResult {
-	expired := env.now().Sub(time.UnixMilli(st.PushedAt)) >= notTrackedGrace
+	running, ended := backgroundPush(st, env.now())
+	if running { // the client starts a new turn when its background push ends, and the waiter wakes the session
+		return stopResult{keep: true}
+	}
+	expired := env.now().Sub(pushWindowStart(st, ended)) >= notTrackedGrace
 	if expired && st.Previous == nil {
 		return stopResult{drop: true}
 	}
-	if !expired && st.Background { // the push may still be running: the 90 s window decides, not the remote refs
+	// The push may still be running: the 90 s window decides, not the remote refs. A client background command
+	// that has ended has finished its push, so the remote refs decide.
+	if !expired && st.Background && ended.IsZero() {
 		return boundedBlock(st, notRegisteredMessage(st))
 	}
 	pushed, known := env.pushed(st.RepositoryRoot, st.Head)
