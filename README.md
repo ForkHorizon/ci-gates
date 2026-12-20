@@ -236,3 +236,4 @@ back or revert the commit.
 
 <!-- hook session test: throwaway, do not merge -->
 <!-- push-ref fix live check -->
+codex stop test 2026-12-20 11:16
