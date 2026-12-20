@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
@@ -14,6 +15,8 @@ import (
 type hookInput struct {
 	sessionID, cwd, toolName, command string
 	background                        bool // Claude Code's run_in_background: the command may still be running
+	// backgroundOutput is the output file of a command Claude Code moved to the background after its timeout.
+	backgroundOutput string
 }
 
 var hookClients = map[string]bool{"claude": true, "codex": true}
@@ -28,6 +31,14 @@ func parseHookInput(raw []byte) (hookInput, bool) {
 	input := hookInput{sessionID: core.StringValue(data["session_id"]), cwd: core.StringValue(data["cwd"]), toolName: core.StringValue(data["tool_name"])}
 	tool, _ := data["tool_input"].(map[string]any)
 	input.background = core.BoolValue(tool["run_in_background"])
+	// A Bash command Claude Code runs in the background (its timeout, run_in_background, Ctrl+B): the result names
+	// the task and its output file.
+	if response, _ := data["tool_response"].(map[string]any); core.StringValue(response["backgroundTaskId"]) != "" {
+		input.background = true
+		if path := core.StringValue(response["backgroundOutputPath"]); filepath.IsAbs(path) {
+			input.backgroundOutput = path
+		}
+	}
 	switch command := tool["command"].(type) {
 	case string:
 		input.command = command

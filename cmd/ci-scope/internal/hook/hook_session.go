@@ -28,6 +28,9 @@ type sessionTarget struct {
 	Shown          string `json:"shown,omitempty"`      // marker name of an owner request shown with no marker written
 	Background     bool   `json:"background,omitempty"` // pushed in the background: may land after the hook ran
 	Branch         string `json:"branch,omitempty"`     // local branch pushed (the one the push named, else HEAD's); "" detached
+	// BackgroundOutput is the client's output file of the background command that pushed (Claude Code's Bash
+	// timeout): the push may still be running until the client appends its exit line.
+	BackgroundOutput string `json:"backgroundOutput,omitempty"`
 	// Previous is the target this one replaced: back in place if this head turns out not to be on the remote
 	// (a failed push of a newer commit must not erase the check still running for the older one).
 	Previous *sessionTarget `json:"previous,omitempty"`

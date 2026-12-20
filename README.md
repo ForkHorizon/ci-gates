@@ -182,10 +182,13 @@ background waiter claims a verdict a moment before the agent's own `wait` return
 pause makes this rare). The marker is per machine, not per session: `ci-scope status` in another session also
 silences the hooks for that verdict. The waiter claims a verdict before Claude Code delivers its wake: where
 `asyncRewake` is not delivered, that verdict is seen only through the agent's own `ci-scope wait` or `status`. A
-marker that cannot be written (no space, permissions) shows the verdict once rather than hiding it. A push sent to
-the background (`&`, or Claude Code's `run_in_background`) is not judged "not on the remote", by the waiter or the
-Stop hook, before its 90 s window ends; one that takes longer than 90 s is dropped, and its verdict comes only from
-the agent's own `wait`. One waiter per branch: a second pull request from the same head keeps the first waiter,
+marker that cannot be written (no space, permissions) shows the verdict once rather than hiding it. A push that
+Claude Code runs in the background (its Bash timeout, `run_in_background`, Ctrl+B) is followed through the
+client's output file: until its last line is `[exited with code N]` or `[killed]` (at most 55 minutes) the waiter
+keeps waiting and the Stop hook keeps the check without blocking (Claude Code starts a new turn when the command
+ends); after that the 90 s window counts from its end and the remote decides. A push sent to the background with
+`&` is not judged "not on the remote" before its 90 s window ends; one that takes longer than 90 s is dropped, and
+its verdict comes only from the agent's own `wait`. One waiter per branch: a second pull request from the same head keeps the first waiter,
 which ends 55 minutes after its own push; after that only the Stop hook covers the new job. `gh pr create|ready`
 that names another pull request, branch or repository (a number, URL, `--head`, `-R`) is not recorded; the `git
 push` before it is. A push of only tags (`--tags`, `tag v1`, `refs/tags/...` with no destination or to

@@ -159,6 +159,8 @@ func claimVerdict(v core.Verdict) claimResult {
 // olderThanPush: the job was created before the push was recorded, which is within its 90 s window. It may be the
 // push's own (the hook records the push when the whole command ends) or an earlier push's: a second pull request
 // from the same commit then brings a new job, so a shown verdict of such a job keeps the target for the window.
+// The window counts from the hook, also for a background push: its own job may predate the hook ("git push &&
+// make test" moved to the background after the push landed), and that verdict must not wait for the command.
 func olderThanPush(v core.Verdict, st sessionTarget, now time.Time) bool {
 	created := core.IntValue(v.Job["createdAt"])
 	return created > 0 && created < st.PushedAt && now.Sub(time.UnixMilli(st.PushedAt)) < notTrackedGrace
