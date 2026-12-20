@@ -238,3 +238,4 @@ back or revert the commit.
 <!-- push-ref fix live check -->
 codex stop test 2026-12-20 11:16
 codex stop test 2026-12-20 11:29
+wake idle 2026-12-20 11:40
