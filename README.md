@@ -236,3 +236,5 @@ counted nothing), a red run only raises it. The agent shows `tests 120/458 · co
 The agent pins a full commit SHA of this repository, so a push here does not
 change any verdict until the pin is moved. If a rollout misbehaves, move the pin
 back or revert the commit.
+
+bg wake test 2026-12-20 (#0194 release re-test; close unmerged)
