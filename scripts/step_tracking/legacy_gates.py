@@ -1,19 +1,15 @@
-"""Find GitHub Actions gates a project kept after moving to CI Scope."""
+"""Find GitHub Actions workflow files: CI Scope is the only check, so a project must not have any."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-# The GitHub Actions gates CI Scope replaced: reusable ci-gates workflows and the old "CI Scope / Checks" workflow.
-LEGACY_GATE_MARKERS = ("ForkHorizon/ci-gates/.github/workflows/", "ci-scope-unified")
-
 
 def legacy_gate_workflows(root: Path) -> list[str]:
-    """Workflow files that still run an old gate next to the CI Scope check."""
+    """Every *.yml or *.yaml directly in .github/workflows, whatever it contains (the content is never read)."""
     workflows = root / ".github/workflows"
-    files = sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]) if workflows.is_dir() else []
-    return [
-        f".github/workflows/{file.name}"
-        for file in files
-        if any(marker in file.read_text(encoding="utf-8", errors="replace") for marker in LEGACY_GATE_MARKERS)
-    ]
+    # Any case and any file type: on a case-insensitive disk a tracked ci.yml can lie there as CI.YML, or be hidden by
+    # a folder of the same name, so a folder named like a workflow counts too.
+    patterns = ("*.[yY][mM][lL]", "*.[yY][aA][mM][lL]")
+    files = [file for pattern in patterns for file in workflows.glob(pattern)] if workflows.is_dir() else []
+    return sorted(f".github/workflows/{file.name}" for file in files)

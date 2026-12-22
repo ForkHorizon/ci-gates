@@ -28,6 +28,10 @@ class ForbiddenConstructTests(unittest.TestCase):
         own = "jobs:\n  a:\n    runs-on: [self-hosted, macOS, ARM64, ci-scope]\n"
         self.assertEqual(scan_text(own, ".yml", {3}), [])
 
+    def test_hosted_runner_message_says_to_remove_the_workflow(self):
+        messages = [v.message for v in scan_text("runs-on: ubuntu-24.04\n", ".yml", {1})]
+        self.assertEqual(messages, ["GitHub Actions is not used: CI Scope is the only check; remove this workflow"])
+
     def test_workflow_comments_and_suppressions_with_a_reason_are_respected(self):
         commented = "# runs-on: ubuntu-latest was the old runner\n"
         self.assertEqual(scan_text(commented, ".yml", {1}), [])

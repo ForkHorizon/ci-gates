@@ -1,9 +1,9 @@
-# GitHub Actions workflows: every job runs on the self-hosted Mac, never on a GitHub-hosted runner.
+# GitHub Actions is not used: CI Scope is the only check, so a workflow file must be removed.
 YAML_RULES = [
     (
         "no-hosted-runner",
         r"^[^#]*\b(?:ubuntu|macos|windows)-(?:latest|\d[\w.]*)\b",
-        "GitHub-hosted runner: use runs-on: [self-hosted, macOS, ARM64, ci-scope]",
+        "GitHub Actions is not used: CI Scope is the only check; remove this workflow",
     ),
     (
         "no-pull-request-target",
