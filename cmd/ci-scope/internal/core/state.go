@@ -14,6 +14,8 @@ type Verdict struct {
 	Job                   map[string]any
 	RequestID             int64
 	requests              []any
+	blockers              []string // failed checks an owner's approval cannot clear
+	unsure                string   // a check whose detail hides findings, so the approval may not be enough
 }
 
 var ExitCodes = map[string]int{"PASSED": 0, "FAILED": 1, "ENVIRONMENT-ERROR": 1, "CANCELLED": 1, "REJECTED": 1, "REVIEW": 1, "ERROR": 2, "QUEUED": 3, "RUNNING": 3, "AGENT-OFFLINE": 3, "NEEDS-OWNER": 4, "NOT-TRACKED": 5, "INCOMPLETE": 6}
@@ -119,18 +121,27 @@ func failedVerdict(job, report map[string]any, now int64, requests []any) Verdic
 		short = short[:7]
 	}
 	checks, _ := report["checks"].([]any)
-	failed := []string{}
-	gated := false
+	failed, blockers := []string{}, []string{}
+	gated, unsure, asked := false, "", protectedDetail(checks)
 	for _, v := range checks {
 		c, ok := v.(map[string]any)
 		if !ok {
 			continue
 		}
-		if c["status"] == "failed" {
-			id := StringValue(c["id"])
+		id := StringValue(c["id"])
+		switch c["status"] {
+		case "failed":
 			failed = append(failed, id)
-			if id == "protected-files" || strings.Contains(StringValue(c["detail"]), "runner-config-changed") || strings.Contains(StringValue(c["detail"]), "test-build-config-changed") {
-				gated = true
+			text := StringValue(c["detail"])
+			gated = gated || id == "protected-files" || ownerRule(text)
+			if !ownerClears(id, text, asked) {
+				blockers = append(blockers, OneLine(id, 80))
+			} else if moreFindings.MatchString(text) {
+				unsure = OneLine(id, 80) + " has findings not shown here, which the approval may not clear"
+			}
+		case "skipped": // a required check that did not run fails the job too
+			if BoolValue(c["required"]) {
+				blockers = append(blockers, OneLine(id, 80))
 			}
 		}
 	}
@@ -147,71 +158,7 @@ func failedVerdict(job, report map[string]any, now int64, requests []any) Verdic
 		}
 		detail += ": " + summary
 	}
-	return ownerVerdict(job, report, now, requests, failureInfo{detail: detail, short: short, gated: gated})
-}
-
-type failureInfo struct {
-	detail, short string
-	gated         bool
-}
-
-func ownerVerdict(job, report map[string]any, now int64, requests []any, info failureInfo) Verdict {
-	detail, short, gated := info.detail, info.short, info.gated
-	mine := []any{}
-	for _, row := range requests {
-		item, ok := row.(map[string]any)
-		if ok && item["kind"] == "protected" && StringValue(item["headSha"]) == StringValue(job["headSha"]) &&
-			ExactInteger(item["pullRequest"]) && ExactInteger(job["pullRequest"]) && IntValue(item["pullRequest"]) == IntValue(job["pullRequest"]) {
-			mine = append(mine, item)
-		}
-	}
-	var pending map[string]any
-	for _, row := range mine {
-		item := row.(map[string]any)
-		if item["status"] == "pending" && IntValue(item["id"]) > IntValue(pending["id"]) {
-			pending = item
-		}
-	}
-	if pending != nil {
-		id := IntValue(pending["id"])
-		return Verdict{State: "NEEDS-OWNER", Detail: fmt.Sprintf("owner request #%d is pending for %s", id, short), RequestID: id, Job: job, requests: mine}
-	}
-	if !gated {
-		return Verdict{State: "FAILED", Detail: detail, Job: job, requests: mine}
-	}
-	var decided map[string]any
-	for _, row := range mine {
-		item := row.(map[string]any)
-		status := item["status"]
-		if status == "approved" || status == "applied" || status == "rejected" {
-			if decided == nil || IntValue(item["id"]) > IntValue(decided["id"]) {
-				decided = item
-			}
-		}
-	}
-	if decided != nil {
-		v := decidedVerdict(job, report, decided, detail)
-		v.requests = mine
-		return v
-	}
-	completed := IntValue(report["completedAt"])
-	if completed > 0 && now-completed < 60000 {
-		return Verdict{State: "NEEDS-OWNER", Detail: "the owner request is being recorded", Reason: "recording", Job: job, requests: mine}
-	}
-	return Verdict{State: "FAILED", Detail: detail, Reason: "owner-gated", Job: job, requests: mine}
-}
-
-func decidedVerdict(job, report, decided map[string]any, detail string) Verdict {
-	v := Verdict{State: "FAILED", Detail: detail, Reason: "owner-gated", RequestID: IntValue(decided["id"]), Job: job}
-	if decided["status"] == "rejected" {
-		v.Reason = "owner-rejected"
-		return v
-	}
-	completed, decidedAt, updated := IntValue(report["completedAt"]), IntValue(decided["decidedAt"]), IntValue(job["updatedAt"])
-	if completed > 0 && decidedAt > 0 && completed < decidedAt && (updated == 0 || updated < decidedAt) {
-		v.Reason = "owner-approved"
-	}
-	return v
+	return ownerVerdict(job, report, now, requests, failureInfo{detail: detail, short: short, gated: gated, blockers: blockers, unsure: unsure})
 }
 
 func runningCheck(job map[string]any) map[string]any {

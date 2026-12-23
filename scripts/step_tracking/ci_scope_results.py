@@ -53,12 +53,12 @@ def tests_passed(done: int, expected: int, skipped: int = 0) -> str:
 tests_passed.__test__ = False  # imported into a test module it is not a test: pytest collects names starting "test"
 
 
-def check_result(check_id: str, outcome: int, output: str, tests: tuple[int, ...] = (0, 0)) -> dict:
+def check_result(check_id: str, outcome: int, output: str, tests: tuple[int, ...] = (0, 0), gate: str = "") -> dict:
     """The result item for one check. A pass says how many tests ran; a failure carries a digest line, or a cleaned
-    excerpt when no format matched."""
+    excerpt when no format matched. `gate`: the check's type when a gate's own script wrote it."""
     if outcome == 0:
         return {"id": check_id, "status": "passed", "detail": tests_passed(*tests)}
-    found = digest(output)
+    found = digest(output, gate)
     if found.structured:
         return {"id": check_id, "status": "failed", "detail": found.line()}
     # Unstructured: `excerpt` is for an optional model step on the agent and never leaves the agent's machine.

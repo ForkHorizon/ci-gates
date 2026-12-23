@@ -94,7 +94,11 @@ func nextLine(v Verdict, t Target, now int64, home string) string {
 		return wait
 	case "NEEDS-OWNER":
 		if v.RequestID > 0 {
-			return fmt.Sprintf("tell the owner to approve request #%d in the Inbox; after approval the check reruns, then %s", v.RequestID, wait)
+			unsure := ""
+			if v.unsure != "" {
+				unsure = " (" + v.unsure + ")"
+			}
+			return fmt.Sprintf("tell the owner to approve request #%d in the Inbox%s; after approval the check reruns, then %s", v.RequestID, unsure, wait)
 		}
 		return "the owner request is being recorded; run " + t.Command("status") + " again"
 	case "NOT-TRACKED":
@@ -191,16 +195,22 @@ func CheckLines(job map[string]any, now int64) []string {
 }
 
 func failedNext(v Verdict, t Target, rerun, home string) string {
+	first, also := "", ""
+	if len(v.blockers) > 0 {
+		also = " and fix " + strings.Join(v.blockers, ", ")
+	}
 	switch v.Reason {
+	case "fix-first":
+		first = v.fixFirstText() + ": "
 	case "owner-approved":
 		return fmt.Sprintf("the owner approved request #%d but the check did not rerun: %s", v.RequestID, rerun)
 	case "owner-rejected":
-		return fmt.Sprintf("the owner rejected request #%d: remove that change with a new commit", v.RequestID)
+		return fmt.Sprintf("the owner rejected request #%d: remove that change%s with a new commit", v.RequestID, also)
 	case "owner-gated":
 		if v.RequestID > 0 {
 			return fmt.Sprintf("the check failed again after the owner approved request #%d: read the detail above, fix, commit, push", v.RequestID)
 		}
-		return "a protected file or the test runner's config changed and no owner request is open for it: remove that change with a new commit and push"
+		return "a protected file or the test runner's config changed and no owner request is open for it: remove that change" + also + " with a new commit and push"
 	}
 	hooks := os.Getenv("CI_SCOPE_HOOKS_DIR")
 	if hooks == "" {
@@ -224,7 +234,7 @@ func failedNext(v Verdict, t Target, rerun, home string) string {
 		}
 		command += " " + ShellQuote(t.Flags[i])
 	}
-	return "the detail above is clipped to 240 characters; for the full output run " + command + " --json, fix, commit, push"
+	return first + "the detail above is clipped to 240 characters; for the full output run " + command + " --json, fix, commit, push"
 }
 
 func SetupError(opts Options, out io.Writer, err error, secrets []string) int {

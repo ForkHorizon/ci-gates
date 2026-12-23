@@ -14,7 +14,7 @@ from pathlib import Path
 try:
     from step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from step_tracking.command_output import check_env
-    from ci_runner.ci_scope_adapters import commands_for, skip_reason
+    from ci_runner.ci_scope_adapters import GATE_SCRIPTS, commands_for, skip_reason
     from ci_agent.ci_scope_agent_target import git, repository_slug
     from step_tracking.cargo_test_total import listed_total
     from step_tracking.remembered_total import remember_total, remembered_total
@@ -27,10 +27,11 @@ try:
     from ci_runner.server_config import build_check_specs
     from step_tracking.step_counter import StepCounter
     from step_tracking.step_plan import ACTIVE, StepPlan, check_steps
+    from workflow_progress.failure_digest import OWNER_RULES, digest
 except ModuleNotFoundError:
     from .step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from .step_tracking.command_output import check_env
-    from .ci_runner.ci_scope_adapters import commands_for, skip_reason
+    from .ci_runner.ci_scope_adapters import GATE_SCRIPTS, commands_for, skip_reason
     from .ci_agent.ci_scope_agent_target import git, repository_slug
     from .step_tracking.cargo_test_total import listed_total
     from .step_tracking.remembered_total import remember_total, remembered_total
@@ -43,6 +44,7 @@ except ModuleNotFoundError:
     from .ci_runner.server_config import build_check_specs
     from .step_tracking.step_counter import StepCounter
     from .step_tracking.step_plan import ACTIVE, StepPlan, check_steps
+    from .workflow_progress.failure_digest import OWNER_RULES, digest
 
 __all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
     "MAX_RAW_DETAIL",
@@ -184,12 +186,8 @@ def _ask_owner(server: Server, repository: str, request_file: Path, result: dict
 
 
 def _only_runner_config(output: str) -> bool:
-    rules = [
-        line.split()[2]
-        for line in output.splitlines()
-        if len(line.split()) > 2 and line.split()[1] in {"high", "medium"}
-    ]
-    return bool(rules) and all(rule in {"runner-config-changed", "test-build-config-changed"} for rule in rules)
+    found = digest(output, "test-protection")
+    return found.structured and not found.unread and all(item.rule in OWNER_RULES for item in found.findings)
 
 
 def _run_spec(spec, commands: list[list[str]], root: Path, runner: Runner, plan: StepPlan | None = None) -> dict:
@@ -221,10 +219,11 @@ def _run_commands(spec, commands: list[list[str]], root: Path, runner: Runner, p
         if code != 0:
             outcome, detail = code, output
             break
-    result = check_result(spec.id, outcome, detail, (done, expected, skipped))
+    gate = spec.type if outcome == 1 and spec.type in GATE_SCRIPTS else ""  # 2 is an error of the script itself
+    result = check_result(spec.id, outcome, detail, (done, expected, skipped), gate)
     if not outcome and not done and spec.type in TEST_CHECKS:
         result["detail"] = COUNT_UNKNOWN  # a pass that cannot show its tests must not look like one that can
-    if outcome and spec.type == "test-protection" and _only_runner_config(detail):
+    if gate == "test-protection" and _only_runner_config(detail):
         result["deferred"] = True  # the PR gate blocks it; a local hook must not stop the commit before
     return result
 
