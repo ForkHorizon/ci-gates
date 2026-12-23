@@ -92,17 +92,20 @@ def _python_pytest(check: CheckSpec, root: Path) -> list[list[str]]:
     return [["python3", "-m", "pytest", "tests", "-q"]]
 
 
+# Check types that run one of the gates' own scripts: it prints one finding per line (failure_digest reads them).
+GATE_SCRIPTS = {
+    "forbidden-constructs": "forbidden_constructs.py",
+    "duplicate-blocks": "duplicate_blocks.py",
+    "file-roles": "file_roles.py",
+    "agent-docs-stable": "agent_docs_stable.py",
+    "test-protection": "test_protection.py",
+}
+
+
 def _shape_checks(check: CheckSpec, root: Path, gates: Path, revisions: tuple[str, str], event: str) -> list[list[str]]:
-    script = {
-        "forbidden-constructs": "forbidden_constructs.py",
-        "duplicate-blocks": "duplicate_blocks.py",
-        "file-roles": "file_roles.py",
-        "agent-docs-stable": "agent_docs_stable.py",
-        "test-protection": "test_protection.py",
-    }[check.type]
     command = [
         sys.executable,
-        str(gates / f"scripts/{script}"),
+        str(gates / f"scripts/{GATE_SCRIPTS[check.type]}"),
         "--root",
         str(root),
         "--mode",
@@ -275,13 +278,7 @@ def commands_for(
         commands = _python_quality(check, root, gates)
     elif check.type == "python-pytest":
         commands = _python_pytest(check, root)
-    elif check.type in {
-        "forbidden-constructs",
-        "duplicate-blocks",
-        "file-roles",
-        "agent-docs-stable",
-        "test-protection",
-    }:
+    elif check.type in GATE_SCRIPTS:
         commands = _shape_checks(check, root, gates, revisions, event)
     elif check.type == "web-quality":
         commands = _web_quality(check, root)
