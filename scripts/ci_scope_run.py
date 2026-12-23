@@ -248,7 +248,7 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
     ]
     legacy = legacy_gate_workflows(root)
     if legacy:  # only reported when found, so clean projects see no extra item
-        detail = "remove " + ", ".join(legacy) + " (old gate: CI Scope runs these checks now)"
+        detail = "remove " + ", ".join(legacy) + " (GitHub Actions is not used: CI Scope is the only check)"
         results.append({"id": "legacy-gates", "status": "failed", "detail": detail})
     base, head = request.revisions or (git(root, "merge-base", "HEAD", "origin/main") or "HEAD", "HEAD")
     with tempfile.TemporaryDirectory(prefix="ci-scope-config-") as directory:
