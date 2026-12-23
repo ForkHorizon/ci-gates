@@ -141,6 +141,9 @@ hooks only after you trust them in `/hooks`.
 | `NOT-TRACKED` | 5 |
 | `INCOMPLETE` | 6 |
 
+`NEEDS-OWNER` means the owner's approval is all that is known to be missing. When a check that approval cannot clear has failed
+too (a workflow file, a test), the state is `FAILED` and the `next:` line names the check to fix first.
+
 `wait` polls every 3 seconds and prints changes to progress. Give the Bash tool a timeout of 600000 ms
 when running it. It reports a final verdict within 5 seconds when server reads are prompt; slow server
 responses can extend that time. A wait that times out exits 3. Use `--json` to receive one object at the end
