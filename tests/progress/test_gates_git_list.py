@@ -38,6 +38,7 @@ class GitListCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
         env.start()
+        os.environ["CI_SCOPE_ACTIVITY"] = "0"  # the agent sets 1: progress lines would be read as findings
         self.addCleanup(env.stop)
         self.root = Path(tmp.name).resolve() / "repo"
         self.root.mkdir()
