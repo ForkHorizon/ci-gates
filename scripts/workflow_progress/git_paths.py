@@ -3,7 +3,9 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Iterable, Set
+import unicodedata
+from collections.abc import Callable, Iterable, Set
+from functools import cache
 from pathlib import Path
 
 
@@ -29,7 +31,40 @@ def repo_files(root: Path, listing: Path | str | None = None) -> list[str]:
     output = Path(listing).read_bytes() if listing else list_git_files(root)
     if listing and not output.endswith(b"\0"):
         raise RuntimeError(f"the file list {listing} is empty or cut short")
-    return sorted(set(split_git_paths(output)))  # set: git lists a file in a merge conflict once per side
+    names, spelled = set(split_git_paths(output)), disk_spelling(root)
+    # One name per file: the Mac's disk ignores letter case and Unicode form, so git can list one file twice. The name
+    # on the disk wins, else the last one: git writes files in list order, so the text on the disk is that one's.
+    one_each = {spelled(name): name for name in sorted(names, key=lambda name: (name == spelled(name), name))}
+    return sorted(one_each.values())
+
+
+def disk_spelling(root: Path) -> Callable[[str], str]:
+    """How the disk spells a listed path, folders included; a path that is not on the disk stays as it is.
+
+    Rules about folder and file names go by this spelling: git may say build/ for the folder Build/."""
+
+    def fold(name: str) -> str:
+        return unicodedata.normalize("NFD", unicodedata.normalize("NFD", name).casefold())
+
+    @cache
+    def entries(folder: str) -> set[str]:
+        try:
+            return set(os.listdir(root / folder))
+        except OSError:  # deleted, or not a folder any more
+            return set()
+
+    @cache
+    def folded(folder: str) -> dict[str, str]:
+        return {fold(name): name for name in entries(folder)}
+
+    @cache
+    def spelled(path: str) -> str:
+        parent, _, name = path.rpartition("/")
+        folder = spelled(parent) if parent else ""
+        name = name if name in entries(folder) else folded(folder).get(fold(name), name)
+        return f"{folder}/{name}" if folder else name
+
+    return spelled
 
 
 def is_regular_file(root: Path, name: str) -> bool:
@@ -40,10 +75,11 @@ def is_regular_file(root: Path, name: str) -> bool:
 
 def source_files(root: Path, names: Iterable[str], suffixes: Set[str], excluded: Set[str]) -> list[str]:
     """The listed regular files with one of the suffixes that are not below a folder with an excluded name."""
+    spelled = disk_spelling(root)
     return [
         name
         for name in names
-        if (path := Path(name)).suffix.lower() in suffixes
+        if (path := Path(spelled(name))).suffix.lower() in suffixes
         and excluded.isdisjoint(path.parts[:-1])
         and is_regular_file(root, name)
     ]

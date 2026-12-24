@@ -11,12 +11,12 @@ import sys
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
-    from workflow_progress.git_paths import repo_files, source_files
+    from workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from workflow_progress.ignore_patterns import should_ignore
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
-    from .workflow_progress.git_paths import repo_files, source_files
+    from .workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from .workflow_progress.ignore_patterns import should_ignore
 
 
@@ -120,28 +120,14 @@ def _merge_matches(matches):
 
 
 def _files(root: Path, listing: Path | None, excludes: list[str]) -> list[str]:
+    spelled = disk_spelling(root)
     return [
         name
         for name in source_files(root, repo_files(root, listing), EXTENSIONS, EXCLUDED_PARTS)
-        if ".compiled." not in (path := Path(name)).name
+        if ".compiled." not in (path := Path(spelled(name))).name
         and ".generated." not in path.name
         and not any(should_ignore(part.as_posix(), excludes) for part in [path, *path.parents][:-1])  # all but "."
     ]
-
-
-def _one_name_each(root: Path, files: dict[str, list[str]], added: dict[str, set[int]]) -> dict[str, list[str]]:
-    """git can list one file as Foo.py and foo.py on a disk that ignores case: it is not a copy of itself.
-
-    A name with added lines stays, and gets the added lines of the others: the text on the disk can be any one's."""
-    names: dict[tuple[int, int], str] = {}
-    repeated = set()
-    for name in sorted(files, key=lambda item: not added.get(item)):
-        info = (root / name).stat()
-        kept = names.setdefault((info.st_dev, info.st_ino), name)
-        if kept != name and info.st_nlink == 1:  # more links: really two files
-            added[kept] = added.get(kept, set()) | added.get(name, set())
-            repeated.add(name)
-    return {name: lines for name, lines in files.items() if name not in repeated}
 
 
 def check(root: Path, request: CheckOptions):
@@ -170,7 +156,7 @@ def check(root: Path, request: CheckOptions):
         if request.mode == "new"
         else {path: set(range(1, len(lines) + 1)) for path, lines in files.items()}
     )
-    return find_duplicates(_one_name_each(root, files, additions), additions, min_lines)
+    return find_duplicates(files, additions, min_lines)
 
 
 def main(argv=None) -> int:

@@ -70,6 +70,12 @@ class GoModulesFromGitTests(unittest.TestCase):
         (self.root / "app/go.mod").rename(self.root / "app/GO.MOD")
         self.assertEqual(self.modules(files=str(self.listing)), ["app"])
 
+    def test_folder_names_go_by_the_disk(self):
+        self.write("Build/go.mod")
+        if (self.root / "build").exists():  # a disk that ignores case
+            self.listing.write_bytes(b"app/go.mod\0build/go.mod\0")
+            self.assertEqual(self.modules(files=str(self.listing)), ["app", "Build"])
+
     def test_a_git_failure_is_one_failed_check_of_the_manifest_runner(self):
         (self.root / ".git/index").write_bytes(b"not an index")
         spec = SimpleNamespace(

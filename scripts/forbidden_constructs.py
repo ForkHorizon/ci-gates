@@ -11,7 +11,7 @@ from pathlib import Path
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
-    from workflow_progress.git_paths import repo_files, source_files
+    from workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from ci_policy.forbidden_rust_attributes import join_attributes
     from ci_policy.forbidden_rust_rules import RUST_RULES
     from ci_policy.forbidden_yaml_rules import YAML_RULES
@@ -19,7 +19,7 @@ try:
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
-    from .workflow_progress.git_paths import repo_files, source_files
+    from .workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from .ci_policy.forbidden_rust_attributes import join_attributes
     from .ci_policy.forbidden_rust_rules import RUST_RULES
     from .ci_policy.forbidden_yaml_rules import YAML_RULES
@@ -255,10 +255,10 @@ def check(root: Path, options: ScanOptions) -> list[Violation]:
     names = repo_files(root, options.files)
     if options.mode == "new":
         names = [name for name in names if additions.get(name)]
-    results = []
+    results, spelled = [], disk_spelling(root)
     for relative in each("scan", source_files(root, names, SUPPORTED, EXCLUDED_PARTS)):
         path = root / relative
-        if any(Path(relative).match(pattern) for pattern in excludes):
+        if any(Path(spelled(relative)).match(pattern) for pattern in excludes):
             continue
         selected = additions.get(relative, set())
         if path.stat().st_size > MAX_SCAN_BYTES:

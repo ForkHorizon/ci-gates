@@ -176,6 +176,15 @@ class GatesGitListTests(GitListCase):
             self.assertEqual(len(paths), 3)
             self.commit()
 
+    def test_changed_and_new_files_are_printed_in_one_order(self):
+        for name in ("a/x.ts", "c/x.ts"):
+            self.write(name, "run()\n")
+        self.commit()
+        for folder in ("a", "b", "c"):  # git prints the untracked b/ first
+            self.bad("forbidden", folder)
+        self.run_gate("forbidden")
+        self.assertEqual([line[0] for line in self.output.splitlines()], ["a", "b", "c"])
+
     def test_not_a_git_repository_is_an_error(self):
         with tempfile.TemporaryDirectory() as plain:
             for gate in GATES:

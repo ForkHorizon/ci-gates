@@ -10,11 +10,11 @@ from pathlib import Path
 try:
     from ci_policy.ci_scope_manifest import ManifestError
     from ci_policy.ci_scope_models import CheckSpec
-    from workflow_progress.git_paths import repo_files
+    from workflow_progress.git_paths import disk_spelling, repo_files
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_adapters by tools.
     from ..ci_policy.ci_scope_manifest import ManifestError
     from ..ci_policy.ci_scope_models import CheckSpec
-    from ..workflow_progress.git_paths import repo_files
+    from ..workflow_progress.git_paths import disk_spelling, repo_files
 
 
 DEFAULT_AI_MODEL = "qwen3-coder:30b-a3b-q4_K_M"
@@ -134,7 +134,7 @@ _GO_SKIP_DIRS = {"vendor", "node_modules", "DerivedData", "build", "dist", "targ
 
 def _go_modules(root: Path, workdir: Path, names: list[str]) -> list[Path]:
     """Directories holding a listed go.mod, relative to workdir; hidden and dependency directories are skipped."""
-    names = names if workdir.is_dir() else []
+    names = map(disk_spelling(root), names if workdir.is_dir() else [])
     # lower() and samefile(): the Mac's disk ignores letter case, and a workdir can be a symlink
     mods = [root / name for name in names if Path(name).name.lower() == "go.mod" and (root / name).is_file()]
     modules = [mod.parent.relative_to(top) for mod in mods for top in mod.parents if top.samefile(workdir)]
