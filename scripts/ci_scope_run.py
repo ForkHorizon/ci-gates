@@ -28,6 +28,7 @@ try:
     from step_tracking.step_counter import StepCounter
     from step_tracking.step_plan import ACTIVE, StepPlan, check_steps
     from workflow_progress.failure_digest import OWNER_RULES, digest
+    from workflow_progress.git_paths import split_git_paths
 except ModuleNotFoundError:
     from .step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from .step_tracking.command_output import check_env
@@ -45,6 +46,7 @@ except ModuleNotFoundError:
     from .step_tracking.step_counter import StepCounter
     from .step_tracking.step_plan import ACTIVE, StepPlan, check_steps
     from .workflow_progress.failure_digest import OWNER_RULES, digest
+    from .workflow_progress.git_paths import split_git_paths
 
 __all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
     "MAX_RAW_DETAIL",
@@ -79,8 +81,11 @@ class RunRequest:
 
 
 def observed_files(root: Path, patterns: list[str], baseline: dict[str, str]) -> dict[str, str | None]:
-    listed = git(root, "ls-files", "-co", "--exclude-standard").splitlines()
-    paths = set(select_protected_paths(listed, patterns)) | set(baseline)
+    # -z: without it git quotes a non-ASCII name, which then matches no pattern. Not through git(): it strips the output.
+    listed = subprocess.run(
+        ["git", "ls-files", "-coz", "--exclude-standard"], cwd=root, capture_output=True, check=False
+    )
+    paths = set(select_protected_paths(split_git_paths(listed.stdout), patterns)) | set(baseline)
     result: dict[str, str | None] = {}
     for path in sorted(paths):
         file = root / path
