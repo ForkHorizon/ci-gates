@@ -129,6 +129,17 @@ def _files(root: Path, listing: Path | None, excludes: list[str]) -> list[str]:
     ]
 
 
+def _one_name_each(root: Path, files: dict[str, list[str]], added: dict[str, set[int]]) -> dict[str, list[str]]:
+    """git can list one file as Foo.py and foo.py on a disk that ignores case: it is not a copy of itself."""
+    seen, repeated = set(), set()
+    for name in sorted(files, key=lambda item: not added.get(item)):  # the name with added lines stays
+        info = (root / name).stat()
+        if info.st_nlink == 1 and (info.st_dev, info.st_ino) in seen:  # more links: really two files
+            repeated.add(name)
+        seen.add((info.st_dev, info.st_ino))
+    return {name: lines for name, lines in files.items() if name not in repeated}
+
+
 def check(root: Path, request: CheckOptions):
     root = root.resolve()
     options = (
@@ -155,7 +166,7 @@ def check(root: Path, request: CheckOptions):
         if request.mode == "new"
         else {path: set(range(1, len(lines) + 1)) for path, lines in files.items()}
     )
-    return find_duplicates(files, additions, min_lines)
+    return find_duplicates(_one_name_each(root, files, additions), additions, min_lines)
 
 
 def main(argv=None) -> int:

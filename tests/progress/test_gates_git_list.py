@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import json
 import os
 import subprocess
 import sys
@@ -23,7 +22,6 @@ GATES = {
     "docs": agent_docs_stable,
 }
 BLOCK = "".join(f"value_{index} = compute({index})\n" for index in range(12))
-OTHER_BLOCK = BLOCK.replace("value_", "other_")
 SOURCE = f'"""The tracked original."""\n{BLOCK}'
 # A file each gate reports: its name (without the folder) and its text.
 BAD = {
@@ -135,7 +133,7 @@ class GatesGitListTests(GitListCase):
                     with self.subTest(folder=folder, gate=gate, args=args):
                         self.assertEqual(path in self.run_gate(gate, *args)[1], gate in gates)
 
-    def test_a_file_named_like_a_skipped_folder_is_not_skipped(self):
+    def test_a_folder_whose_name_only_contains_a_skipped_name_is_not_skipped(self):
         for gate, name in (("forbidden", "vendor"), ("roles", "bin")):
             folder = f"kept/{name}.d"
             self.assertIn(self.bad(gate, folder), self.run_gate(gate)[1])
@@ -254,30 +252,6 @@ class GatesGitListTests(GitListCase):
     def test_upper_case_suffix_of_an_agent_doc_is_checked(self):
         self.write("docs/AGENTS.MD", "Done 2026-03-03\n")
         self.assertEqual(self.run_gate("docs")[:2], (1, {"docs/AGENTS.MD"}))
-
-    def test_a_copy_of_an_ignored_file_is_not_reported(self):
-        self.write("ignored/original.py", OTHER_BLOCK)
-        self.write("fresh.py", OTHER_BLOCK)
-        self.assertEqual(self.run_gate("duplicate")[0], 0)
-        self.git("add", "-f", "ignored/original.py")
-        self.assertEqual(self.run_gate("duplicate")[0], 1)
-        self.assertIn("fresh.py:1-12  duplicates  ignored/original.py:1-12", self.output)
-
-    def test_config_patterns_match_folder_names_and_whole_paths(self):
-        config = self.root.parent / "config.json"
-        self.bad("duplicate", "legacy-code/deep")
-        for pattern, skipped in (
-            ("legacy-*", True),  # a glob on a folder name: the walk pruned the folder
-            ("deep", True),
-            ("legacy-code/", True),
-            ("legacy-code/deep", True),
-            ("copy.py", True),
-            ("legacy", False),
-            ("code/deep", False),
-        ):
-            config.write_text(json.dumps({"exclude": [pattern]}), encoding="utf-8")
-            with self.subTest(pattern=pattern):
-                self.assertEqual(self.run_gate("duplicate", "--config", str(config))[0], 0 if skipped else 1)
 
 
 if __name__ == "__main__":

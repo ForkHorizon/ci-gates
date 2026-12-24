@@ -24,7 +24,7 @@ def run_check(check, context: RunContext) -> dict:
     try:
         code, detail = _run_locked(check, context, log_path)
         return _result(check, context, log_path, (code, detail), started)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.touch(exist_ok=True)
         return {

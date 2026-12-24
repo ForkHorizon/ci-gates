@@ -134,7 +134,7 @@ _GO_SKIP_DIRS = {"vendor", "node_modules", "DerivedData", "build", "dist", "targ
 
 def _go_modules(root: Path, workdir: Path, names: list[str]) -> list[Path]:
     """Directories holding a listed go.mod, relative to workdir; hidden and dependency directories are skipped."""
-    mods = [root / name for name in names if Path(name).name == "go.mod"]
+    mods = [root / name for name in names if Path(name).name.lower() == "go.mod"]  # GO.MOD works on the Mac's disk
     modules = [mod.parent.relative_to(workdir) for mod in mods if mod.is_relative_to(workdir) and mod.is_file()]
     return [m for m in modules if not any(part.startswith(".") or part in _GO_SKIP_DIRS for part in m.parts)]
 

@@ -1,19 +1,25 @@
 """go-quality takes its modules from the git file list, never from the disk."""
 
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 from ci_runner.ci_scope_adapters import commands_for, skip_reason
+from ci_runner.ci_scope_worker import RunContext, run_check
 
 
 class GoModulesFromGitTests(unittest.TestCase):
     def setUp(self):
+        env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        env.start()
+        self.addCleanup(env.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "repo"
@@ -52,6 +58,22 @@ class GoModulesFromGitTests(unittest.TestCase):
         (self.root / "linked").mkdir()
         (self.root / "linked/go.mod").symlink_to(self.root / "app/go.mod")
         self.assertIn("linked", self.modules())
+
+    def test_an_upper_case_go_mod_does_not_hide_its_module(self):
+        self.listing.write_bytes(b"app/GO.MOD\0")
+        (self.root / "app/go.mod").rename(self.root / "app/GO.MOD")
+        self.assertEqual(self.modules(files=str(self.listing)), ["app"])
+
+    def test_a_git_failure_is_one_failed_check_of_the_manifest_runner(self):
+        (self.root / ".git/index").write_bytes(b"not an index")
+        spec = SimpleNamespace(
+            id="go", type="go-quality", workdir=".", config=None, params={}, resources=(), required=True
+        )
+        args = SimpleNamespace(base="base", head="head", event="pull_request", timeout=5)
+        manifest = SimpleNamespace(root=self.root)
+        result = run_check(spec, RunContext(args, manifest, ROOT, self.listing.parent / "out", {}))
+        self.assertEqual(result["status"], "infra_error")
+        self.assertIn("cannot list the files", result["detail"])
 
 
 if __name__ == "__main__":
