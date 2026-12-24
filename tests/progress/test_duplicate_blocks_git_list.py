@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import unittest
 
 from tests.progress import test_gates_git_list as gates
@@ -37,6 +38,25 @@ class DuplicateBlocksGitListTests(gates.GitListCase):
         self.listing.write_bytes(b"FRESH.py\0Fresh.py\0second.py\0")
         _, reported, _ = self.run_gate("duplicate", "--files", str(self.listing))
         self.assertEqual(reported, {"Fresh.py", "second.py"})
+
+    def test_a_small_file_with_the_same_name_in_another_case_does_not_hide_a_copy(self):
+        base = self.write_blob("x = 1\n")
+        copy = self.write_blob(OTHER_BLOCK)
+        self.write("original.py", OTHER_BLOCK)
+        self.commit()
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{base},Foo.py")  # as a clone made on Linux
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{copy},foo.py")
+        self.git("commit", "-qm", "two spellings")
+        self.git("checkout", "-q", "--force", "--detach", "HEAD")
+        self.write("foo.py", OTHER_BLOCK)  # on a disk that ignores case only one of the two is left
+        code, _, _ = self.run_gate("duplicate", "--git-mode", "committed")
+        self.assertEqual(code, 1)
+        self.assertIn("duplicates  original.py:1-12", self.output)
+
+    def write_blob(self, text):
+        command = ["git", "hash-object", "-w", "--stdin"]
+        done = subprocess.run(command, cwd=self.root, input=text, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
 
     def test_two_hard_links_are_still_copies(self):
         self.write("one.py", OTHER_BLOCK)

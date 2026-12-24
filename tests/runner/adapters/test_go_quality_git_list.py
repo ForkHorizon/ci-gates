@@ -54,6 +54,12 @@ class GoModulesFromGitTests(unittest.TestCase):
         self.assertEqual(self.modules("docs"), [])
         self.assertIn("no go.mod", skip_reason(self.commands))
 
+    def test_a_symlinked_or_differently_spelled_workdir_still_finds_its_modules(self):
+        (self.root / "link").symlink_to("app")
+        self.assertEqual(self.modules("link"), [".", "tool"])
+        if (self.root / "APP").exists():  # a disk that ignores case
+            self.assertEqual(self.modules("APP"), [".", "tool"])
+
     def test_a_module_behind_a_symlinked_go_mod_still_counts(self):
         (self.root / "linked").mkdir()
         (self.root / "linked/go.mod").symlink_to(self.root / "app/go.mod")

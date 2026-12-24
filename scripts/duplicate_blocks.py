@@ -130,13 +130,17 @@ def _files(root: Path, listing: Path | None, excludes: list[str]) -> list[str]:
 
 
 def _one_name_each(root: Path, files: dict[str, list[str]], added: dict[str, set[int]]) -> dict[str, list[str]]:
-    """git can list one file as Foo.py and foo.py on a disk that ignores case: it is not a copy of itself."""
-    seen, repeated = set(), set()
-    for name in sorted(files, key=lambda item: not added.get(item)):  # the name with added lines stays
+    """git can list one file as Foo.py and foo.py on a disk that ignores case: it is not a copy of itself.
+
+    A name with added lines stays, and gets the added lines of the others: the text on the disk can be any one's."""
+    names: dict[tuple[int, int], str] = {}
+    repeated = set()
+    for name in sorted(files, key=lambda item: not added.get(item)):
         info = (root / name).stat()
-        if info.st_nlink == 1 and (info.st_dev, info.st_ino) in seen:  # more links: really two files
+        kept = names.setdefault((info.st_dev, info.st_ino), name)
+        if kept != name and info.st_nlink == 1:  # more links: really two files
+            added[kept] = added.get(kept, set()) | added.get(name, set())
             repeated.add(name)
-        seen.add((info.st_dev, info.st_ino))
     return {name: lines for name, lines in files.items() if name not in repeated}
 
 

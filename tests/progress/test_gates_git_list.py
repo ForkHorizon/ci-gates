@@ -249,6 +249,15 @@ class GatesGitListTests(GitListCase):
         code, reported, opened = self.run_gate("roles")
         self.assertEqual((code, reported, opened), (0, set(), set()))
 
+    def test_a_file_that_only_lost_lines_is_not_opened(self):
+        self.write("AGENTS.md", "Done 2026-03-03\nplain\n")
+        self.write("x.ts", "try { run() } catch {}\nrun()\n")
+        self.commit()
+        self.write("AGENTS.md", "Done 2026-03-03\n")
+        self.write("x.ts", "try { run() } catch {}\n")
+        for gate in ("docs", "forbidden"):
+            self.assertEqual(self.run_gate(gate), (0, set(), set()))
+
     def test_upper_case_suffix_of_an_agent_doc_is_checked(self):
         self.write("docs/AGENTS.MD", "Done 2026-03-03\n")
         self.assertEqual(self.run_gate("docs")[:2], (1, {"docs/AGENTS.MD"}))
