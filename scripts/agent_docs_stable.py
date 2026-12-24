@@ -11,9 +11,11 @@ from pathlib import Path
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
+    from workflow_progress.git_paths import is_regular_file, repo_files
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
+    from .workflow_progress.git_paths import is_regular_file, repo_files
 
 DOC_NAMES = {"agents.md", "claude.md"}
 ALLOW = re.compile(r"allow-volatile:\s*(?!-->)(\S.*?)\s*(?:-->|$)")
@@ -49,18 +51,21 @@ def scan_text(text: str, selected: set[int] | None = None) -> list[tuple[int, st
     return findings
 
 
-def check(root: Path, mode: str, git_mode: str, base: str, head: str) -> list[Finding]:
+def check(root: Path, mode: str, *revisions: str, files: Path | None = None) -> list[Finding]:
+    """`revisions` are added_lines' git mode, base and head."""
     root = root.resolve()
-    additions = added_lines(root, git_mode, base, head) if mode == "new" else {}
+    additions = added_lines(root, *revisions) if mode == "new" else {}
+    names = [
+        name
+        for name in repo_files(root, files)
+        if Path(name).name.lower() in DOC_NAMES
+        and (mode == "all" or additions.get(name))
+        and is_regular_file(root, name)
+    ]
     results = []
-    for path in each("docs", sorted(root.rglob("*.md"))):
-        if path.name.lower() not in DOC_NAMES or path.is_symlink() or ".git" in path.parts:
-            continue
-        relative = path.relative_to(root).as_posix()
-        selected = additions.get(relative, set()) if mode == "new" else None
-        if mode == "new" and not selected:
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for relative in each("docs", names):
+        selected = additions[relative] if mode == "new" else None
+        text = (root / relative).read_text(encoding="utf-8", errors="replace")
         results.extend(Finding(relative, number, rule, message) for number, rule, message in scan_text(text, selected))
     return results
 
@@ -72,9 +77,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--git-mode", choices=("worktree", "committed"), default="worktree")
     parser.add_argument("--base", default="HEAD~1")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--files", type=Path, help="NUL-separated git file list; without it the gate asks git.")
     args = parser.parse_args(argv)
     try:
-        findings = check(args.root, args.mode, args.git_mode, args.base, args.head)
+        findings = check(args.root, args.mode, args.git_mode, args.base, args.head, files=args.files)
     except (OSError, RuntimeError) as error:
         print(f"agent-docs-stable: {error}", file=sys.stderr)
         return 2

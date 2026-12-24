@@ -1,5 +1,6 @@
 """Multi-line Rust attributes and oversized files cannot hide a suppression."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +34,8 @@ class MultilineRustTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             big = Path(directory) / "big.rs"
             big.write_text("// x\n" * (MAX_SCAN_BYTES // 4))
+            subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=directory, check=True)
             found = [item.rule_id for item in check(Path(directory), ScanOptions("all", "worktree", "", "", None))]
         self.assertEqual(found, ["file-too-large"])
 

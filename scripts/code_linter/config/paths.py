@@ -160,13 +160,24 @@ def all_repo_paths(root: Path) -> list[Path]:
     )
     if result.returncode == 0:
         return [root / path for path in split_git_paths(result.stdout)]
+    if _is_git_work_tree(root):
+        message = git_output_text(result.stderr).strip() or git_output_text(result.stdout).strip()
+        print(format_github_command("error", data=f"Unable to collect repository files: {message}"), file=sys.stderr)
+        sys.exit(2)
 
+    # Only a folder outside git is walked (owner decision, task 020); block C7-1 removes this.
     paths = []
     for current_root, dirnames, filenames in os.walk(root):
         dirnames[:] = [name for name in dirnames if name != ".git"]
         for filename in filenames:
             paths.append(Path(current_root) / filename)
     return paths
+
+
+def _is_git_work_tree(root: Path) -> bool:
+    command = ["git", "rev-parse", "--is-inside-work-tree"]
+    result = subprocess.run(command, cwd=root, capture_output=True, check=False)
+    return result.returncode == 0 and result.stdout.strip() == b"true"
 
 
 def unsupported_surface(path: Path) -> tuple[str, str] | None:

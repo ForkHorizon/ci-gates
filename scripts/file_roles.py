@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import argparse
 import ast
-import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 try:
     from _progress import each
+    from workflow_progress.git_paths import repo_files, source_files
 except ModuleNotFoundError:
     from ._progress import each
+    from .workflow_progress.git_paths import repo_files, source_files
 
 EXCLUDED_PARTS = {".git", "node_modules", "vendor", "Pods", "build", "dist", "out", "target", "obj", "bin"}
 SLASH_FAMILY = {".swift", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cs", ".java", ".kt", ".kts", ".go"}
@@ -33,6 +35,7 @@ class RoleOptions:
     git_mode: str
     base: str
     head: str
+    files: Path | None = None
 
 
 def role_of(extension: str, text: str) -> str | None:
@@ -88,25 +91,15 @@ def _first_line(lines: list[str]) -> str | None:
     return None
 
 
-def source_files(root: Path) -> list[Path]:
-    found = []
-    for directory, names, files in os.walk(root):
-        names[:] = sorted(name for name in names if name not in EXCLUDED_PARTS)
-        for name in sorted(files):
-            path = Path(directory) / name
-            if path.suffix.lower() in SUPPORTED and not path.is_symlink():
-                found.append(path)
-    return found
-
-
-def tree(root: Path) -> list[tuple[str, str | None]]:
+def tree(root: Path, names: Iterable[str] | None = None) -> list[tuple[str, str | None]]:
     root = root.resolve()
     rows = []
-    for path in each("read", source_files(root)):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    names = repo_files(root) if names is None else names
+    for name in each("read", source_files(root, names, SUPPORTED, EXCLUDED_PARTS)):
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
         if is_generated(text):
             continue
-        rows.append((path.relative_to(root).as_posix(), role_of(path.suffix.lower(), text)))
+        rows.append((name, role_of(Path(name).suffix.lower(), text)))
     return rows
 
 
@@ -120,12 +113,11 @@ def added_files(root: Path, options: RoleOptions) -> set[str]:
 
 def missing_roles(root: Path, options: RoleOptions) -> list[str]:
     root = root.resolve()
-    new = added_files(root, options) if options.mode == "new" else None
-    return [
-        path
-        for path, role in tree(root)
-        if role is None and Path(path).name not in EXEMPT_NAMES and (new is None or path in new)
-    ]
+    names = repo_files(root, options.files)
+    if options.mode == "new":
+        new = added_files(root, options)
+        names = [name for name in names if name in new]
+    return [path for path, role in tree(root, names) if role is None and Path(path).name not in EXEMPT_NAMES]
 
 
 def _git(root: Path, *args: str) -> str:
@@ -143,13 +135,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--git-mode", choices=("worktree", "committed"), default="worktree")
     parser.add_argument("--base", default="HEAD~1")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--files", type=Path, help="NUL-separated git file list; without it the gate asks git.")
     args = parser.parse_args(argv)
     try:
         if args.tree:
-            for path, role in tree(args.root):
+            for path, role in tree(args.root, repo_files(args.root, args.files)):
                 print(f"{path} - {role or '(no header)'}")
             return 0
-        missing = missing_roles(args.root, RoleOptions(args.mode, args.git_mode, args.base, args.head))
+        options = RoleOptions(args.mode, args.git_mode, args.base, args.head, args.files)
+        missing = missing_roles(args.root, options)
     except (OSError, RuntimeError) as error:
         print(f"file-roles: {error}", file=sys.stderr)
         return 2
