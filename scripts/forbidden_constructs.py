@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from collections.abc import Iterable
@@ -12,6 +11,7 @@ from pathlib import Path
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
+    from workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from ci_policy.forbidden_rust_attributes import join_attributes
     from ci_policy.forbidden_rust_rules import RUST_RULES
     from ci_policy.forbidden_yaml_rules import YAML_RULES
@@ -19,6 +19,7 @@ try:
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
+    from .workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from .ci_policy.forbidden_rust_attributes import join_attributes
     from .ci_policy.forbidden_rust_rules import RUST_RULES
     from .ci_policy.forbidden_yaml_rules import YAML_RULES
@@ -40,6 +41,7 @@ class ScanOptions:
     base: str
     head: str
     config: Path | None
+    files: Path | None = None
 
 
 RULES = {
@@ -246,28 +248,22 @@ def _config(path: Path | None) -> tuple[dict, list[str]]:
     return rules, exclude
 
 
-def _files(root: Path):
-    for directory, names, files in os.walk(root):
-        names[:] = [name for name in names if name not in EXCLUDED_PARTS]
-        for name in files:
-            path = Path(directory) / name
-            if path.suffix.lower() in SUPPORTED and not path.is_symlink():
-                yield path
-
-
 def check(root: Path, options: ScanOptions) -> list[Violation]:
     root = root.resolve()
     rules, excludes = _config(options.config)
     additions = added_lines(root, options.git_mode, options.base, options.head) if options.mode == "new" else {}
-    results = []
-    for path in each("scan", _files(root)):
-        relative = path.relative_to(root).as_posix()
-        if any(Path(relative).match(pattern) for pattern in excludes):
+    names = repo_files(root, options.files)
+    if options.mode == "new":
+        names = [name for name in names if additions.get(name)]
+    results, spelled = [], disk_spelling(root)
+    for relative in each("scan", source_files(root, names, SUPPORTED, EXCLUDED_PARTS)):
+        path = root / relative
+        if any(Path(spelled(relative)).match(pattern) for pattern in excludes):
             continue
         selected = additions.get(relative, set())
-        if (options.mode == "all" or selected) and path.stat().st_size > MAX_SCAN_BYTES:
+        if path.stat().st_size > MAX_SCAN_BYTES:
             results.append(Violation(relative, 1, "file-too-large", "file is too large to scan"))
-        elif options.mode == "all" or selected:
+        else:
             text = path.read_text(encoding="utf-8", errors="replace")
             found = scan_text(text, path.suffix, selected, mode=options.mode, rules=rules)
             results.extend(Violation(relative, item.line, item.rule_id, item.message) for item in found)
@@ -282,11 +278,12 @@ def main(argv=None) -> int:
     parser.add_argument("--base", default="HEAD~1")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--files", type=Path, help="NUL-separated git file list; without it the gate asks git.")
     args = parser.parse_args(argv)
     try:
         results = check(
             args.root,
-            ScanOptions(args.mode, args.git_mode, args.base, args.head, args.config),
+            ScanOptions(args.mode, args.git_mode, args.base, args.head, args.config, args.files),
         )
     except (OSError, ValueError, RuntimeError) as error:
         print(f"forbidden-constructs: {error}", file=sys.stderr)

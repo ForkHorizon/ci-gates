@@ -10,9 +10,11 @@ from pathlib import Path
 try:
     from ci_policy.ci_scope_manifest import ManifestError
     from ci_policy.ci_scope_models import CheckSpec
+    from workflow_progress.git_paths import disk_spelling, repo_files
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_adapters by tools.
     from ..ci_policy.ci_scope_manifest import ManifestError
     from ..ci_policy.ci_scope_models import CheckSpec
+    from ..workflow_progress.git_paths import disk_spelling, repo_files
 
 
 DEFAULT_AI_MODEL = "qwen3-coder:30b-a3b-q4_K_M"
@@ -121,6 +123,8 @@ def _shape_checks(check: CheckSpec, root: Path, gates: Path, revisions: tuple[st
         command += ["--min-lines", str(check.params.get("min_lines", 10))]
     if check.config:
         command += ["--config", str(root / check.config)]
+    if check.params.get("files") and check.type != "test-protection":  # it asks git for the changed files only
+        command += ["--files", str(check.params["files"])]
     return [command]
 
 
@@ -128,20 +132,19 @@ _GOFMT = "import subprocess,sys; files=subprocess.check_output(['gofmt','-l','.'
 _GO_SKIP_DIRS = {"vendor", "node_modules", "DerivedData", "build", "dist", "target"}
 
 
-def _go_modules(workdir: Path) -> list[Path]:
-    """Directories holding a go.mod, relative to workdir; hidden and dependency directories are skipped."""
-    found = []
-    for mod in sorted(workdir.rglob("go.mod")):
-        parts = mod.relative_to(workdir).parts[:-1]
-        if not any(part.startswith(".") or part in _GO_SKIP_DIRS for part in parts):
-            found.append(mod.parent.relative_to(workdir))
-    return found
+def _go_modules(root: Path, workdir: Path, names: list[str]) -> list[Path]:
+    """Directories holding a listed go.mod, relative to workdir; hidden and dependency directories are skipped."""
+    names = map(disk_spelling(root), names if workdir.is_dir() else [])
+    # lower() and samefile(): the Mac's disk ignores letter case, and a workdir can be a symlink
+    mods = [root / name for name in names if Path(name).name.lower() == "go.mod" and (root / name).is_file()]
+    modules = [mod.parent.relative_to(top) for mod in mods for top in mod.parents if top.samefile(workdir)]
+    return [m for m in modules if not any(part.startswith(".") or part in _GO_SKIP_DIRS for part in m.parts)]
 
 
-def _go_quality(workdir: Path) -> list[list[str]]:
+def _go_quality(check: CheckSpec, root: Path) -> list[list[str]]:
     # `./...` stops at nested modules, so a repository with go.mod only below the root (agent/, agent/watchdog/)
     # needs every module checked in its own directory; run from the root it fails with "no modules specified".
-    modules = _go_modules(workdir)
+    modules = _go_modules(root, root / check.workdir, repo_files(root, check.params.get("files")))
     if not modules:
         return _skipped("go-quality skipped: no go.mod in the project")
     commands: list[list[str]] = []
@@ -285,7 +288,7 @@ def commands_for(
     elif check.type == "web-test":
         commands = _web_test()
     elif check.type == "go-quality":
-        commands = _go_quality(root / check.workdir)
+        commands = _go_quality(check, root)
     elif check.type == "swift-quality":
         commands = _swift_quality(check, root, gates, revisions, event)
     elif check.type == "swift-compile":

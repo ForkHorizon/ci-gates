@@ -160,7 +160,12 @@ def all_repo_paths(root: Path) -> list[Path]:
     )
     if result.returncode == 0:
         return [root / path for path in split_git_paths(result.stdout)]
+    if any((folder / ".git").exists() for folder in (root.resolve(), *root.resolve().parents)):
+        message = git_output_text(result.stderr).strip() or git_output_text(result.stdout).strip()
+        print(format_github_command("error", data=f"Unable to collect repository files: {message}"), file=sys.stderr)
+        sys.exit(2)
 
+    # Only a folder outside git is walked (owner decision, task 020); block C7-1 removes this.
     paths = []
     for current_root, dirnames, filenames in os.walk(root):
         dirnames[:] = [name for name in dirnames if name != ".git"]

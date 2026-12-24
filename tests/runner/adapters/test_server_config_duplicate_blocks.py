@@ -1,5 +1,6 @@
 """The owner's Ignored paths (server code-rules ignore list) also exclude files from duplicate-blocks."""
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,8 @@ class DuplicateBlocksOwnerIgnoreTests(unittest.TestCase):
         path.write_text(BLOCK, encoding="utf-8")
 
     def duplicates(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.base / "repo", check=True)
+        subprocess.run(["git", "add", "-A"], cwd=self.base / "repo", check=True)
         return check(self.base / "repo", CheckOptions("all", "worktree", "", "", 10, Path(self.spec.config)))
 
     def test_owner_ignore_list_excludes_nested_and_exact_paths(self):

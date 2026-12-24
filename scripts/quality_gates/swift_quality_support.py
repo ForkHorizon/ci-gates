@@ -218,15 +218,10 @@ def worktree_paths(root: Path) -> list[Path]:
 
 def all_repo_paths(root: Path) -> list[Path]:
     result = subprocess.run(["git", "ls-files", "-z"], cwd=root, text=False, capture_output=True, check=False)
-    if result.returncode == 0:
-        return [root / path for path in split_git_paths(result.stdout)]
-
-    paths = []
-    for current_root, dirnames, filenames in os.walk(root):
-        dirnames[:] = [name for name in dirnames if name != ".git"]
-        for filename in filenames:
-            paths.append(Path(current_root) / filename)
-    return paths
+    if result.returncode != 0:
+        output = git_output_text(result.stdout) + git_output_text(result.stderr)
+        fail(trimmed_error(output, "Unable to collect repository files."))
+    return [root / path for path in split_git_paths(result.stdout)]
 
 
 def should_ignore(relative_path: str, patterns: Sequence[str]) -> bool:

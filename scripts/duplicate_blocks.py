@@ -4,7 +4,6 @@ import argparse
 from dataclasses import dataclass
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -12,10 +11,12 @@ import sys
 try:
     from _progress import each
     from workflow_progress.added_lines import added_lines
+    from workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from workflow_progress.ignore_patterns import should_ignore
 except ModuleNotFoundError:
     from ._progress import each
     from .workflow_progress.added_lines import added_lines
+    from .workflow_progress.git_paths import disk_spelling, repo_files, source_files
     from .workflow_progress.ignore_patterns import should_ignore
 
 
@@ -42,6 +43,7 @@ class CheckOptions:
     head: str
     min_lines: int
     config: Path | None
+    files: Path | None = None
 
 
 def significant_lines(lines: list[str]) -> list[str]:
@@ -117,25 +119,15 @@ def _merge_matches(matches):
     ]
 
 
-def _source_files(root: Path, excludes: list[str]):
-    for directory, names, filenames in os.walk(root):
-        base = Path(directory).relative_to(root)
-        names[:] = [
-            name
-            for name in names
-            if name not in EXCLUDED_PARTS and not should_ignore((base / name).as_posix(), excludes)
-        ]
-        for name in filenames:
-            path = Path(directory) / name
-            relative = path.relative_to(root).as_posix()
-            if (
-                path.suffix.lower() in EXTENSIONS
-                and ".compiled." not in name
-                and ".generated." not in name
-                and not path.is_symlink()
-                and not should_ignore(relative, excludes)
-            ):
-                yield relative, path
+def _files(root: Path, listing: Path | None, excludes: list[str]) -> list[str]:
+    spelled = disk_spelling(root)
+    return [
+        name
+        for name in source_files(root, repo_files(root, listing), EXTENSIONS, EXCLUDED_PARTS)
+        if ".compiled." not in (path := Path(spelled(name))).name
+        and ".generated." not in path.name
+        and not any(should_ignore(part.as_posix(), excludes) for part in [path, *path.parents][:-1])  # all but "."
+    ]
 
 
 def check(root: Path, request: CheckOptions):
@@ -156,8 +148,8 @@ def check(root: Path, request: CheckOptions):
     ):
         raise ValueError("exclude must be strings and min_lines must be between 2 and 100")
     files = {
-        name: path.read_text(encoding="utf-8", errors="replace").splitlines()
-        for name, path in each("read", _source_files(root, excludes), label=lambda item: item[0])
+        name: (root / name).read_text(encoding="utf-8", errors="replace").splitlines()
+        for name in each("read", _files(root, request.files, excludes))
     }
     additions = (
         added_lines(root, request.git_mode, request.base, request.head)
@@ -176,6 +168,7 @@ def main(argv=None) -> int:
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--min-lines", type=int, default=10)
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--files", type=Path, help="NUL-separated git file list; without it the gate asks git.")
     args = parser.parse_args(argv)
     try:
         matches = check(
@@ -187,6 +180,7 @@ def main(argv=None) -> int:
                 args.head,
                 args.min_lines,
                 args.config,
+                args.files,
             ),
         )
     except (OSError, ValueError, RuntimeError) as error:

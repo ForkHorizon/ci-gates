@@ -8,7 +8,7 @@ import signal
 import subprocess
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 try:
@@ -28,7 +28,7 @@ try:
     from step_tracking.step_counter import StepCounter
     from step_tracking.step_plan import ACTIVE, StepPlan, check_steps
     from workflow_progress.failure_digest import OWNER_RULES, digest
-    from workflow_progress.git_paths import split_git_paths
+    from workflow_progress.git_paths import list_git_files, split_git_paths
 except ModuleNotFoundError:
     from .step_tracking.ci_scope_activity import CURRENT, MarkerTail, command_step, emit, without_redraws
     from .step_tracking.command_output import check_env
@@ -46,7 +46,7 @@ except ModuleNotFoundError:
     from .step_tracking.step_counter import StepCounter
     from .step_tracking.step_plan import ACTIVE, StepPlan, check_steps
     from .workflow_progress.failure_digest import OWNER_RULES, digest
-    from .workflow_progress.git_paths import split_git_paths
+    from .workflow_progress.git_paths import list_git_files, split_git_paths
 
 __all__ = [  # the result helpers live in ci_scope_results and are re-exported here for existing callers
     "MAX_RAW_DETAIL",
@@ -80,12 +80,19 @@ class RunRequest:
     config_version: int | None = None  # rerun with a past version of the server config
 
 
-def observed_files(root: Path, patterns: list[str], baseline: dict[str, str]) -> dict[str, str | None]:
-    # -z: without it git quotes a non-ASCII name, which then matches no pattern. Not through git(): it strips the output.
-    listed = subprocess.run(
-        ["git", "ls-files", "-coz", "--exclude-standard"], cwd=root, capture_output=True, check=False
-    )
-    paths = set(select_protected_paths(split_git_paths(listed.stdout), patterns)) | set(baseline)
+def _listed_files(root: Path) -> bytes:
+    """The run's one git file list. No list, no run: every gate would pass on an empty one."""
+    try:
+        return list_git_files(root)
+    except RuntimeError as error:
+        raise CliError(str(error)) from error
+
+
+def observed_files(
+    root: Path, patterns: list[str], baseline: dict[str, str], listed: bytes | None = None
+) -> dict[str, str | None]:
+    names = split_git_paths(list_git_files(root) if listed is None else listed)
+    paths = set(select_protected_paths(names, patterns)) | set(baseline)
     result: dict[str, str | None] = {}
     for path in sorted(paths):
         file = root / path
@@ -243,7 +250,8 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
     repository = request.repository or repository_slug(root)
     config, baseline, approved = fetch_project_with_approvals(server, repository, request.config_version)
     patterns = config["protectedFiles"]
-    violations = check_protected_files(baseline, observed_files(root, patterns, baseline), patterns, approved)
+    listed = _listed_files(root)
+    violations = check_protected_files(baseline, observed_files(root, patterns, baseline, listed), patterns, approved)
     results: list[dict] = [
         {
             "id": "protected-files",
@@ -258,7 +266,14 @@ def run_checks_versioned(request: RunRequest, server: Server, runner: Runner = r
     base, head = request.revisions or (git(root, "merge-base", "HEAD", "origin/main") or "HEAD", "HEAD")
     with tempfile.TemporaryDirectory(prefix="ci-scope-config-") as directory:
         test_files = _test_edit_files(server, repository, Path(directory), approved)
-        specs = [spec for spec in build_check_specs(config, Path(directory)) if spec.speed in TIERS[request.tier]]
+        listing = Path(directory) / "git-files"
+        listing.write_bytes(listed)
+        files = str(listing) if listed else ""  # a repository without files: the gates ask git themselves
+        specs = [
+            replace(spec, params={**spec.params, "files": files})
+            for spec in build_check_specs(config, Path(directory))
+            if spec.speed in TIERS[request.tier]
+        ]
         emit({"plan": [*(item["id"] for item in results), *(spec.id for spec in specs)]})
         for item in results:
             emit({"check": item["id"], "state": item["status"]})
