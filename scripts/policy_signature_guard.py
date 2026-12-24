@@ -61,7 +61,7 @@ def git_cmd(root: Path, args: list[str]) -> tuple[int, str, str]:
         env=env,
         check=False,
     )
-    return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+    return proc.returncode, proc.stdout, proc.stderr.strip()
 
 
 def find_changed_protected_files(
@@ -70,15 +70,16 @@ def find_changed_protected_files(
     head: str,
     patterns: Sequence[str] = DEFAULT_PROTECTED_PATTERNS,
 ) -> list[str]:
-    code, stdout, stderr = git_cmd(root, ["diff", "--name-only", f"{base}...{head}"])
+    code, stdout, stderr = git_cmd(root, ["diff", "--name-only", "-z", f"{base}...{head}"])
     if code != 0:
         # Fallback to direct two-dot diff if three-dot is unavailable
-        code, stdout, stderr = git_cmd(root, ["diff", "--name-only", base, head])
+        code, stdout, stderr = git_cmd(root, ["diff", "--name-only", "-z", base, head])
         if code != 0:
             raise RuntimeError(f"Failed to calculate git diff between {base} and {head}: {stderr}")
 
-    changed = [line.strip() for line in stdout.splitlines() if line.strip()]
-    return [path for path in changed if is_protected_file(path, patterns)]
+    # git ends every name with NUL here; plain lines come only from callers that replace git_cmd.
+    changed = stdout.split("\0") if "\0" in stdout else stdout.splitlines()
+    return [path for path in changed if path and is_protected_file(path, patterns)]
 
 
 def verify_commit_signature(

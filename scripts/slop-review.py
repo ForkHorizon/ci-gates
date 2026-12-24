@@ -95,10 +95,10 @@ def load_config(path: Path) -> dict:
 
 
 def changed_files(base: str, head: str, config: dict) -> list[str]:
-    out = git(["diff", "--name-only", "--diff-filter=ACMR", f"{base}...{head}"])
+    out = git(["diff", "--name-only", "-z", "--diff-filter=ACMR", f"{base}...{head}"])
     includes = set(config["include_extensions"])
     files = []
-    for name in out.splitlines():
+    for name in out.split("\0"):
         if Path(name).suffix not in includes:
             continue
         if any(name.startswith(prefix) or f"/{prefix}" in name for prefix in config["exclude_paths"]):
