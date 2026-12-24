@@ -37,7 +37,7 @@ func runCommand(args []string, out, errOut io.Writer) int {
 
 func parseOptions(args []string, errOut io.Writer) (core.Options, error) {
 	if len(args) == 0 {
-		return core.Options{}, fmt.Errorf("usage: ci-scope {status|wait|rerun|cancel|doctor} [flags]")
+		return core.Options{}, fmt.Errorf("usage: ci-scope {check|status|wait|rerun|cancel|doctor} [flags]")
 	}
 	command := args[0]
 	switch command {

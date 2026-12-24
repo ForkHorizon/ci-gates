@@ -127,6 +127,7 @@ hooks only after you trust them in `/hooks`.
 | `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | available |
 | `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline | available |
 | `ci-scope hook stop\|pushed [--agent claude\|codex]` | Hook entry points (installed into the clients by task 07) | available |
+| `ci-scope check` | The run path in Go (see "Go run path layout"); hooks and agent still run `scripts/ci_scope_cli.py` | not yet |
 | `ci-scope hook premerge` | Refuse a merge until `PASSED` | not yet |
 | `ci-scope bind`, `review --local`, `answer`, `evidence add` | Review engine | not yet |
 | `ci-scope connect` | Ask the owner to connect a repository | not yet |
@@ -210,6 +211,32 @@ compares the server's job time with this machine's clock, so a clock running far
 new job. A command that pushes several repositories gets a waiter for the last one; the Stop hook covers the
 others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not recognised; `git push --delete`,
 `--tags`, `:ref` and `--dry-run` are not pushes of a commit.
+
+## Go run path layout
+
+`ci-scope check` moves the run path from Python to Go. Its packages are under `cmd/ci-scope/internal/`, one per folder:
+
+| Package | Owns | Task |
+|---|---|---|
+| `run` | `check`: flags, settings, order of a run, exit code; `gates.go` is the gate list | 250, 255 |
+| `gate` | the `Gate` interface, its `Input`, the registry type | 250 |
+| `gate/<name>` | one in-process gate per folder: `protectedfiles`, `testprotection` | 260, 261 |
+| `checkspec` | server config to check specs and their commands, per language adapter | 254 |
+| `server` | requests to the CI Scope server, the config digest | 252 |
+| `command` | one external command: process group, output cap, timeout, environment, markers | 253 |
+| `schedule` | parallel start of checks and commands | 255 |
+| `hold` | holding a heavy command while memory is short or the Mac is hot | 262 |
+| `result` | `Result`, verdict line, failure digest, JSON line | 250 |
+| `timings` | timing entries and the local runs file | 256 |
+| `teststep` | test listing and counting | 257, 258 |
+| `upgrade` | `ci-scope upgrade` and its rollback | 266 |
+
+A package may import `core`, `result` and `gate`; `run` imports the others and nothing in `internal/` imports `run`. A gate
+is registered only in `internal/run/gates.go`. A task that needs another package creates its folder with a package comment
+and adds a row here: package, what it owns, the task number, and any other internal package it may import.
+
+Go code uses the standard library only. A module dependency needs a named owner decision, and only the package that
+decision names may import it.
 
 ## Test steps and the live test count
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hook"
+	checkrun "github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/run"
 )
 
 var installMarker = "ci-scope-managed-hook"
@@ -27,11 +28,14 @@ func run(args []string, out, errOut *os.File) int {
 		return 0
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, _ = fmt.Fprintln(out, "usage: ci-scope {status|wait|rerun|cancel|doctor|hook} [flags]")
+		_, _ = fmt.Fprintln(out, "usage: ci-scope {check|status|wait|rerun|cancel|doctor|hook} [flags]")
 		return 0
 	}
 	if len(args) > 0 && args[0] == "hook" {
 		return hook.RunHook(args[1:], os.Stdin, out, errOut)
+	}
+	if len(args) > 0 && args[0] == "check" {
+		return checkrun.Main(args[1:], os.Stdin, out, errOut)
 	}
 	return runCommand(args, out, errOut)
 }
