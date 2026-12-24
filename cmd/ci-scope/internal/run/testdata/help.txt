@@ -1,0 +1,24 @@
+usage: ci-scope check [-h] [--tier {commit,push}] [--root ROOT]
+                      [--event {local,pull_request}] [--base BASE]
+                      [--head HEAD] [--repository REPOSITORY]
+                      [--config-version CONFIG_VERSION] [--hook] [--requests]
+                      [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --tier {commit,push}
+  --root ROOT
+  --event {local,pull_request}
+  --base BASE           Base commit; required with --event pull_request.
+  --head HEAD           Head commit; required with --event pull_request.
+  --repository REPOSITORY
+                        owner/name; defaults to the origin remote.
+  --config-version CONFIG_VERSION
+                        Use this past version of the server config (to repeat
+                        an earlier run).
+  --hook                Git hook mode: stay quiet for unregistered
+                        repositories and do not block when the server is down.
+  --requests            Print the status of the owner requests (protected
+                        files, test edits) of the repository and exit.
+  --json                Print the full result as JSON after the one-line
+                        verdict.
