@@ -29,7 +29,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.root, "root", "", "the project (required)")
 	mode := flags.String("mode", "new", "new or all; accepted for symmetry with the other gates")
 	flags.StringVar(&opts.gitMode, "git-mode", gate.Worktree, "worktree or committed")
-	flags.StringVar(&opts.base, "base", "HEAD~1", "base commit")
+	flags.StringVar(&opts.base, "base", "", "base commit (HEAD~1 for committed); the working tree is compared with it and with HEAD")
 	flags.StringVar(&opts.head, "head", "HEAD", "head commit")
 	flags.StringVar(&opts.config, "config", "", "JSON with patterns and exclude")
 	flags.StringVar(&opts.approved, "approved", "", "JSON of the owner's approved test edits (path, fingerprint)")
@@ -77,6 +77,9 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 func (o options) scan(ctx context.Context) ([]Finding, []Item, error) {
 	scan := Scan{Changes: gitfiles.Changes{Committed: o.gitMode == gate.Committed, Base: o.base, Head: o.head}}
+	if scan.Changes.Committed && o.base == "" {
+		scan.Changes.Base = "HEAD~1"
+	}
 	top, err := gitfiles.Git(ctx, o.root, "rev-parse", "--show-toplevel") // git names every changed file from there
 	if err != nil {
 		return nil, nil, err

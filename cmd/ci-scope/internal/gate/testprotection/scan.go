@@ -5,6 +5,7 @@ import (
 	"context"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,10 @@ func matchesAny(patterns []*regexp.Regexp, path string) bool {
 // Finding is an edit that can weaken the tests. Path ends with ":line" where one line is meant.
 type Finding struct{ Severity, Path, Rule, Message string }
 
+// committedBefore ends the message of an edit that is not in the last changes. With an old origin/main it can be an edit
+// that main has already. The hook shows 90 characters of a message.
+const committedBefore = "; already committed (not yours? git fetch)"
+
 // Scan is one look at a project's changes.
 type Scan struct {
 	Root    string // absolute, without links
@@ -76,6 +81,37 @@ func (s Scan) Run(ctx context.Context) ([]Finding, []Item, error) {
 		tree, remove, err = gitfiles.WorkingTree(ctx, s.Root)
 		return tree, err
 	})
+	findings, requests, err := s.look(ctx)
+	if err != nil || s.Changes.Committed || s.Changes.Base == "" {
+		return findings, requests, err
+	}
+	// CI compares with the base, and edits already committed show only there. An edit of a test this branch added shows
+	// only against HEAD.
+	s.Changes.Base = ""
+	uncommitted, items, err := s.look(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for index, finding := range findings {
+		if !slices.Contains(uncommitted, finding) {
+			findings[index].Message += committedBefore
+		}
+	}
+	for _, finding := range uncommitted {
+		if !slices.Contains(findings, finding) {
+			findings = append(findings, finding)
+		}
+	}
+	for _, item := range items { // both comparisons see the same files, so a path has one fingerprint
+		if !slices.ContainsFunc(requests, func(asked Item) bool { return asked.Path == item.Path }) {
+			requests = append(requests, item)
+		}
+	}
+	return findings, requests, nil
+}
+
+// look gives the findings and requests of one comparison.
+func (s Scan) look(ctx context.Context) ([]Finding, []Item, error) {
 	changed, err := s.changedFiles(ctx)
 	if err != nil {
 		return nil, nil, err
