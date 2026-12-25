@@ -1,11 +1,25 @@
 """Launch the Go CLI for callers still invoking the old Python entry point."""
 
 import json
+import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 NEXT = "install Go, then run scripts/install_hooks.py and the same ci-scope command again"
+
+
+def go_command(gates: Path, *arguments: str) -> list[str]:
+    """`ci-scope <arguments>` of this checkout: go builds it once, keeps it in its cache and passes its exit code on.
+
+    The caller's Go settings are put aside: GOFLAGS=-n or a go.work above the checkout would turn a gate into a pass.
+    """
+    settings = ["GOENV=off", "GOFLAGS=", "GOWORK=off", "GO111MODULE=on", "GOOS=", "GOARCH="]
+    # A git hook started by an app has the short system PATH, without Homebrew.
+    path = f"{os.environ.get('PATH', os.defpath)}:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
+    go = shutil.which("go", path=path) or "go"
+    return ["/usr/bin/env", *settings, go, "-C", str(gates), "tool", "ci-scope", *arguments]
 
 
 def _fail(argv: list[str], detail: str) -> int:

@@ -29,6 +29,21 @@ func splitLines(text string) []string {
 	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
+// For the gates ported from Python: \s and \w for use inside [...] of a pattern, and the str methods above.
+const (
+	Spaces = spaces
+	Word   = word
+)
+
+// IsSpace is str.isspace of one character.
+func IsSpace(r rune) bool { return isSpace(r) }
+
+// Strip is str.strip.
+func Strip(text string) string { return strip(text) }
+
+// SplitLines is str.splitlines.
+func SplitLines(text string) []string { return splitLines(text) }
+
 // head and tail are the first and the last characters of a text, at most limit.
 func head(text string, limit int) string {
 	limit = max(limit, 0)

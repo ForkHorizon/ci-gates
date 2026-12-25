@@ -3,10 +3,14 @@
 import re
 import unittest
 
-from scripts import test_protection
 from scripts.ci_runner.ci_scope_adapters import GATE_SCRIPTS
 from scripts.workflow_progress import failure_digest as fd
 
+ASK_HINT = (
+    "No owner request exists for these edits yet. To create one for exactly this content, commit with "
+    "CI_SCOPE_TEST_EDIT_REASON='why the tests change' (the CI Scope git hook sends it); the owner then approves "
+    "it in the Inbox."
+)
 READABLE = "package.json  high  runner-config-changed  package.json scripts.test changed\n"
 MAKEFILE = "Makefile  high  runner-config-changed  test runner configuration changed\n"
 EDIT = "my app/tests/x.test.ts  high  test-modified  existing test file has removed or changed lines\n"
@@ -65,7 +69,7 @@ class FindingTests(unittest.TestCase):
     def test_other_text_in_the_output_is_not_counted(self):
         for text in (
             "",
-            test_protection.ASK_HINT,
+            ASK_HINT,
             '<unknown>:3: SyntaxWarning: "\\d" is an invalid escape sequence.',
             "/gates/scripts/test_protection.py:155: FutureWarning: Possible nested set at position 1\n  re.compile(item)",
             'rent": 2, "total": 6, "detail": "a.py", "version": 1}',
@@ -93,7 +97,7 @@ class FindingTests(unittest.TestCase):
 
     def test_a_file_name_cannot_hide_or_forge_a_finding(self):
         self.assertEqual(found("::ci-scope-progress:: {}  high  test-modified  c\n")[0][2], "test-modified")
-        self.assertEqual(found(test_protection.ASK_HINT + "  high  test-modified  c\n")[0][2], "test-modified")
+        self.assertEqual(found(ASK_HINT + "  high  test-modified  c\n")[0][2], "test-modified")
         self.assertEqual(found("v1.b  duplicates  x/a.py  high  test-modified  c\n")[0][2], "test-modified")
         self.assertEqual(found("v:1  duplicates  x/a.py  high  test-modified  c\n")[0][2], "test-modified")
         for space in " \t\u00a0":

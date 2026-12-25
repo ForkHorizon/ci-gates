@@ -8,10 +8,12 @@ import sys
 from pathlib import Path
 
 try:
+    from ci_agent.ci_scope_go_cli import go_command
     from ci_policy.ci_scope_manifest import ManifestError
     from ci_policy.ci_scope_models import CheckSpec
     from workflow_progress.git_paths import disk_spelling, repo_files
 except ModuleNotFoundError:  # Imported as scripts.ci_scope_adapters by tools.
+    from ..ci_agent.ci_scope_go_cli import go_command
     from ..ci_policy.ci_scope_manifest import ManifestError
     from ..ci_policy.ci_scope_models import CheckSpec
     from ..workflow_progress.git_paths import disk_spelling, repo_files
@@ -100,25 +102,15 @@ GATE_SCRIPTS = {
     "duplicate-blocks": "duplicate_blocks.py",
     "file-roles": "file_roles.py",
     "agent-docs-stable": "agent_docs_stable.py",
-    "test-protection": "test_protection.py",
+    "test-protection": "",  # `ci-scope gate test-protection`, in Go
 }
 
 
 def _shape_checks(check: CheckSpec, root: Path, gates: Path, revisions: tuple[str, str], event: str) -> list[list[str]]:
-    command = [
-        sys.executable,
-        str(gates / f"scripts/{GATE_SCRIPTS[check.type]}"),
-        "--root",
-        str(root),
-        "--mode",
-        str(check.params.get("mode", "new")),
-        "--git-mode",
-        "worktree" if event == "local" else "committed",
-        "--base",
-        revisions[0],
-        "--head",
-        revisions[1],
-    ]
+    script, mode = GATE_SCRIPTS[check.type], str(check.params.get("mode", "new"))
+    command = [sys.executable, str(gates / f"scripts/{script}")] if script else go_command(gates, "gate", check.type)
+    command += ["--root", str(root), "--mode", mode, "--git-mode", "worktree" if event == "local" else "committed"]
+    command += ["--base", revisions[0], "--head", revisions[1]]
     if check.type == "duplicate-blocks":
         command += ["--min-lines", str(check.params.get("min_lines", 10))]
     if check.config:
