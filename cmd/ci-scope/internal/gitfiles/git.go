@@ -1,0 +1,119 @@
+// Package gitfiles reads a project through git: the commits a check compares and the lines they add. File contents
+// are bytes of any encoding here; nothing is decoded.
+package gitfiles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Changes is what a check looks at: the commits Base and Head, or the working tree against HEAD.
+type Changes struct {
+	Committed  bool
+	Base, Head string
+}
+
+// Revision is the argument of git diff for these changes.
+func (c Changes) Revision() string {
+	if c.Committed {
+		return c.Base + "..." + c.Head
+	}
+	return "HEAD"
+}
+
+// Old is the commit that has the files as they were.
+func (c Changes) Old() string {
+	if c.Committed {
+		return c.Base
+	}
+	return "HEAD"
+}
+
+// Git is a git command's output; a path in the arguments is that file, never a pattern such as [id].ts. A failure is
+// worded as git words it.
+func Git(ctx context.Context, root string, args ...string) (string, error) {
+	return run(ctx, root, nil, "", args...)
+}
+
+func run(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {
+	options := []string{"-C", root, "--literal-pathspecs"}
+	if paths := slices.Index(args, "--"); paths >= 0 && paths < len(args)-1 {
+		// On a Mac git composes the letters of a path it is given, and then misses a file named with decomposed ones.
+		options = append(options, "-c", "core.precomposeunicode=false")
+	}
+	command := exec.CommandContext(ctx, "git", append(options, args...)...)
+	command.WaitDelay = 10 * time.Second // a busy machine closes the pipe late, and that must not fail a check
+	command.Env = append(append(os.Environ(), "GIT_DIFF_OPTS="), env...)
+	command.Stdin = strings.NewReader(stdin)
+	output, err := command.Output()
+	var failed *exec.ExitError
+	if !errors.As(err, &failed) {
+		return string(output), err
+	}
+	if message := strings.TrimSpace(string(failed.Stderr)); message != "" {
+		return "", errors.New(message)
+	}
+	return "", errors.New("git command failed")
+}
+
+// Tree is the project's files at one moment, as git keeps them.
+type Tree struct {
+	id  string
+	env []string // where git finds a tree that is not in the project's own objects
+}
+
+// At is the tree of a commit.
+func At(commit string) Tree { return Tree{id: commit} }
+
+// File is a file of the tree; a link is the path it leads to and a submodule the commit it points to. Only a path the
+// tree does not have is not found: an object git cannot read is an error, or a change nobody saw would pass.
+func (t Tree) File(ctx context.Context, root, path string) (content string, found bool, err error) {
+	entry, err := run(ctx, root, t.env, "", "ls-tree", "--full-tree", "-z", t.id, "--", path)
+	fields := strings.Fields(entry) // "100644 blob <id>\t<path>"
+	if err != nil || len(fields) < 3 || fields[1] == "tree" {
+		return "", false, err
+	}
+	if fields[1] == "commit" {
+		return "Subproject commit " + fields[2] + "\n", true, nil
+	}
+	content, err = run(ctx, root, t.env, "", "cat-file", "blob", fields[2])
+	return content, err == nil, err
+}
+
+// Files are the tree's regular files that are wanted, by path.
+func (t Tree) Files(ctx context.Context, root string, wanted func(path string) bool) (map[string]string, error) {
+	listed, err := run(ctx, root, t.env, "", "ls-tree", "--full-tree", "-r", "-z", t.id)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	var ids strings.Builder
+	for entry := range strings.SplitSeq(listed, "\x00") {
+		about, path, _ := strings.Cut(entry, "\t") // "100644 blob <id>"
+		if strings.HasPrefix(about, "100") && wanted(path) {
+			paths = append(paths, path)
+			ids.WriteString(strings.Fields(about)[2] + "\n")
+		}
+	}
+	rest, err := run(ctx, root, t.env, ids.String(), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	for _, path := range paths {
+		var id, kind string
+		var size int
+		head, content, _ := strings.Cut(rest, "\n")
+		if _, err := fmt.Sscan(head, &id, &kind, &size); err != nil || size >= len(content) {
+			return nil, fmt.Errorf("git cannot read %s: %s", path, head)
+		}
+		files[path], rest = content[:size], content[size+1:]
+	}
+	return files, nil
+}

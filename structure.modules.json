@@ -84,12 +84,11 @@
   },
   "test-protection": {
    "paths": [
-    "scripts/edit_protection",
     "scripts/test_guard",
-    "scripts/test_protection",
     "tests/protection"
    ],
    "uses": [
+    "ci-agent",
     "ci-policy",
     "workflow-progress"
    ],

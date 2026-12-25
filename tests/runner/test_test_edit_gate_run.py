@@ -4,6 +4,7 @@ import copy
 import hashlib
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,7 +13,28 @@ from scripts import ci_scope_run as run
 from scripts.ci_agent import ci_scope_server as srv
 from scripts.ci_policy.protected_files import fingerprint_file
 from tests.runner.test_ci_scope_cli import CONFIG
-from tests.protection.test_test_edit_approval import NEW, TEST, Repo, git
+
+OLD, NEW = "fn old() {}\nfn keep() {}\n", "fn new_behavior() {}\nfn keep() {}\n"
+TEST = "crates/x/tests/daemon.rs"
+
+
+def git(root, *args):
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+class Repo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.email", "a@b.c")
+        git(self.root, "config", "user.name", "t")
+        (self.root / TEST).parent.mkdir(parents=True)
+        (self.root / TEST).write_text(OLD, encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "base")
+        (self.root / TEST).write_text(NEW, encoding="utf-8")
 
 
 class GateRunTests(Repo):
@@ -47,8 +69,7 @@ class GateRunTests(Repo):
         request = run.RunRequest(self.root, gates, "commit", event, ("HEAD~1", "HEAD") if event != "local" else None)
 
         def runner(command, cwd):
-            real = [c for c in command if c.endswith("test_protection.py")]
-            if not real:
+            if "test-protection" not in command:
                 return 0, ""
             done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
             return done.returncode, done.stdout + done.stderr
