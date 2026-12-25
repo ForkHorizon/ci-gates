@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,4 +137,14 @@ func markerExists(v core.Verdict) bool {
 	name, _ := core.ShownMarkerName(v, "0")
 	_, err := os.Stat(filepath.Join(core.ShownDir(), name))
 	return err == nil
+}
+
+// cpuTime is the CPU time this process has used: unlike the wall clock, it does not count waiting for a busy machine.
+func cpuTime(t *testing.T) time.Duration {
+	t.Helper()
+	var used syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &used); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(used.Utime.Nano() + used.Stime.Nano())
 }
