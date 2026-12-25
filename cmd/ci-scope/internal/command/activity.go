@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
+	"syscall"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
@@ -20,9 +20,6 @@ const (
 	marker    = "::ci-scope-progress::"
 	maxMarker = 4096          // bytes: a longer line is no progress line
 	maxCount  = 1_000_000_000 // anything may print a marker; the server takes safe integers only
-	// eventGap: of a burst only the newest event is sent, the screen cannot show more. Python looks once a second; the agent
-	// has a limit of its own.
-	eventGap = 250 * time.Millisecond
 )
 
 // Event is one "@@activity" line. Current and Total are nil when the command reports none.
@@ -38,11 +35,24 @@ type Event struct {
 // Listener is where the events of this process go: stderr while the agent listens (CI_SCOPE_ACTIVITY=1), else nil, so
 // people and git hooks never see them.
 func Listener() io.Writer {
-	if os.Getenv("CI_SCOPE_ACTIVITY") == "1" {
-		return os.Stderr
+	if os.Getenv("CI_SCOPE_ACTIVITY") != "1" {
+		return nil
 	}
-	return nil
+	return listener()
 }
+
+// listener is stderr under another number: Go ends a process that writes to a closed stderr, and its commands would
+// run on with nobody to stop them.
+var listener = sync.OnceValue(func() io.Writer {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	copied, err := syscall.Dup(syscall.Stderr)
+	if err != nil {
+		return nil
+	}
+	syscall.CloseOnExec(copied)
+	return os.NewFile(uintptr(copied), "stderr")
+})
 
 // Emit sends an event in one write, so events of parallel checks never mix. A nil writer gets nothing.
 func Emit(to io.Writer, event Event) {
@@ -59,9 +69,7 @@ type relay struct {
 	label string
 	place string // "cargo clippy 2/3" when the check has several commands: that stays the step
 
-	mu     sync.Mutex
-	newest *Event
-	timer  *time.Timer // set while newest waits for its time
+	newest *Event // not sent yet
 }
 
 func newRelay(spec Spec, label string) *relay {
@@ -97,25 +105,20 @@ func (r *relay) line(text string) {
 			event.Step, event.Detail = r.place, joined(event.Step, event.Detail)
 		}
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.newest = event
-	if r.timer == nil {
-		r.timer = time.AfterFunc(eventGap, r.send)
-	}
+	newest := *event // the hook may use its event again
+	r.newest = &newest
 }
 
+// wanted says whether anybody wants the lines.
+func (r *relay) wanted() bool { return r.spec.Line != nil || r.spec.Activity != nil }
+
+// send sends the newest event since the last look: the screen cannot show more of a burst.
 func (r *relay) send() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.newest != nil {
 		r.emit(*r.newest)
 	}
-	r.newest, r.timer = nil, nil
+	r.newest = nil
 }
-
-// finish sends what still waits. No event of the command comes after it.
-func (r *relay) finish() { r.send() }
 
 func joined(step, detail string) string {
 	if step == "" || detail == "" {
@@ -162,18 +165,24 @@ func count(value json.RawMessage) *int {
 	return &number
 }
 
+// python gives a pattern Python's \s, and Python's \b behind a word: Go's know only ASCII.
+func python(pattern string) *regexp.Regexp {
+	return regexp.MustCompile(strings.NewReplacer(`[^\s`, `[^`+result.Spaces, `\s`, `[`+result.Spaces+`]`, `\S`, `[^`+result.Spaces+`]`,
+		`\b`, `(?:[^`+result.Word+`]|$)`).Replace(pattern))
+}
+
 // compilers is how compilers report progress, so a build is not a blank row: the last group is the detail, two groups
 // before it are current and total.
 var compilers = []struct {
 	step    string
 	pattern *regexp.Regexp
 }{
-	{"cargo build", regexp.MustCompile(`^\s*Building \[[^\]]*\] (\d+)/(\d+): (.*?)\s*$`)},
+	{"cargo build", python(`^\s*Building \[[^\]]*\] (\d+)/(\d+): (.*?)\s*$`)},
 	// SwiftPM finds more work as it builds, so its [n/N] total grows: only the file is shown. Its verbs keep yarn's
 	// "[1/4] Resolving packages" and ninja's "[12/40] Building CXX object" out.
-	{"swift build", regexp.MustCompile(`^\[\d+/\d+\] ((?:Compiling|Linking|Emitting|Write|Planning|Applying|Copying)\b.*)$`)},
-	{"xcodebuild", regexp.MustCompile(`^(?:CompileSwift|SwiftCompile) \S+ \S+ .*?([^\s/]+\.swift)\b`)},
-	{"xcodebuild", regexp.MustCompile(`^CompileC \S+ (\S+\.(?:mm?|c|cpp))\b`)}, // the object file comes first, then the source
+	{"swift build", python(`^\[\d+/\d+\] ((?:Compiling|Linking|Emitting|Write|Planning|Applying|Copying)(?:[^` + result.Word + `].*)?)$`)},
+	{"xcodebuild", python(`^(?:CompileSwift|SwiftCompile) \S+ \S+ .*?([^\s/]+\.swift)\b`)},
+	{"xcodebuild", python(`^CompileC \S+ (\S+\.(?:mm?|c|cpp))\b`)}, // the object file comes first, then the source
 }
 
 // building is the compile step a line reports, with file paths cut to their names.
@@ -183,7 +192,7 @@ func building(line string) *Event {
 		if found == nil {
 			continue
 		}
-		words := strings.Fields(found[len(found)-1])
+		words := strings.FieldsFunc(found[len(found)-1], result.IsSpace)
 		for i, word := range words {
 			words[i] = baseName(word)
 		}

@@ -8,22 +8,27 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 )
 
 type groups struct {
-	mu  sync.Mutex
-	ids map[int]bool
+	returning sync.RWMutex // a stop takes these two for good
+	starting  sync.RWMutex // held for reading while a command starts, which can take long: a new program is checked first
+	mu        sync.Mutex
+	ids       map[int]bool
 }
 
 var running = groups{ids: map[int]bool{}}
 
 // start starts a command and registers its group in one step, so a stop never misses a command that just started.
 func (g *groups) start(cmd *exec.Cmd) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	g.starting.RLock()
+	defer g.starting.RUnlock()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.ids[cmd.Process.Pid] = true
 	return nil
 }
@@ -34,19 +39,45 @@ func (g *groups) forget(id int) {
 	delete(g.ids, id)
 }
 
-// stop kills every group and never lets go of the lock: no command starts after it, and no Run returns to report a
-// killed command as a failed check while this process ends.
-func (g *groups) stop() {
-	g.mu.Lock()
-	for id := range g.ids {
-		_ = kill(id)
-	}
+// mayReturn holds up a Run that ends after a stop, for ever: it would report a killed command as a failed check while
+// this process ends.
+func (g *groups) mayReturn() {
+	g.returning.RLock()
+	defer g.returning.RUnlock()
 }
 
-func kill(group int) error { return syscall.Kill(-group, syscall.SIGKILL) }
+// stop kills every group: first those that run, then one that was still starting. No command starts after it.
+func (g *groups) stop() {
+	g.returning.Lock()
+	g.killAll()
+	g.starting.Lock()
+	g.killAll()
+}
+
+func (g *groups) killAll() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var all sync.WaitGroup
+	for id := range g.ids {
+		all.Go(func() { _ = kill(id) })
+	}
+	all.Wait()
+}
+
+// kill ends every process of a group. One signal misses a process that is just being forked, so it is sent until nobody
+// is left to get it; a process the system cannot end does not hold this up for ever. Its error is that of the first one.
+func kill(group int) error {
+	first := syscall.Kill(-group, syscall.SIGKILL)
+	for err, tries := first, 0; err == nil && tries < 2000; tries++ {
+		time.Sleep(time.Millisecond)
+		err = syscall.Kill(-group, syscall.SIGKILL)
+	}
+	return first
+}
 
 // StopOnSignal makes SIGTERM, SIGHUP and SIGINT kill every running command and end this process with 128 + signal.
-// Only for the process of `ci-scope check`.
+// Only for the process of `ci-scope check`; what it deferred does not run, so a temporary folder of its own needs another
+// way to go (task 255).
 func StopOnSignal() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)

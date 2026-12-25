@@ -1,48 +1,97 @@
-// What is kept of a command's output: a temporary file up to a limit, so a noisy command cannot fill this process's
-// memory, and its lines one by one.
+// What is read of a command's output: its size, its lines while it runs, and in the end its tail. The output is in a
+// temporary file, so a noisy command cannot fill this process's memory.
 package command
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
-const maxLine = 64 << 10 // bytes of one line that are kept for the line hook
+const (
+	maxLine = 8 << 20 // bytes of one line that are kept for the line hook: an answer of a model is one line
+	oneRead = 64 << 10
+)
 
-// capture takes stdout and stderr of one command. os/exec writes from one goroutine, which ends before Wait returns.
+// capture reads the file a command writes its stdout and stderr to.
 type capture struct {
-	file  *os.File
-	size  int64
-	limit int64
-	err   error // the file could not be written
-	stop  context.CancelCauseFunc
-	line  func(text string) // nil: nobody wants the lines
-	rest  []byte            // the unfinished line, at most maxLine bytes of it
+	file *os.File
+	seen int64 // the lines up to here are read
+	line func(text string)
+	rest []byte // the unfinished line, at most maxLine bytes of it
 }
 
-// Write never fails: past the limit the output is dropped until the killed command is gone.
-func (c *capture) Write(chunk []byte) (int, error) {
-	if c.err != nil || c.size > c.limit {
-		return len(chunk), nil
+// watch looks at the output until the function it returns is called, which looks a last time. Size and lines have a
+// goroutine each: a slow line hook must not hold up the size limit.
+func (c *capture) watch(limit int64, tooLong func(), events *relay) (finish func()) {
+	ended := make(chan struct{})
+	var looks sync.WaitGroup
+	looks.Go(func() {
+		every(ended, func() {
+			if c.size() > limit {
+				tooLong()
+			}
+		})
+	})
+	if events.wanted() {
+		looks.Go(func() {
+			defer func() {
+				if failure := recover(); failure != nil { // of the line hook: it ends this process, not its commands
+					running.stop()
+					panic(failure)
+				}
+			}()
+			look := func() { c.read(limit); events.send() }
+			every(ended, look)
+			look()
+		})
 	}
-	c.size += int64(len(chunk))
-	if _, c.err = c.file.Write(chunk); c.err != nil {
-		c.stop(c.err)
-		return len(chunk), nil
+	return func() { close(ended); looks.Wait() }
+}
+
+func every(ended <-chan struct{}, look func()) {
+	ticker := time.NewTicker(lookGap)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ended:
+			return
+		case <-ticker.C:
+			look()
+		}
 	}
-	if c.size > c.limit {
-		c.stop(errSize)
+}
+
+func (c *capture) size() int64 {
+	info, err := c.file.Stat()
+	if err != nil {
+		return 0
 	}
-	if c.line != nil {
-		c.split(chunk)
+	return info.Size()
+}
+
+// read gives the new lines up to the size of now: a process the command left behind may go on writing. It never passes
+// the capture limit: a file with a hole has any size, and nothing stops this reader once the command has ended.
+func (c *capture) read(limit int64) {
+	end := min(c.size(), limit)
+	if c.seen >= end {
+		return
 	}
-	return len(chunk), nil
+	chunk := make([]byte, oneRead)
+	for c.seen < end {
+		size, err := c.file.ReadAt(chunk[:min(oneRead, end-c.seen)], c.seen)
+		c.seen += int64(size)
+		c.split(chunk[:size])
+		if err != nil {
+			return
+		}
+	}
 }
 
 // split ends a line at a bare \r too: cargo redraws its bar with it.
@@ -64,8 +113,12 @@ func (c *capture) split(chunk []byte) {
 
 // kept is the last maxOutput characters without redraws. It reads more than that: the redraws are dropped later.
 func (c *capture) kept() (string, error) {
-	start := max(0, c.size-maxOutput*16)
-	data, err := io.ReadAll(io.NewSectionReader(c.file, start, c.size-start))
+	info, err := c.file.Stat()
+	if err != nil {
+		return "", err
+	}
+	start := max(0, info.Size()-maxOutput*16)
+	data, err := io.ReadAll(io.NewSectionReader(c.file, start, info.Size()-start))
 	return result.Tail(withoutRedraws(decode(data)), maxOutput), err
 }
 

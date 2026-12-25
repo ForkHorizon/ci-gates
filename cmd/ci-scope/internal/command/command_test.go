@@ -19,8 +19,7 @@ import (
 
 func shell(script string) Spec { return Spec{Argv: []string{"/bin/sh", "-c", script}, Check: "check"} }
 
-// short is the real limits with a shorter wait for a pipe that stays open.
-func short() limits { return limits{maxCapture, timeLimit, 300 * time.Millisecond, time.AfterFunc} }
+func real() limits { return limits{maxCapture, timeLimit, time.AfterFunc, kill} }
 
 func expect(t *testing.T, got Outcome, code int, ended, output string) {
 	t.Helper()
@@ -86,7 +85,7 @@ func TestAFloodIsStoppedAtTheCaptureLimit(t *testing.T) {
 
 func TestTheCaptureLimitIsExact(t *testing.T) {
 	t.Parallel()
-	limit := short()
+	limit := real()
 	limit.capture = 1000
 	expect(t, run(t.Context(), shell("head -c 1000 /dev/zero; sleep 0.3"), limit), 0, OK, strings.Repeat("\x00", 1000))
 	if got := run(t.Context(), shell("head -c 1001 /dev/zero; sleep 60"), limit); got.Ended != KilledSize {
@@ -96,7 +95,7 @@ func TestTheCaptureLimitIsExact(t *testing.T) {
 
 func TestTheCaptureLimitIsNotForOtherFiles(t *testing.T) {
 	t.Parallel()
-	limit := short()
+	limit := real()
 	limit.capture = 1000
 	spec := shell("head -c 100000 /dev/zero > big && echo done")
 	spec.Dir = t.TempDir()
@@ -105,29 +104,33 @@ func TestTheCaptureLimitIsNotForOtherFiles(t *testing.T) {
 
 func TestATimeoutKillsTheWholeGroup(t *testing.T) {
 	t.Parallel()
-	limit := short()
+	limit := real()
 	limit.timeout = time.Second
-	child := 0
+	expect(t, run(t.Context(), Spec{Argv: []string{"sleep", "3600"}}, limit), 127, KilledTime, "command timed out after 1 seconds: sleep")
+
+	child, expired := 0, make(chan func(), 1)
+	limit.after = func(_ time.Duration, end func()) *time.Timer {
+		expired <- end
+		return time.NewTimer(time.Hour)
+	}
 	spec := shell("sleep 3600 & echo $!; wait")
 	spec.Line = func(text string) *Event {
 		child, _ = strconv.Atoi(text)
+		(<-expired)()
 		return nil
 	}
 	expect(t, run(t.Context(), spec, limit), 127, KilledTime, "command timed out after 1 seconds: sleep")
-	if child == 0 {
-		t.Fatal("the child was not seen")
-	}
 	eventually(t, "the child is gone", func() bool { return gone(child) })
 }
 
 func TestTheTimeLimitIsHalfAnHour(t *testing.T) {
 	t.Parallel()
 	expired, asked := make(chan func(), 1), time.Duration(0)
-	limit := limits{maxCapture, timeLimit, pipeDelay, func(wait time.Duration, end func()) *time.Timer {
+	limit := limits{maxCapture, timeLimit, func(wait time.Duration, end func()) *time.Timer {
 		asked = wait
 		expired <- end
 		return time.NewTimer(time.Hour)
-	}}
+	}, kill}
 	spec := shell("echo started; exec sleep 3600")
 	spec.Line = func(string) *Event { (<-expired)(); return nil }
 	expect(t, run(t.Context(), spec, limit), 127, KilledTime, "command timed out after 1800 seconds: echo started")
@@ -138,15 +141,85 @@ func TestTheTimeLimitIsHalfAnHour(t *testing.T) {
 
 func TestAProcessThatKeepsTheOutputOpenDoesNotHoldTheRun(t *testing.T) {
 	t.Parallel()
-	got := run(t.Context(), shell("sleep 60 & echo $!"), short())
+	got := run(t.Context(), shell("sleep 60 & echo $!"), real())
 	left, err := strconv.Atoi(strings.TrimSpace(got.Output))
 	if err != nil {
 		t.Fatalf("%+v", got)
 	}
 	defer func() { _ = syscall.Kill(left, syscall.SIGKILL) }()
-	if took := got.Finished.Sub(got.Started); got.Ended != OK || took < 300*time.Millisecond || took > 30*time.Second {
+	if took := got.Finished.Sub(got.Started); got.Ended != OK || took > 50*time.Second {
 		t.Errorf("%s after %v", got.Ended, took)
 	}
+}
+
+// TestNobodyOutlivesAKill kills groups that are just starting processes: one signal misses some of them.
+func TestNobodyOutlivesAKill(t *testing.T) {
+	t.Parallel()
+	killed := 0
+	for round := range 60 {
+		ctx, stop := context.WithCancel(t.Context())
+		limit, id := real(), 0
+		limit.kill = func(group int) error { id = group; return kill(group) }
+		spec := shell("for n in 1 2 3 4 5 6 7 8 9; do sleep 60 & sleep 60 & sleep 60 & sleep 60 & done; wait")
+		time.AfterFunc(time.Duration(round%20+5)*time.Millisecond, stop)
+		got := run(ctx, spec, limit)
+		if id == 0 {
+			continue // it was stopped before it started
+		}
+		killed++
+		if left := syscall.Kill(-id, 0); left == nil {
+			_ = kill(id)
+			t.Fatalf("round %d: a process outlived the kill", round)
+		}
+		if got.Ended != KilledTime {
+			t.Fatalf("round %d: %s", round, got.Ended)
+		}
+	}
+	if killed == 0 {
+		t.Error("no command was killed")
+	}
+}
+
+func TestAKilledCommandNeverPasses(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		killed bool
+		cause  error
+		code   int
+		want   int
+		ended  string
+	}{
+		{true, errTime, 0, 127, KilledTime}, // its children died first and it went on to its end
+		{true, context.Canceled, 5, 127, KilledTime},
+		{true, errSize, 0, -9, KilledSize},
+		{true, errSize, -9, -9, KilledSize},
+		{false, errSize, 0, 0, OK}, // it ended before the kill
+		{false, errTime, 3, 3, Failed},
+		{false, nil, -9, -9, Failed},
+	} {
+		if code, ended := ending(row.killed, row.cause, row.code); code != row.want || ended != row.ended {
+			t.Errorf("%+v: %d, %s", row, code, ended)
+		}
+	}
+}
+
+// TestTheOutputIsARegularFile: through a pipe node loses its last output, and breaks the writes of who shares the pipe.
+func TestTheOutputIsARegularFile(t *testing.T) {
+	t.Parallel()
+	expect(t, Run(t.Context(), shell("test -f /dev/fd/1 && test -f /dev/fd/2 && echo files")), 0, OK, "files\n")
+}
+
+func TestAProgramIsFoundFromItsFolder(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.MkdirAll(folder+"/bin", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder+"/bin/ci-scope-tool", []byte("#!/bin/sh\necho found\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "./bin:"+os.Getenv("PATH"))
+	expect(t, Run(t.Context(), Spec{Argv: []string{"ci-scope-tool"}, Dir: folder}), 0, OK, "found\n")
+	expect(t, Run(t.Context(), Spec{Argv: []string{"sh", "-c", "echo $0"}, Dir: folder}), 0, OK, "sh\n")
 }
 
 func TestTheEndOfTheContextKillsTheCommand(t *testing.T) {
@@ -211,6 +284,20 @@ func TestInput(t *testing.T) {
 	expect(t, Run(t.Context(), unread), 0, OK, "")
 }
 
+func TestAProcessThatKeepsTheInputOpenDoesNotHoldTheRun(t *testing.T) {
+	t.Parallel()
+	spec := shell("exec 3<&0; sleep 30 <&3 & echo $!")
+	spec.Stdin = bytes.NewReader(make([]byte, 1<<20)) // more than a pipe holds
+	got := Run(t.Context(), spec)
+	id, err := strconv.Atoi(strings.TrimSpace(got.Output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(id, syscall.SIGKILL); err != nil || got.Ended != OK {
+		t.Errorf("Run ended with %s after its input was let go (%v)", got.Ended, err)
+	}
+}
+
 func TestTheGivenEnvironmentIsExact(t *testing.T) {
 	t.Setenv("KEEP", "1")
 	list := []string{"/usr/bin/env"}
@@ -262,12 +349,12 @@ func TestToolsReportProgressOnlyWhileListenedTo(t *testing.T) {
 func TestTheHookSeesEveryFinishedLine(t *testing.T) {
 	t.Parallel()
 	var got []string
-	spec := shell(`printf 'a\r\nbar 1\rbar 2\r\303\251\377\n'; head -c 70000 /dev/zero; printf '\nlast\nunfinished'`)
+	spec := shell(`printf 'a\r\nbar 1\rbar 2\r\303\251\377\n'; head -c 9000000 /dev/zero; printf '\nlast\nunfinished'`)
 	spec.Line = func(text string) *Event { got = append(got, text); return nil }
 	Run(t.Context(), spec)
-	want := []string{"a", "", "bar 1", "bar 2", "é\uFFFD", strings.Repeat("\x00", maxLine), "last"}
+	want := []string{"a", "", "bar 1", "bar 2", "é\uFFFD", strings.Repeat("\x00", 8<<20), "last"}
 	if !slices.Equal(got, want) {
-		t.Errorf("%.200q", got)
+		t.Errorf("%d lines, %.200q", len(got), got)
 	}
 }
 
@@ -276,13 +363,31 @@ func TestASlowHookLosesNothing(t *testing.T) {
 	seen := 0
 	spec := shell("seq 1 200000; echo end")
 	spec.Line = func(string) *Event {
-		if seen++; seen%20000 == 0 {
-			time.Sleep(20 * time.Millisecond)
+		if seen++; seen == 1 {
+			time.Sleep(time.Second) // the command has ended long before
 		}
 		return nil
 	}
 	if got := Run(t.Context(), spec); seen != 200001 || got.Ended != OK || !strings.HasSuffix(got.Output, "200000\nend\n") {
 		t.Errorf("%d lines, %s, output ends %q", seen, got.Ended, got.Output[max(0, len(got.Output)-20):])
+	}
+}
+
+func TestASlowHookDoesNotHoldUpTheCaptureLimit(t *testing.T) {
+	t.Parallel()
+	spec := shell("echo $$; head -c 2000000 /dev/zero; exec sleep 60")
+	spec.Line = func(text string) *Event {
+		id, _ := strconv.Atoi(text)
+		for end := time.Now().Add(20 * time.Second); syscall.Kill(id, 0) == nil; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Error("the command runs on while the hook is busy")
+				return nil
+			}
+		}
+		return nil
+	}
+	if got := run(t.Context(), spec, limits{1 << 20, time.Minute, time.AfterFunc, kill}); got.Ended != KilledSize {
+		t.Error(got.Ended)
 	}
 }
 

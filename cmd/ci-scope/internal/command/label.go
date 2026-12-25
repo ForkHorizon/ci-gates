@@ -84,7 +84,7 @@ func baseName(path string) string {
 
 func stem(path string) string {
 	name := baseName(path)
-	if dot := strings.LastIndex(name, "."); dot > 0 {
+	if dot := strings.LastIndex(name, "."); strings.Trim(name[:max(dot, 0)], ".") != "" {
 		return name[:dot]
 	}
 	return name

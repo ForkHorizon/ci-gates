@@ -33,7 +33,10 @@ func TestAStoppedCheckKillsItsCommands(t *testing.T) {
 			if err := check.Start(); err != nil {
 				t.Fatal(err)
 			}
-			first, second := group(t, folder+"/a"), group(t, folder+"/b")
+			first := group(t, folder+"/a")
+			t.Cleanup(func() { _ = syscall.Kill(-first, syscall.SIGKILL) })
+			second := group(t, folder+"/b")
+			t.Cleanup(func() { _ = syscall.Kill(-second, syscall.SIGKILL) })
 			if err := check.Process.Signal(signal); err != nil {
 				t.Fatal(err)
 			}
@@ -41,7 +44,6 @@ func TestAStoppedCheckKillsItsCommands(t *testing.T) {
 				t.Errorf("exit %d", check.ProcessState.ExitCode())
 			}
 			for _, id := range []int{first, second} {
-				t.Cleanup(func() { _ = syscall.Kill(-id, syscall.SIGKILL) })
 				for deadline := time.Now().Add(20 * time.Second); !errors.Is(syscall.Kill(-id, 0), syscall.ESRCH); time.Sleep(10 * time.Millisecond) {
 					if time.Now().After(deadline) {
 						t.Fatalf("group %d outlived the check", id)

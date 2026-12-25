@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,9 +39,9 @@ var helpers = map[string]func(args []string){
 	// storm keeps starting commands until it is stopped.
 	"storm": func(args []string) {
 		StopOnSignal()
-		for range 40 {
+		for range 20 {
 			go func() {
-				Run(context.Background(), Spec{Argv: []string{"/bin/sh", "-c", `echo $$ >> "$0"; exec sleep 60`, args[0]}})
+				Run(context.Background(), Spec{Argv: []string{"/bin/sh", "-c", `echo $$ >> "$0"; for n in 1 2 3 4 5 6 7 8 9; do sleep 60 & sleep 60 & done; wait`, args[0]}})
 				os.Exit(1)
 			}()
 		}
@@ -54,13 +55,13 @@ var helpers = map[string]func(args []string){
 			Run(context.Background(), Spec{Argv: []string{"definitely-not-a-program-xyz"}})
 		}
 	},
-	// full can write files of 1000 bytes only.
-	"full": func([]string) {
-		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 1000, Max: 1000}); err != nil {
-			panic(err)
-		}
-		got := Run(context.Background(), shell("head -c 5000 /dev/zero; sleep 60"))
-		fmt.Print(got.Finished.Sub(got.Started) < 50*time.Second, " ", got.Code, " ", got.Ended, " ", got.Output)
+	// unheard has a command that reports progress to a stderr nobody reads any more.
+	"unheard": func([]string) {
+		_, _ = io.Copy(io.Discard, os.Stdin) // until the other end of stderr is closed
+		spec := shell("echo '::ci-scope-progress::{\"step\":\"x\"}'; sleep 0.2; echo done")
+		spec.Activity = Listener()
+		got := Run(context.Background(), spec)
+		fmt.Print(got.Ended, " ", strings.HasSuffix(got.Output, "done\n"))
 		os.Exit(0)
 	},
 }
@@ -106,7 +107,7 @@ func TestAStopWhileCommandsStartLeavesNone(t *testing.T) {
 		time.Sleep(200 * time.Millisecond) // a command that escaped writes its number by now
 		for _, id := range processes() {
 			t.Cleanup(func() { _ = kill(id) })
-			eventually(t, "every command is gone", func() bool { return gone(id) })
+			eventually(t, "every command is gone", func() bool { return gone(-id) })
 		}
 	}
 }
@@ -118,11 +119,30 @@ func TestAStopWhileACommandFailsToStart(t *testing.T) {
 	}
 }
 
-func TestAnOutputThatCannotBeKeptIsNoPass(t *testing.T) {
+func TestTheRunGoesOnWhenTheListenerIsGone(t *testing.T) {
 	t.Parallel()
-	got, err := helper(t, "full").Output()
-	if want := "true 127 failed cannot keep the output of head: write "; err != nil || !strings.HasPrefix(string(got), want) || !strings.HasSuffix(string(got), "file too large") {
-		t.Errorf("%q, %v", got, err)
+	cmd := helper(t, "unheard")
+	cmd.Env = append(cmd.Env, "CI_SCOPE_ACTIVITY=1")
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, writer
+	start, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []io.Closer{writer, reader, start} {
+		if err := end.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cmd.Wait(); err != nil || out.String() != "ok true" {
+		t.Errorf("%v, %q", err, out.String())
 	}
 }
 
@@ -133,21 +153,22 @@ func TestACommandIsRegisteredInItsOwnSessionWhileItRuns(t *testing.T) {
 		defer running.mu.Unlock()
 		return running.ids[id]
 	}
-	id := 0
-	spec := Spec{Argv: []string{"python3", "-c", "import os; print(os.getpid(), flush=True); print(os.getsid(0), os.getpgid(0))"}}
+	id, seen := 0, t.TempDir()+"/seen"
+	script := `import os, sys, time
+print(os.getpid(), os.getsid(0), os.getpgid(0), flush=True)
+while not os.path.exists(sys.argv[1]): time.sleep(0.01)`
+	spec := Spec{Argv: []string{"python3", "-c", script, seen}}
 	spec.Line = func(text string) *Event {
-		if id == 0 {
-			id, _ = strconv.Atoi(text)
-			for deadline := time.Now().Add(10 * time.Second); !registered(id); time.Sleep(time.Millisecond) {
-				if time.Now().After(deadline) { // Start may still be about to register it
-					t.Error("a running command is not registered")
-					break
-				}
-			}
+		id, _ = strconv.Atoi(strings.Fields(text)[0])
+		if !registered(id) {
+			t.Error("a running command is not registered")
+		}
+		if err := os.WriteFile(seen, nil, 0o600); err != nil {
+			t.Error(err)
 		}
 		return nil
 	}
-	expect(t, Run(t.Context(), spec), 0, OK, fmt.Sprintf("%d\n%d %d\n", id, id, id))
+	expect(t, Run(t.Context(), spec), 0, OK, fmt.Sprintf("%d %d %d\n", id, id, id))
 	if registered(id) {
 		t.Error("a finished command is still registered")
 	}

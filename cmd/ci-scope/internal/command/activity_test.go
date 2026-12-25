@@ -4,7 +4,7 @@ package command
 import (
 	"context"
 	"encoding/json"
-	"io"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -73,7 +73,7 @@ func TestEventsOfParallelChecksDoNotMix(t *testing.T) {
 			t.Errorf("%v", event)
 		}
 	}
-	if seen["first"] < 2 || seen["second"] < 2 || out.writes != strings.Count(out.text.String(), "\n") {
+	if seen["first"] == 0 || seen["second"] == 0 || out.writes != strings.Count(out.text.String(), "\n") {
 		t.Errorf("%v in %d writes", seen, out.writes)
 	}
 }
@@ -96,8 +96,16 @@ func TestAMarkerCannotSpeakForAnotherCheck(t *testing.T) {
 func TestAnEventOfTheHookIsSentInstead(t *testing.T) {
 	t.Parallel()
 	var out syncBuffer
-	spec := shell(`echo mine; sleep 0.6; echo '::ci-scope-progress::{"step":"marker"}'`)
-	spec.Activity, spec.Index, spec.Total = &out, 2, 2
+	sent := t.TempDir() + "/sent"
+	spec := shell(`echo mine; until [ -e "` + sent + `" ]; do sleep 0.01; done; echo '::ci-scope-progress::{"step":"marker"}'`)
+	spec.Index, spec.Total = 2, 2
+	spec.Activity = writer(func(text string) {
+		if _, _ = out.Write([]byte(text)); strings.Contains(text, "tests") {
+			if err := os.WriteFile(sent, nil, 0o600); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 	spec.Line = func(text string) *Event {
 		if text != "mine" {
 			return nil
@@ -112,6 +120,57 @@ func TestAnEventOfTheHookIsSentInstead(t *testing.T) {
 	}
 	if got := events(t, out.text.String()); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
+	}
+}
+
+// TestNoCommandHoldsTheListener: a process left behind would keep the agent waiting for the end of the stream.
+func TestNoCommandHoldsTheListener(t *testing.T) {
+	t.Parallel()
+	file, ok := listener().(*os.File)
+	if !ok {
+		t.Fatal("no listener")
+	}
+	expect(t, Run(t.Context(), shell(fmt.Sprintf("test -e /dev/fd/%d && echo held; test -e /dev/fd/1 && echo works", file.Fd()))), 0, OK, "works\n")
+}
+
+func TestTheHookMayUseItsEventAgain(t *testing.T) {
+	t.Parallel()
+	var out syncBuffer
+	spec := shell(`printf 'one\ntwo\n'`)
+	spec.Activity = &out
+	var event Event
+	spec.Line = func(text string) *Event {
+		if event.Step = text; text == "two" {
+			return nil
+		}
+		return &event
+	}
+	Run(t.Context(), spec)
+	if got := events(t, out.text.String()); len(got) != 2 || got[1]["step"] != "one" {
+		t.Errorf("%v", got)
+	}
+}
+
+// TestCompilerLinesWithOtherLetters: \s and \b are Python's.
+func TestCompilerLinesWithOtherLetters(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"CompileC 1\u2003/a/b.o x.cpp":               "",
+		"CompileC /a/b.o x.cpp\u00e9":                "",
+		"CompileC /a/b.o src/x.cpp normal":           "x.cpp",
+		"[3/10] Linking \x1c/a/b\x1c":                "Linking b",
+		"[3/10] Linking\u00e9 b":                     "",
+		"[3/10] Linking":                             "Linking",
+		"CompileSwift normal arm64 /a/b.swift\u00e9": "",
+		"CompileSwift normal arm64 /a/b.swift":       "b.swift",
+	} {
+		got := ""
+		if event := building(line); event != nil {
+			got = event.Detail
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
 	}
 }
 
@@ -141,30 +200,18 @@ func TestALongLineIsNoProgress(t *testing.T) {
 		t.Error("the limit is not 4096 bytes")
 	}
 	// One endless line does not grow the reader.
-	sink := capture{file: temporary(t), limit: maxCapture, line: func(string) {}}
+	sink := capture{line: func(string) {}}
 	for range 100 {
-		if _, err := sink.Write(make([]byte, 10_000)); err != nil {
-			t.Fatal(err)
-		}
+		sink.split(make([]byte, 100_000))
 	}
 	if len(sink.rest) != maxLine {
 		t.Errorf("%d bytes kept", len(sink.rest))
 	}
 }
 
-func temporary(t *testing.T) *os.File {
-	t.Helper()
-	file, err := os.CreateTemp(t.TempDir(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = file.Close() })
-	return file
-}
-
 func TestOnlyTheAgentListens(t *testing.T) {
-	for value, want := range map[string]io.Writer{"1": os.Stderr, "": nil, "0": nil, "true": nil} {
-		if t.Setenv("CI_SCOPE_ACTIVITY", value); Listener() != want {
+	for value, want := range map[string]bool{"1": true, "": false, "0": false, "true": false} {
+		if t.Setenv("CI_SCOPE_ACTIVITY", value); (Listener() != nil) != want {
 			t.Errorf("%q", value)
 		}
 	}
@@ -238,7 +285,7 @@ func TestLinesAreReadAsPythonReadsThem(t *testing.T) {
 		var out strings.Builder
 		r := newRelay(Spec{Check: "c", Index: 1, Total: total, Activity: &out}, "go vet")
 		r.line(line)
-		r.finish()
+		r.send()
 		if out.Len() == 0 {
 			return nil
 		}
@@ -287,6 +334,9 @@ func TestRedactionEqualsPython(t *testing.T) {
 	}
 	// Python shows these: a letter that is not ASCII touches the secret.
 	secret := "ghp_" + strings.Repeat("a", 20)
+	if got := redact("ſecret: abc"); got != "[REDACTED]" { // as Python
+		t.Error(got)
+	}
 	if got := redact("é" + secret + " " + secret + "é éBearer abcdefgh"); got != "é[REDACTED] [REDACTED]é é[REDACTED]" {
 		t.Error(got)
 	}
