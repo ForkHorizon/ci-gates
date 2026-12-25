@@ -31,13 +31,26 @@ type Server struct {
 	Ctx  context.Context
 }
 
+// ErrNoDevice: the home folder shows no device file, so a git hook skips; any other settings problem is an error.
+var ErrNoDevice = errors.New("this device is not set up")
+
+// DevicePath is where the owner's setup writes the server address and the tokens.
+func DevicePath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config/ci-scope/device.json")
+}
+
+func noDevice(path string) bool {
+	info, err := os.Stat(path)
+	return filepath.IsAbs(path) && (err != nil || !info.Mode().IsRegular())
+}
+
 func LoadSettings() (Settings, []string, error) {
 	envURL, envRead := os.Getenv("CI_SCOPE_URL"), os.Getenv("CI_SCOPE_CONFIG_TOKEN")
 	envAgent := os.Getenv("CI_SCOPE_AGENT_TOKEN")
 	secrets := []string{envRead, envAgent}
 	device := map[string]any{}
-	home, _ := os.UserHomeDir()
-	path := filepath.Join(home, ".config/ci-scope/device.json")
+	path := DevicePath()
 	deviceSecure := false
 	if data, secure, err := readDevice(path); err == nil {
 		device, deviceSecure = data, secure
@@ -45,7 +58,9 @@ func LoadSettings() (Settings, []string, error) {
 	}
 	u, read, agent := envURL, envRead, envAgent
 	if u == "" || read == "" {
-		if len(device) == 0 {
+		if noDevice(path) {
+			return Settings{}, secrets, fmt.Errorf("CI Scope settings (~/.config/ci-scope/device.json or CI_SCOPE_URL): %w: tell the owner", ErrNoDevice)
+		} else if len(device) == 0 {
 			return Settings{}, secrets, fmt.Errorf("CI Scope settings (~/.config/ci-scope/device.json or CI_SCOPE_URL): this device is not set up: tell the owner")
 		} else if !deviceSecure {
 			return Settings{}, secrets, fmt.Errorf("CI Scope settings (~/.config/ci-scope/device.json): must not be readable by other users (chmod 600): tell the owner")
@@ -56,8 +71,12 @@ func LoadSettings() (Settings, []string, error) {
 		agent = StringValue(device["agentToken"])
 	}
 	parsed, err := url.Parse(u)
-	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Scheme != "https" && (parsed.Scheme != "http" || parsed.Hostname() != "localhost") || !PrintableToken.MatchString(read) {
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Scheme != "https" && (parsed.Scheme != "http" || strings.ToLower(parsed.Hostname()) != "localhost") || !PrintableToken.MatchString(read) {
 		return Settings{}, secrets, fmt.Errorf("CI Scope settings (~/.config/ci-scope/device.json or CI_SCOPE_URL): malformed URL or read token: tell the owner")
+	}
+	if parsed.Scheme == "http" { // Go keeps only the lower-case name away from HTTP_PROXY, which would get the token
+		parsed.Host = strings.ToLower(parsed.Host)
+		u = parsed.String()
 	}
 	return Settings{strings.TrimRight(u, "/"), read, agent}, secrets, nil
 }
@@ -156,6 +175,9 @@ func IntValue(v any) int64 {
 }
 
 func readDevice(path string) (map[string]any, bool, error) {
+	if !filepath.IsAbs(path) { // without HOME a checkout could bring its own server and token
+		return nil, false, fmt.Errorf("no home folder")
+	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, false, err

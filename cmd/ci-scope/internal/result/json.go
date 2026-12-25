@@ -11,9 +11,9 @@ import (
 func JSONLine(results []Result, configVersion int) string {
 	items := make([]string, 0, len(results))
 	for _, item := range results {
-		text := `{"id": ` + quote(item.ID) + `, "status": ` + quote(item.Status) + `, "detail": ` + quote(item.Detail)
+		text := `{"id": ` + Quote(item.ID) + `, "status": ` + Quote(item.Status) + `, "detail": ` + Quote(item.Detail)
 		if item.Unstructured { // Python then writes the excerpt too, even an empty one
-			text += `, "unstructured": true, "excerpt": ` + quote(item.Excerpt)
+			text += `, "unstructured": true, "excerpt": ` + Quote(item.Excerpt)
 		}
 		if item.Deferred {
 			text += `, "deferred": true`
@@ -23,7 +23,8 @@ func JSONLine(results []Result, configVersion int) string {
 	return `{"results": [` + strings.Join(items, ", ") + `], "configVersion": ` + strconv.Itoa(configVersion) + "}"
 }
 
-func quote(text string) string {
+// Quote writes a JSON string as JSON.stringify and Python's ensure_ascii=False do: only what JSON requires is escaped.
+func Quote(text string) string {
 	var out strings.Builder
 	out.WriteByte('"')
 	for _, r := range text {
