@@ -44,6 +44,12 @@ func Strip(text string) string { return strip(text) }
 // SplitLines is str.splitlines.
 func SplitLines(text string) []string { return splitLines(text) }
 
+// Head is text[:limit], in characters.
+func Head(text string, limit int) string { return head(text, limit) }
+
+// Tail is text[-limit:], in characters.
+func Tail(text string, limit int) string { return tail(text, limit) }
+
 // head and tail are the first and the last characters of a text, at most limit.
 func head(text string, limit int) string {
 	limit = max(limit, 0)

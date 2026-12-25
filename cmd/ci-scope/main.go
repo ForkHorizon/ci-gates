@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate/testprotection"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hook"
@@ -16,7 +17,14 @@ import (
 
 var installMarker = "ci-scope-managed-hook"
 
+// checkMain is `ci-scope check`; only the test that stops a running check replaces it.
+var checkMain = checkrun.Main
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check" { // its commands run in sessions of their own: a stop has to kill them
+		command.StopOnSignal()
+		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	signals := []os.Signal{os.Interrupt}
 	if len(os.Args) > 1 && os.Args[1] == "gate" { // a stopped check still removes its temporary folder
 		signals = append(signals, syscall.SIGTERM)
@@ -49,7 +57,7 @@ func run(args []string, out, errOut *os.File) int {
 		return hook.RunHook(args[1:], os.Stdin, out, errOut)
 	}
 	if len(args) > 0 && args[0] == "check" {
-		return checkrun.Main(args[1:], os.Stdin, out, errOut)
+		return checkMain(args[1:], os.Stdin, out, errOut)
 	}
 	return runCommand(args, out, errOut)
 }
