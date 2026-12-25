@@ -212,7 +212,7 @@ func TestLongCdChainStaysFast(t *testing.T) {
 	if len(got) != 1 || got[0] != "" {
 		t.Fatalf("got %q", got)
 	}
-	assertLinear(t, "cd a/b/c && true") // a time ratio, not a fixed bound: holds on a loaded machine under -race
+	assertLinear(t, "cd a/b/c && true") // a CPU time ratio, not a fixed bound: holds on a loaded machine under -race
 }
 
 func TestLexerSubshellsAndProcessSubstitution(t *testing.T) {
@@ -253,21 +253,21 @@ func TestUnclosedArithmeticStaysLinear(t *testing.T) {
 	}
 }
 
-// assertLinear: sixteen times the input takes about sixteen times as long, not 256.
+// assertLinear: sixteen times the input takes about sixteen times the CPU time, not 256.
 func assertLinear(t *testing.T, unit string) {
 	t.Helper()
 	timed := func(n int) time.Duration {
 		command := strings.Repeat(unit, n) + " && git push"
 		best := time.Hour
 		for range 3 {
-			started := time.Now()
+			started := cpuTime(t)
 			pushDirectories(command, "/work")
-			best = min(best, time.Since(started))
+			best = min(best, cpuTime(t)-started)
 		}
 		return best
 	}
-	// Sixteen times the input: about 16x the time when linear, 256x when quadratic. The limit sits 4x from both, so a
-	// throttled CI agent (a LaunchAgent's CPU is limited) or a GC pause does not fail it: 4x input with a 9x limit did.
+	// Sixteen times the input: about 16x the time when linear, 256x when quadratic. The limit sits 4x from both, so slower
+	// cores or garbage collection do not fail it (at load 229 the CPU ratio reached 34, the wall clock's 328).
 	n := (1 << 16) / len(unit)
 	small, large := timed(n), timed(16*n)
 	if large > 64*small {
