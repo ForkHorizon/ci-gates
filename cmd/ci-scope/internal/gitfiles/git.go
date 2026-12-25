@@ -3,6 +3,7 @@
 package gitfiles
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,7 +14,7 @@ import (
 	"time"
 )
 
-// Changes is what a check looks at: the commits Base and Head, or the working tree against HEAD.
+// Changes is what a check looks at: the commits Base and Head, or the working tree against Base (HEAD when empty).
 type Changes struct {
 	Committed  bool
 	Base, Head string
@@ -24,15 +25,12 @@ func (c Changes) Revision() string {
 	if c.Committed {
 		return c.Base + "..." + c.Head
 	}
-	return "HEAD"
+	return c.Old()
 }
 
 // Old is the commit that has the files as they were.
 func (c Changes) Old() string {
-	if c.Committed {
-		return c.Base
-	}
-	return "HEAD"
+	return cmp.Or(c.Base, "HEAD")
 }
 
 // Git is a git command's output; a path in the arguments is that file, never a pattern such as [id].ts. A failure is
