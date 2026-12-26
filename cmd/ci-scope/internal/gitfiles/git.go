@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -47,6 +48,8 @@ func run(ctx context.Context, root string, env []string, stdin string, args ...s
 	}
 	command := exec.CommandContext(ctx, "git", append(options, args...)...)
 	command.WaitDelay = 10 * time.Second // a busy machine closes the pipe late, and that must not fail a check
+	// Ctrl-C and the agent's group signal are for the run: it must not go on with a git that they ended.
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Env = append(append(os.Environ(), "GIT_DIFF_OPTS="), env...)
 	command.Stdin = strings.NewReader(stdin)
 	output, err := command.Output()
@@ -55,7 +58,7 @@ func run(ctx context.Context, root string, env []string, stdin string, args ...s
 		return string(output), err
 	}
 	if message := strings.TrimSpace(string(failed.Stderr)); message != "" {
-		return "", errors.New(message)
+		return "", refusal(message)
 	}
 	return "", silentError{failed}
 }

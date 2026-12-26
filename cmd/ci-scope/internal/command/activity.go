@@ -5,6 +5,7 @@ package command
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -54,12 +55,31 @@ var listener = sync.OnceValue(func() io.Writer {
 	return os.NewFile(uintptr(copied), "stderr")
 })
 
-// Emit sends an event in one write, so events of parallel checks never mix. A nil writer gets nothing.
-func Emit(to io.Writer, event Event) {
+// GateEvent is what a gate inside this process reports. Like a marker it counts only with a step, and only its step, detail
+// and valid counts are used; both texts are redacted, as anybody who watches the check can read them.
+func GateEvent(check string, reported map[string]any) *Event {
+	step, reports := reported["step"].(string)
+	if !reports {
+		return nil
+	}
+	detail, _ := reported["detail"].(string)
+	number := func(name string) *int { return count([]byte(fmt.Sprint(reported[name]))) }
+	return &Event{
+		Check: check, State: "running", Step: redact(step), Detail: redact(detail),
+		Current: number("current"), Total: number("total"),
+	}
+}
+
+// Emit sends an event, an Event or another JSON object, in one write, so events of parallel checks never mix. A nil writer
+// gets nothing.
+func Emit(to io.Writer, event any) {
 	if to == nil {
 		return
 	}
-	text, _ := json.Marshal(event) // strings and numbers only: it cannot fail
+	text, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
 	_, _ = to.Write([]byte("@@activity " + string(text) + "\n"))
 }
 

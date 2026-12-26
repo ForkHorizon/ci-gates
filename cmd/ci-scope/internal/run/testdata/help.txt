@@ -2,7 +2,7 @@ usage: ci-scope check [-h] [--tier {commit,push}] [--root ROOT]
                       [--event {local,pull_request}] [--base BASE]
                       [--head HEAD] [--repository REPOSITORY]
                       [--config-version CONFIG_VERSION] [--hook] [--requests]
-                      [--json]
+                      [--json] [--start-on-stdin]
 
 options:
   -h, --help            show this help message and exit
@@ -22,3 +22,5 @@ options:
                         files, test edits) of the repository and exit.
   --json                Print the full result as JSON after the one-line
                         verdict.
+  --start-on-stdin      Ask the server at once, but leave the root alone until
+                        the line "go" arrives on stdin.

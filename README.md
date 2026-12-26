@@ -225,7 +225,7 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | `gitfiles` | git's file list, the disk's spelling of its names, the changed files and added lines | 254, 270 |
 | `server` | requests to the CI Scope server, the config digest | 252 |
 | `command` | one external command: process group, output cap, timeout, environment, markers | 253 |
-| `schedule` | parallel start of checks and commands | 255 |
+| `schedule` | every check of a run at once, the commands of one check in order; imports `checkspec` and `command` | 255 |
 | `hold` | holding a heavy command while memory is short or the Mac is hot | 262 |
 | `result` | `Result`, verdict line, failure digest, JSON line | 250 |
 | `timings` | timing entries and the local runs file | 256 |

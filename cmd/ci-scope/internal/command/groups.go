@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -76,14 +77,48 @@ func kill(group int) error {
 }
 
 // StopOnSignal makes SIGTERM, SIGHUP and SIGINT kill every running command and end this process with 128 + signal.
-// Only for the process of `ci-scope check`; what it deferred does not run, so a temporary folder of its own needs another
-// way to go (task 255).
+// Only for the process of `ci-scope check`; what it deferred does not run, so its temporary folder is one of TempFolder.
 func StopOnSignal() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
 	go func() {
 		number, _ := (<-signals).(syscall.Signal)
 		running.stop()
+		folders.stop()
 		os.Exit(128 + int(number))
 	}()
+}
+
+type tempFolders struct {
+	mu    sync.Mutex // a stop takes it for good
+	paths map[string]bool
+}
+
+var folders = tempFolders{paths: map[string]bool{}}
+
+// TempFolder makes a temporary folder, with an absolute path, that is gone after remove and after a stop.
+func TempFolder(prefix string) (path string, remove func(), err error) {
+	folders.mu.Lock()
+	defer folders.mu.Unlock()
+	path, err = os.MkdirTemp("", prefix)
+	if err != nil {
+		return "", nil, err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return "", nil, err
+	}
+	folders.paths[path] = true
+	return path, func() {
+		folders.mu.Lock()
+		defer folders.mu.Unlock()
+		delete(folders.paths, path)
+		_ = os.RemoveAll(path) // allow-no-ignored-error: a leftover in the temporary folder harms nothing
+	}, nil
+}
+
+func (f *tempFolders) stop() {
+	f.mu.Lock()
+	for path := range f.paths {
+		_ = os.RemoveAll(path) // allow-no-ignored-error: this process ends now
+	}
 }
