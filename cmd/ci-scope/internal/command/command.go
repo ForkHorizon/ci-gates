@@ -54,6 +54,7 @@ type Spec struct {
 
 	Stdin io.Reader // nil: no input. Run also waits for a Read that blocks, with no limit: give it a text in memory
 	Env   []string  // nil: the environment of a check; else exactly this list
+	Extra []string  // set on top of the environment of a check; ignored when Env is set
 }
 
 // Outcome is what is left of a command that ran.

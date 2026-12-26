@@ -221,7 +221,8 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | `run` | `check`: flags, settings, order of a run, exit code; `gates.go` is the gate list | 250, 255 |
 | `gate` | the `Gate` interface, its `Input`, the registry type | 250 |
 | `gate/<name>` | one in-process gate per folder: `protectedfiles`, `testprotection` | 260, 261 |
-| `checkspec` | server config to check specs and their commands, per language adapter | 254 |
+| `checkspec` | server config to check specs and their commands, per language adapter; imports `gitfiles` | 254 |
+| `gitfiles` | git's file list, the disk's spelling of its names, the changed files and added lines | 254, 270 |
 | `server` | requests to the CI Scope server, the config digest | 252 |
 | `command` | one external command: process group, output cap, timeout, environment, markers | 253 |
 | `schedule` | parallel start of checks and commands | 255 |

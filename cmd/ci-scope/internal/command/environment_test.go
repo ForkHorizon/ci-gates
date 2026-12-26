@@ -55,3 +55,16 @@ func TestToolsReportProgressOnlyWhileListenedTo(t *testing.T) {
 		}
 	}
 }
+
+func TestExtraVariablesAreOnTopOfTheEnvironmentOfACheck(t *testing.T) {
+	t.Parallel()
+	spec := Spec{Argv: []string{"cargo", "test"}, Extra: []string{"A=2", "CARGO_TERM_PROGRESS_WHEN=never"}, Activity: io.Discard}
+	want := []string{"A=1", "B=1", "A=2", "CARGO_TERM_PROGRESS_WHEN=never", "CARGO_TERM_PROGRESS_WIDTH=200"}
+	if got := environment(spec, []string{"A=1", "GIT_DIR=/hook/.git", "B=1"}); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	got := Run(t.Context(), Spec{Argv: []string{"/bin/sh", "-c", `echo "$A ${PATH:+path}"`}, Extra: []string{"A=1", "A=2"}})
+	if got.Output != "2 path\n" {
+		t.Errorf("the command sees %q", got.Output)
+	}
+}
