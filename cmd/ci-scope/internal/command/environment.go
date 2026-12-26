@@ -14,14 +14,14 @@ var gitLocation = []string{
 	"GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
 }
 
-// environment is base without git's hook variables. While somebody listens, cargo is asked for its build bar and pytest
-// for "test n of total". The last value of a name counts.
+// environment is base and the spec's extra variables without git's hook variables. While somebody listens, cargo is
+// asked for its build bar and pytest for "test n of total". The last value of a name counts.
 func environment(spec Spec, base []string) []string {
 	if spec.Env != nil {
 		return spec.Env
 	}
 	value := map[string]string{}
-	env := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
+	env := slices.DeleteFunc(slices.Concat(base, spec.Extra), func(entry string) bool {
 		name, text, _ := strings.Cut(entry, "=")
 		value[name] = text
 		return slices.Contains(gitLocation, name)

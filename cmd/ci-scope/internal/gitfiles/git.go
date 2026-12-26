@@ -57,7 +57,7 @@ func run(ctx context.Context, root string, env []string, stdin string, args ...s
 	if message := strings.TrimSpace(string(failed.Stderr)); message != "" {
 		return "", errors.New(message)
 	}
-	return "", errors.New("git command failed")
+	return "", silentError{failed}
 }
 
 // Tree is the project's files at one moment, as git keeps them.
