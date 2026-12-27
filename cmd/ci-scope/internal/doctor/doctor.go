@@ -106,16 +106,21 @@ func ReportDoctor(out io.Writer, report DoctorReport) int {
 	if strings.Contains(detail, "restart requested") {
 		next = "run " + command + " again to check agent contact"
 	}
+	leftoverLines, leftovers := leftoverReport(secrets)
+	if len(leftovers) > 0 {
+		// The owner decides: an agent that reads this line must not take it as an order to kill.
+		next += "; tell the owner about the leftover processes above, each with the command that stops it"
+	}
 	if opts.JSON {
 		payload := map[string]any{"state": v.State, "exitCode": core.ExitCodes[v.State], "detail": v.Detail, "job": nil,
 			"sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "stallMs": reply["stallMs"],
-			"ownerRequests": []any{}, "log": log, "next": next}
+			"ownerRequests": []any{}, "log": log, "leftoverProcesses": leftovers, "next": next}
 		clean := core.ScrubValue(payload, secrets, "").(map[string]any)
 		clean["next"] = core.ScrubInstruction(next, secrets)
 		_, _ = fmt.Fprintln(out, core.MustJSON(clean))
 	} else {
 		_, _ = fmt.Fprintf(out, "CI Scope: %s — %s\n", v.State, core.Redact(detail, secrets))
-		for _, line := range log {
+		for _, line := range append(log, leftoverLines...) {
 			_, _ = fmt.Fprintln(out, line)
 		}
 		_, _ = fmt.Fprintf(out, "next: %s\n", core.ScrubInstruction(next, secrets))
