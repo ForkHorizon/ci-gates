@@ -62,6 +62,9 @@ func parseOptions(args []string, errOut io.Writer) (core.Options, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			flags.SetOutput(errOut)
 			flags.Usage()
+			if command == "doctor" {
+				_, _ = fmt.Fprintln(errOut, "Also reports processes that a killed test or check left running, with the command that stops each. It never stops one itself.")
+			}
 		}
 		return core.Options{}, err
 	}
