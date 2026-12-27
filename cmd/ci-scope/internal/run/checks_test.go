@@ -67,13 +67,13 @@ func TestAFailingFastCheckStopsNoOtherWithAndWithoutTheHook(t *testing.T) {
 
 func TestTheRequestsAndGitWorkOverlap(t *testing.T) {
 	w := newWorld(t)
-	// git ls-files ends only after the three requests came, and they are answered only after it began.
-	w.slowGit(`case "$*" in *ls-files*) touch "$W/listing"; n=0; while [ ! -e "$W/asked" ]; do n=$((n+1)); [ $n -gt 400 ] && exit 9; sleep 0.05; done;; esac`)
+	// git ls-files ends only after merge-base began and the three requests came, which are answered only after it began.
+	w.slowGit(`case "$*" in *merge-base*) touch "$W/base";; *ls-files*) touch "$W/listing"; n=0; while [ ! -e "$W/asked" ] || [ ! -e "$W/base" ]; do n=$((n+1)); [ $n -gt 400 ] && exit 9; sleep 0.05; done;; esac`)
 	usual := &world{t: t, config: w.config}
 	for _, route := range []string{configRoute, baselineRoute, approvedRoute} {
 		w.answers[route] = func(reply http.ResponseWriter) {
 			w.until("git lists the files", func() bool { return w.exists("listing") })
-			w.until("the three requests", func() bool { return len(w.requests()) == 3 })
+			w.until("the three requests", w.allAsked)
 			if err := os.WriteFile(filepath.Join(w.folder, "asked"), nil, 0o600); err != nil {
 				t.Error(err)
 			}

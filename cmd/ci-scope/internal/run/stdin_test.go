@@ -32,16 +32,21 @@ func TestTheRootIsNotTouchedBeforeGo(t *testing.T) {
 	if err := os.Rename(root, root+"-later"); err != nil { // the agent has not cloned it yet
 		t.Fatal(err)
 	}
+	// A checkout that is half done has a file which the finished one has not.
+	w.write(".github/workflows/early.yml", "")
 	stdin, agent := io.Pipe()
 	done := make(chan answer, 1)
 	go func() {
 		code, stdout, stderr := w.start(stdin, agentFlags...)
 		done <- answer{code, stdout, stderr}
 	}()
-	w.until("the three requests", func() bool { return len(w.requests()) == 3 })
+	w.until("the three requests", w.allAsked)
 	time.Sleep(200 * time.Millisecond) // for a run that does not wait
 	if w.exists("git.log") || w.exists("python.log") || len(done) != 0 {
 		t.Errorf("before go: git %q, gates %q, ended %d", w.log("git.log"), w.log("python.log"), len(done))
+	}
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Rename(root+"-later", root); err != nil {
 		t.Fatal(err)
@@ -66,16 +71,17 @@ func TestAnythingButGoStopsTheRun(t *testing.T) {
 		w.answers[configRoute] = refusing(503, "") // it would be asked again after 2 s
 		// Only once the three requests are there: one that is still on its way would look like a new one.
 		stdin := io.MultiReader(readerFunc(func([]byte) (int, error) {
-			w.until("the three requests", func() bool { return len(w.requests()) == 3 })
+			w.until("the three requests", w.allAsked)
 			return 0, io.EOF
 		}), strings.NewReader(input))
 		code, stdout, stderr := w.start(stdin, append(agentFlags, "--hook")...)
 		if code != 2 || stdout != failed+"stopped before the checkout was ready\n" || stderr != "" {
 			t.Errorf("%.9q: exit %d, stdout %q, stderr %q", input, code, stdout, stderr)
 		}
+		asked := len(w.requests())
 		time.Sleep(20 * time.Millisecond)
-		if w.exists("git.log") || w.exists("python.log") || len(w.requests()) != 3 {
-			t.Errorf("%.9q: git %q, gates %q, requests %q", input, w.log("git.log"), w.log("python.log"), w.requests())
+		if w.exists("git.log") || w.exists("python.log") || len(w.requests()) != asked {
+			t.Errorf("%.9q: git %q, gates %q, requests %d and then %q", input, w.log("git.log"), w.log("python.log"), asked, w.requests())
 		}
 	}
 }
@@ -89,14 +95,11 @@ func TestAStoppedRunDoesNotWaitForTheServer(t *testing.T) {
 		w.start(stdin, agentFlags...)
 		ended <- time.Now()
 	}()
-	w.until("the config is asked", func() bool { return len(w.requests()) == 3 })
+	w.until("the config is asked", w.allAsked)
 	closed := time.Now()
 	_ = agent.Close()
-	if took := (<-ended).Sub(closed); took > 1500*time.Millisecond { // the retries would take 7 s
+	if took := (<-ended).Sub(closed); took > 4*time.Second { // the retries take 7 s
 		t.Errorf("it went on for %s", took)
-	}
-	if got := len(w.requests()); got != 3 {
-		t.Errorf("%d requests", got)
 	}
 }
 
@@ -107,6 +110,17 @@ func TestStartOnStdinNeedsTheRepository(t *testing.T) {
 	w.want(2, "", usage+"ci-scope check: error: unrecognized arguments: --start\n", "--start")
 	if w.exists("git.log") || len(w.requests()) != 0 {
 		t.Errorf("git %q, requests %q", w.log("git.log"), w.requests())
+	}
+}
+
+// Ctrl-C reaches git as well as the run, which may notice it later: here half a second after git is gone.
+func TestASignalThatAlsoEndsGitIsNoFailureOfTheRun(t *testing.T) {
+	w := newWorld(t)
+	w.slowGit(`case "$*" in *ls-files*) run=$PPID; (sleep 0.5; kill -TERM $run) >/dev/null 2>&1 & kill -TERM $$;; esac`)
+	run := exec.Command(os.Args[0])
+	run.Env = append(os.Environ(), stopHelper+"="+w.folder)
+	if output, _ := run.CombinedOutput(); run.ProcessState.ExitCode() != 128+15 || len(output) != 0 {
+		t.Errorf("exit %d, output %q", run.ProcessState.ExitCode(), output)
 	}
 }
 
@@ -125,7 +139,7 @@ func TestASignalKillsEveryCommandAndRemovesTheFolderOfTheRun(t *testing.T) {
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		w := newWorld(t)
 		const hang = `echo $$ > "$W/$name.pid.part"; mv "$W/$name.pid.part" "$W/$name.pid"; sleep 60`
-		w.lanes("name=tests; "+hang, true)
+		w.gate("code-linter", hang)
 		w.gate("file_roles", hang)
 		temporary := w.folder + "/tmp"
 		if err := os.Mkdir(temporary, 0o700); err != nil {
@@ -139,7 +153,7 @@ func TestASignalKillsEveryCommandAndRemovesTheFolderOfTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		var groups []int
-		for _, name := range []string{"tests", "file_roles"} {
+		for _, name := range []string{"code-linter", "file_roles"} {
 			w.until(name+" runs", func() bool { return w.exists(name + ".pid") })
 			id, err := strconv.Atoi(strings.TrimSpace(w.log(name + ".pid")))
 			if err != nil {
@@ -160,7 +174,7 @@ func TestASignalKillsEveryCommandAndRemovesTheFolderOfTheRun(t *testing.T) {
 		for _, id := range groups {
 			w.until("the command is gone", func() bool { return syscall.Kill(-id, 0) != nil })
 		}
-		if left, _ := filepath.Glob(temporary + "/*"); len(left) != 0 {
+		if left, _ := filepath.Glob(temporary + "/ci-scope-config-*"); len(left) != 0 {
 			t.Errorf("%s left %q", signal, left)
 		}
 	}

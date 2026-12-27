@@ -57,10 +57,10 @@ func (p program) main(ctx context.Context, args []string) int {
 	}
 	if opts.Requests {
 		text, err := ownerRequests(ctx, client, opts)
+		_, _ = fmt.Fprint(p.stdout, text)
 		if err != nil {
 			return p.failed(err, opts.Hook)
 		}
-		_, _ = fmt.Fprint(p.stdout, text)
 		return 0
 	}
 	results, version, err := p.run(ctx, client, opts)

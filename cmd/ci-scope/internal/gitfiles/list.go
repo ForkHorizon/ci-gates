@@ -21,7 +21,7 @@ func List(ctx context.Context, root string) (string, error) {
 	listed, err := Git(ctx, root, "ls-files", "-co", "--exclude-standard", "-z")
 	var silent silentError
 	if errors.As(err, &silent) {
-		err = fmt.Errorf("git ls-files exited with %d", silent.ExitCode())
+		err = fmt.Errorf("git ls-files exited with %d", silent.code())
 	}
 	if err != nil {
 		return "", fmt.Errorf("cannot list the files of the repository: %w", err)
@@ -128,3 +128,11 @@ func entryName(folder, name string, entries []fs.FileInfo) string {
 type silentError struct{ *exec.ExitError }
 
 func (silentError) Error() string { return "git command failed" }
+
+// code is the exit code as Python has it: -9 when a SIGKILL ended git.
+func (e silentError) code() int {
+	if signal := signalOf(e.ExitError); signal != 0 {
+		return -int(signal)
+	}
+	return e.ExitCode()
+}

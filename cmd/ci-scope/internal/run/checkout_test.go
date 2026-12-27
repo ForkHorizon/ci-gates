@@ -101,8 +101,8 @@ func TestRequestsPrintsTheOwnerRequestsAndRunsNoCheck(t *testing.T) {
 		{"id":8,"status":"pending","kind":"tests","pullRequest":null,"headSha":"","paths":[]},
 		{"id":9,"status":"rejected","kind":"tests","pullRequest":0,"headSha":"é234567890","paths":["x"]}]}`)
 	const printed = "#7 approved protected PR #29 a0d92377: modified Cargo.lock, added b\n#8 pending tests no PR : \n#9 rejected tests no PR é2345678: x\n"
-	w.gates = nil // not needed for this
-	w.want(0, printed, "", "--requests")
+	w.gates = nil                                                                  // not needed for this
+	w.want(0, printed, "", "--requests", "--event", "pull_request", "--base", "a") // nor is the head
 	w.slowGit("")
 	w.want(0, printed, "", "--requests", "--repository", "Org/Repo", "--head", "abc", "--start-on-stdin")
 	if want := []string{statusRoute + "?repository=ForkHorizon/Example", statusRoute + "?repository=Org/Repo&head=abc"}; !slices.Equal(w.requests(), want) {
@@ -113,8 +113,9 @@ func TestRequestsPrintsTheOwnerRequestsAndRunsNoCheck(t *testing.T) {
 	}
 	reply(`{"requests":[]}`)
 	w.want(0, "No owner requests for this repository.\n", "", "--requests")
-	reply(`{"requests":[{"id":7,"status":"approved","kind":"protected","pullRequest":0,"headSha":"a"}]}`)
-	w.want(2, failed+"'paths'\n", "", "--requests")
+	reply(`{"requests":[{"id":6,"status":"pending","kind":"tests","pullRequest":0,"headSha":"b","paths":["x"]},
+		{"id":7,"status":"approved","kind":"protected","pullRequest":0,"headSha":"a"}]}`)
+	w.want(2, "#6 pending tests no PR b: x\n"+failed+"'paths'\n", "", "--requests")
 	w.answers[statusRoute] = refusing(401, "")
 	w.want(0, "", "CI Scope: skipped locally — the server refused the request (401); the pull request check still applies\n", "--requests", "--hook")
 	w.git("remote", "remove", "origin")

@@ -158,6 +158,12 @@ func (w *world) requests() []string {
 	return append([]string{}, w.asked...)
 }
 
+// allAsked says whether each of the three routes was asked: on a busy machine one is asked again before another comes.
+func (w *world) allAsked() bool {
+	asked := strings.Join(w.requests(), " ")
+	return strings.Contains(asked, configRoute) && strings.Contains(asked, baselineRoute) && strings.Contains(asked, approvedRoute)
+}
+
 func (w *world) git(args ...string) string {
 	w.t.Helper()
 	command := exec.Command("git", append([]string{"-C", w.root}, args...)...)
@@ -188,9 +194,12 @@ func (w *world) gate(name, script string) {
 	}
 }
 
+// program puts a script on the PATH. It ends when these tests have ended: one that started itself again and again once
+// ran on for 18 hours after they were killed.
 func (w *world) program(name, script string) {
 	w.t.Helper()
-	if err := os.WriteFile(filepath.Join(w.bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+	text := fmt.Sprintf("#!/bin/sh\nkill -0 %d 2>/dev/null || exit 97\n%s\n", os.Getpid(), script)
+	if err := os.WriteFile(filepath.Join(w.bin, name), []byte(text), 0o700); err != nil {
 		w.t.Fatal(err)
 	}
 }

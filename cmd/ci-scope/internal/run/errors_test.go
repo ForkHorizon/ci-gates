@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
@@ -27,12 +29,41 @@ func TestARunThatCannotListTheFilesFails(t *testing.T) {
 	w.want(0, "", "", "--hook")
 }
 
+// A commit in a repository that is not registered does not wait for git's answers.
+func TestAnErrorOfTheServerEndsTheGitWork(t *testing.T) {
+	w := newWorld(t)
+	w.slowGit(`case "$*" in *ls-files*) touch "$W/listing"; exec sleep 60;; esac`)
+	w.answers[configRoute] = func(reply http.ResponseWriter) {
+		w.until("git lists the files", func() bool { return w.exists("listing") })
+		reply.WriteHeader(http.StatusNotFound)
+	}
+	start := time.Now()
+	w.want(0, "", "", "--hook")
+	if took := time.Since(start); took > 30*time.Second {
+		t.Errorf("it took %s", took)
+	}
+}
+
 func TestWithoutGitNothingPasses(t *testing.T) {
 	w := newWorld(t)
 	t.Setenv("PATH", w.bin)
 	for _, args := range [][]string{{"--hook"}, {"--hook", "--repository", "a/b"}} {
-		if code, stdout, _ := w.check(args...); code != 2 || !strings.HasPrefix(stdout, failed+"cannot run git: ") && !strings.Contains(stdout, "executable file not found") {
+		if code, stdout, _ := w.check(args...); code != 2 || !strings.HasPrefix(stdout, failed+"cannot run git: ") || !strings.Contains(stdout, "executable file not found") {
 			t.Errorf("%q: exit %d, %q", args, code, stdout)
+		}
+	}
+}
+
+// A hook lets an unregistered repository through, and git answers "no remote" for a folder it cannot enter.
+func TestAFolderThatCannotBeEnteredIsNotAnUnregisteredRepository(t *testing.T) {
+	w := newWorld(t)
+	for _, root := range []string{w.root + "/none", w.root + "/a b.txt", w.root + "/closed"} {
+		if err := os.MkdirAll(w.root+"/closed", 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := w.check("--hook", "--root", root)
+		if code != 2 || !strings.HasPrefix(stdout, failed+"stat "+root) || stderr != "" {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", root, code, stdout, stderr)
 		}
 	}
 }
@@ -66,6 +97,7 @@ func TestAConfigThatCannotBeUsedFailsBeforeAnyCheck(t *testing.T) {
 		value any
 		want  string
 	}{
+		{"protectedFiles", nil, "'protectedFiles'"},
 		{"version", nil, "'version'"},
 		{"version", "7", "the project config has a wrong value for version"},
 		{"schema", json.Number("2"), "unsupported project config schema"},

@@ -69,6 +69,10 @@ func repositoryOf(ctx context.Context, opts Options) (string, error) {
 	if opts.Repository != "" {
 		return opts.Repository, nil
 	}
+	// Git refuses a folder it cannot enter as it refuses one without a remote, which a hook lets through.
+	if _, err := os.Stat(cmp.Or(opts.Root, ".") + "/."); err != nil {
+		return "", err
+	}
 	remote, err := gitfiles.Ask(ctx, opts.Root, "remote", "get-url", "origin")
 	if err != nil {
 		return "", err

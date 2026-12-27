@@ -8,12 +8,12 @@ import (
 	"strings"
 )
 
-// Ask is git's answer to a question that may have none: "" when git refuses it. An error means that git did not run.
+// Ask is git's answer to a question that may have none: "" when git refuses it. An error means that git did not run or was killed.
 func Ask(ctx context.Context, root string, args ...string) (string, error) {
 	output, err := Git(ctx, root, args...)
 	var said refusal
 	var silent silentError
-	if errors.As(err, &said) || errors.As(err, &silent) {
+	if errors.As(err, &said) || errors.As(err, &silent) && silent.Exited() {
 		return "", nil
 	}
 	if err != nil {

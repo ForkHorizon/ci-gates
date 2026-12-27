@@ -1,10 +1,12 @@
-// Package schedule starts the checks of a run all at once, and the commands of one check in order.
+// Package schedule starts the checks of a run at once, but for those that wait for others, and the commands of one check
+// in order.
 package schedule
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,15 +30,26 @@ type Runner struct {
 type Check struct {
 	Spec     checkspec.Spec
 	Commands []checkspec.Command
+	After    []string // the checks that must have ended, passed or not; only those listed before this one count
 }
 
-// Start runs the checks, the fast and the full ones at once, and returns when the last has ended. The results are in the
-// order of the checks, whichever ended first.
+// Start runs the checks, the fast and the full ones at once but for After, and returns when the last has ended. The
+// results are in the order of the checks, whichever ended first.
 func (r Runner) Start(ctx context.Context, checks []Check) []result.Result {
 	results := make([]result.Result, len(checks))
+	ended := make([]chan struct{}, len(checks))
 	var all sync.WaitGroup
 	for at, check := range checks {
-		all.Go(func() { results[at] = r.Run(ctx, check) })
+		ended[at] = make(chan struct{})
+		all.Go(func() {
+			defer close(ended[at])
+			for before, other := range checks[:at] {
+				if slices.Contains(check.After, other.Spec.ID) {
+					<-ended[before]
+				}
+			}
+			results[at] = r.Run(ctx, check)
+		})
 	}
 	all.Wait()
 	return results

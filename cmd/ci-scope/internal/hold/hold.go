@@ -1,4 +1,4 @@
-// Package hold is the place where a heavy command waits for its turn on this machine.
+// Package hold holds a heavy command back while memory is short or the Mac is hot (task 262).
 package hold
 
 import (

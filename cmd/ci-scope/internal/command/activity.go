@@ -5,7 +5,6 @@ package command
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -63,7 +62,10 @@ func GateEvent(check string, reported map[string]any) *Event {
 		return nil
 	}
 	detail, _ := reported["detail"].(string)
-	number := func(name string) *int { return count([]byte(fmt.Sprint(reported[name]))) }
+	number := func(name string) *int {
+		value, _ := json.Marshal(reported[name]) // allow-no-ignored-error: what JSON does not have is no count
+		return count(value)
+	}
 	return &Event{
 		Check: check, State: "running", Step: redact(step), Detail: redact(detail),
 		Current: number("current"), Total: number("total"),

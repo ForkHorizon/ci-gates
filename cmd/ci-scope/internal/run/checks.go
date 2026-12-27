@@ -1,4 +1,4 @@
-// The order of a run: the server and the project are asked at once, then the fixed items, then every check at once.
+// The order of a run: the server and the project are asked at once, then the fixed items, then the checks as order.go has them.
 package run
 
 import (
@@ -22,7 +22,10 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
 )
 
-const protectedFiles = "protected-files"
+const (
+	protectedFiles    = "protected-files"
+	protectedPatterns = "protectedFiles" // in the server config
+)
 
 // run gives the results and the version of the server config they were produced with.
 func (p program) run(ctx context.Context, client *server.Client, opts Options) ([]result.Result, int, error) {
@@ -74,11 +77,12 @@ func goAhead(stdin io.Reader) bool {
 }
 
 func configVersion(config map[string]any) (int, error) {
-	value, sent := config["version"]
-	if !sent {
-		return 0, errors.New("'version'")
+	for _, field := range []string{protectedPatterns, "version"} { // a config without them is no config
+		if _, sent := config[field]; !sent {
+			return 0, errors.New("'" + field + "'")
+		}
 	}
-	number, _ := value.(json.Number)
+	number, _ := config["version"].(json.Number)
 	version, err := strconv.Atoi(number.String())
 	if err != nil {
 		return 0, errors.New("the project config has a wrong value for version")
@@ -164,6 +168,7 @@ func (p program) prepare(ctx context.Context, opts Options, config map[string]an
 		}
 		checks = append(checks, check)
 	}
+	inOrder(checks)
 	return checks, nil
 }
 

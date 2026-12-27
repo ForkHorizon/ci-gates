@@ -13,8 +13,9 @@ func TestAGateEventIsRedactedAndHasOnlyWhatAMarkerMayHave(t *testing.T) {
 	}{
 		{map[string]any{"step": "reading", "detail": "/Users/x/a.go token=abc", "current": 1, "total": 20},
 			`{"check":"c","state":"running","step":"reading","current":1,"total":20,"detail":"[REDACTED_PATH] [REDACTED]"}`},
-		{map[string]any{"step": "/Users/x/a.go", "current": 1.5, "total": -1, "detail": 3, "check": "other", "state": "passed", "more": true},
+		{map[string]any{"step": "/Users/x/a.go", "current": "5", "total": -1, "detail": 3, "check": "other", "state": "passed", "more": true},
 			`{"check":"c","state":"running","step":"[REDACTED_PATH]"}`},
+		{map[string]any{"step": "x", "current": 1.5, "total": func() {}}, `{"check":"c","state":"running","step":"x"}`},
 		{map[string]any{"detail": "no step"}, ""},
 		{map[string]any{"step": func() {}}, ""},
 		{nil, ""},

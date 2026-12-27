@@ -116,6 +116,7 @@ func TempFolder(prefix string) (path string, remove func(), err error) {
 	}, nil
 }
 
+// stop removes the folders. A file the run writes at this very moment can stay, in the system's temporary folder.
 func (f *tempFolders) stop() {
 	f.mu.Lock()
 	for path := range f.paths {

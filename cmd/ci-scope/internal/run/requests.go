@@ -10,7 +10,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
 )
 
-// ownerRequests has one line per request: no browser, app or Touch ID is needed to see whether the owner has decided.
+// ownerRequests has one line per request, also for those before one that cannot be read: no browser, app or Touch ID is needed to see whether the owner has decided.
 func ownerRequests(ctx context.Context, client *server.Client, opts Options) (string, error) {
 	repository, err := repositoryOf(ctx, opts)
 	if err != nil {
@@ -27,7 +27,7 @@ func ownerRequests(ctx context.Context, client *server.Client, opts Options) (st
 	for _, request := range found {
 		for _, name := range []string{"pullRequest", "id", "status", "kind", "headSha", "paths"} {
 			if _, sent := request[name]; !sent {
-				return "", fmt.Errorf("'%s'", name)
+				return text.String(), fmt.Errorf("'%s'", name)
 			}
 		}
 		pull := "no PR"
