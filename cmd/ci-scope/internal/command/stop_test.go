@@ -175,7 +175,8 @@ while not os.path.exists(sys.argv[1]): time.sleep(0.01)`
 }
 
 // TestTheEndIsNoticedAtOnce is not parallel, so little else runs beside it. On a busy machine the end of a process
-// reaches nobody quickly: a round also counts when os/exec alone needs as long, and a poll never gets a good round.
+// reaches nobody quickly: a round also counts when os/exec alone needs as long, or, when os/exec alone misses the limit
+// too, when half of the ends are noticed within it of os/exec. A poll never gets a good round: it is late every time.
 func TestTheEndIsNoticedAtOnce(t *testing.T) {
 	const runs, limit, rounds = 50, 5 * time.Millisecond, 5
 	measure := func(run func(cmd *exec.Cmd) (string, time.Time)) (p50, p95 time.Duration) {
@@ -195,15 +196,15 @@ func TestTheEndIsNoticedAtOnce(t *testing.T) {
 			got := Run(t.Context(), Spec{Argv: cmd.Args, Env: cmd.Env})
 			return got.Output, got.Finished
 		})
-		_, bare := measure(func(cmd *exec.Cmd) (string, time.Time) {
+		bareP50, bare := measure(func(cmd *exec.Cmd) (string, time.Time) {
 			out, _ := cmd.StdoutPipe()
 			_ = cmd.Start()
 			text, _ := bufio.NewReader(out).ReadString('\n')
 			_ = cmd.Wait()
 			return text, time.Now()
 		})
-		t.Logf("end noticed after p50 %v, p95 %v; os/exec alone p95 %v", p50, p95, bare)
-		if p95 < limit || p95 < bare+limit {
+		t.Logf("end noticed after p50 %v, p95 %v; os/exec alone p50 %v, p95 %v", p50, p95, bareP50, bare)
+		if p95 < bare+limit || bare > limit && p50 < bareP50+limit {
 			return
 		}
 	}

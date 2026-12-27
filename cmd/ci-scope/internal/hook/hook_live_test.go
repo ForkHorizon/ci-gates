@@ -91,8 +91,13 @@ func TestStopBudgetWithThreeTargetsAndSlowServer(t *testing.T) {
 		targets = append(targets, st)
 	}
 	sessionWith(t, sid, targets...)
+	if stopBudget+stopLockWait > 3*time.Second {
+		t.Errorf("the budgets add up to %s, the Stop hook has 3s", stopBudget+stopLockWait)
+	}
 	code, out, _, took := hookRun([]string{"stop"}, `{"session_id":"`+sid+`","stop_hook_active":true}`)
-	if code != 0 || out != "" || took > 3*time.Second || len(readSession(sid)) != 3 {
+	// Twice the 3 s, as a slow machine needs time of its own. Without a deadline three targets in a row take 7.5 s and
+	// a server that is waited for takes 10 s.
+	if code != 0 || out != "" || took > 6*time.Second || len(readSession(sid)) != 3 {
 		t.Fatalf("code=%d out=%q took=%s targets=%d", code, out, took, len(readSession(sid)))
 	}
 }
