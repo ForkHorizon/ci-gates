@@ -195,10 +195,10 @@ func TestTagOnlyPushIsNotACommitPush(t *testing.T) {
 func TestDeeplyNestedSubstitutionIsBounded(t *testing.T) {
 	for _, prefix := range []string{"$(", `"$(`} {
 		command := strings.Repeat(prefix, 1<<18) + "git push"
-		started := time.Now()
+		started := cpuTime(t)
 		got, _ := pushDirectories(command, "/work")
-		if took := time.Since(started); took > 3*time.Second {
-			t.Fatalf("%q nesting took %s (%v)", prefix, took, got)
+		if used := cpuTime(t) - started; used > 3*time.Second {
+			t.Fatalf("%q nesting used %s of CPU (%v)", prefix, used, got)
 		}
 	}
 	var out bytes.Buffer
