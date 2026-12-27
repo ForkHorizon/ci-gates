@@ -120,6 +120,9 @@ is missing is skipped; invalid JSON, a read-only file or `CODEX_HOME` / `CLAUDE_
 refuse and change nothing. `--agents --uninstall` removes our entries and block and keeps the files. Codex runs the new
 hooks only after you trust them in `/hooks`.
 
+The git pre-push hook runs every check of the project. A push of tags only runs the fast checks: no branch changes, and
+a project test that wants a version greater than `main`'s can never pass on a release tag of `main`.
+
 | Command | What it does | Status |
 |---|---|---|
 | `ci-scope status` | Print the state of the check once | available |
