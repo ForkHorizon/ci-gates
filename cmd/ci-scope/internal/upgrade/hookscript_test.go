@@ -95,6 +95,7 @@ func (r hookRepo) recorded(name string) string {
 }
 
 func TestAPushOfTagsOnlyRunsTheFastChecksOnly(t *testing.T) {
+	r := newHookRepo(t) // one for all cases: a dry run calls the hook and changes nothing
 	for name, test := range map[string]struct {
 		refs []string
 		tier string
@@ -113,8 +114,7 @@ func TestAPushOfTagsOnlyRunsTheFastChecksOnly(t *testing.T) {
 		"message that names a tag ref": {[]string{"HEAD^{/one| a refs/tags/x }:refs/heads/new"}, "push"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newHookRepo(t)
-			output, err := r.command(append([]string{"push", "origin"}, test.refs...)...).CombinedOutput()
+			output, err := r.command(append([]string{"push", "--dry-run", "origin"}, test.refs...)...).CombinedOutput()
 			if accepted := err == nil; accepted != (test.tier == "commit") {
 				t.Errorf("accepted = %v\n%s", accepted, output)
 			}
