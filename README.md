@@ -120,12 +120,15 @@ is missing is skipped; invalid JSON, a read-only file or `CODEX_HOME` / `CLAUDE_
 refuse and change nothing. `--agents --uninstall` removes our entries and block and keeps the files. Codex runs the new
 hooks only after you trust them in `/hooks`.
 
+The git pre-push hook runs every check of the project. A push of tags only runs the fast checks: no branch changes, and
+a project test that wants a version greater than `main`'s can never pass on a release tag of `main`.
+
 | Command | What it does | Status |
 |---|---|---|
 | `ci-scope status` | Print the state of the check once | available |
 | `ci-scope wait [--timeout 540]` | Block until a final state or the timeout | available |
 | `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | available |
-| `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline | available |
+| `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline; report leftover processes of tests and checks | available |
 | `ci-scope hook stop\|pushed [--agent claude\|codex]` | Hook entry points (installed into the clients by task 07) | available |
 | `ci-scope check` | The run path in Go (see "Go run path layout"); hooks and agent still run `scripts/ci_scope_cli.py` | not yet |
 | `ci-scope hook premerge` | Refuse a merge until `PASSED` | not yet |
@@ -157,6 +160,13 @@ asked to stop, or already in the requested state.
 `doctor` reports the last contact, launchd state, and up to 20 redacted lines from the agent error log.
 A restart requires an installed LaunchAgent and a heartbeat older than 120 seconds or 45 seconds of
 confirmed absent contact. Continuing server errors prevent a restart.
+
+It also reports leftover processes: those of the current user that launchd adopted (parent pid 1), that used more than
+10 minutes of CPU time, and whose working folder or command line is inside `~/.cache/ci-scope-worktrees`, the agent's
+`gate-workspaces`, its `/tmp/ci-scope-job-*` folders or a Go test folder in a temp folder. Each line has the pid, age,
+CPU time, folder, short command (other arguments are left out, they can hold tokens) and the `kill` command; `--json`
+lists them in `leftoverProcesses` (`null` when they could not be checked). `doctor` never stops a process, and the
+state and exit code stay those of the agent. Look at CPU time, not at `%cpu`: a script that keeps exec-ing itself shows 0.0.
 
 ### Hooks: `ci-scope hook pushed` and `ci-scope hook stop`
 
