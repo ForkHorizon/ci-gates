@@ -4,9 +4,20 @@
 # Runs the CI Scope check for registered repositories, then hands over to the project's own hook.
 set -u
 hook=$(basename "$0")
+refs=""
 case "$hook" in
   pre-commit) tier=commit ;;
-  pre-push) tier=push ;;
+  pre-push)
+    tier=push
+    # Git gives one line per ref: <local ref> <local sha> <remote ref> <remote sha>. The x keeps the last line break.
+    refs=$(cat; echo x)
+    refs=${refs%x}
+    # Tags only: no branch changes, so only the fast checks run. Project tests may ask for a version greater than
+    # main's, which a release tag on main never has. Counted from the end: a local ref may contain spaces.
+    if [ -n "$refs" ] && printf '%s' "$refs" | awk '$(NF - 1) !~ /^refs\/tags\// { other = 1 } END { exit other }'; then
+      tier=commit
+    fi
+    ;;
   *) tier="" ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
@@ -17,6 +28,10 @@ fi
 common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
 project_hook="$common/hooks/$hook"
 if [ -x "$project_hook" ]; then
+  if [ "$hook" = pre-push ]; then
+    printf '%s' "$refs" | "$project_hook" "$@"
+    exit $?
+  fi
   exec "$project_hook" "$@"
 fi
 exit 0
