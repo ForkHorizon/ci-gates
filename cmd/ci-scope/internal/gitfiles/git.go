@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -54,10 +55,38 @@ func run(ctx context.Context, root string, env []string, stdin string, args ...s
 	if !errors.As(err, &failed) {
 		return string(output), err
 	}
-	if message := strings.TrimSpace(string(failed.Stderr)); message != "" {
-		return "", errors.New(message)
+	message := strings.TrimSpace(string(failed.Stderr))
+	if !failed.Exited() {
+		letEnd(ctx, failed)
+		if message != "" {
+			return "", errors.New(message)
+		}
+	}
+	if message != "" {
+		return "", refusal(message)
 	}
 	return "", silentError{failed}
+}
+
+// letEnd is called when a signal ended git. Ctrl-C and the agent send theirs to this process as well, which may notice only
+// after git is gone: it gets the time to end, or it would report a failure that is none. Any other signal, such as the
+// SIGKILL of a cancelled run, was for git alone.
+func letEnd(ctx context.Context, git *exec.ExitError) {
+	switch signalOf(git) {
+	case syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP:
+		select {
+		case <-ctx.Done(): // this process has noticed: `ci-scope gate` ends by itself then
+		case <-time.After(30 * time.Second): // a busy Mac is slow
+		}
+	}
+}
+
+// signalOf is the signal that ended a process, 0 when it exited.
+func signalOf(ended *exec.ExitError) syscall.Signal {
+	if status, ok := ended.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return status.Signal()
+	}
+	return 0
 }
 
 // Tree is the project's files at one moment, as git keeps them.

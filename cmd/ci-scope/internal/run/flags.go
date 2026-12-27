@@ -13,7 +13,7 @@ const usage = `usage: ci-scope check [-h] [--tier {commit,push}] [--root ROOT]
                       [--event {local,pull_request}] [--base BASE]
                       [--head HEAD] [--repository REPOSITORY]
                       [--config-version CONFIG_VERSION] [--hook] [--requests]
-                      [--json]
+                      [--json] [--start-on-stdin]
 `
 
 const help = `
@@ -35,6 +35,8 @@ options:
                         files, test edits) of the repository and exit.
   --json                Print the full result as JSON after the one-line
                         verdict.
+  --start-on-stdin      Ask the server at once, but leave the root alone until
+                        the line "go" arrives on stdin.
 `
 
 // Options is a parsed command line. ConfigVersion 0 means the current version.
@@ -42,6 +44,7 @@ type Options struct {
 	Tier, Root, Event, Base, Head, Repository string
 	ConfigVersion                             int
 	Hook, Requests, JSON, Help                bool
+	StartOnStdin                              bool
 }
 
 // option is one flag: exactly one of on, text and number is set.
@@ -51,6 +54,7 @@ type option struct {
 	text    *string
 	number  *int
 	choices []string
+	exact   bool // no prefix stands for it: Python does not have the flag, and its prefixes keep their meaning
 }
 
 func (o *Options) table() []option {
@@ -67,6 +71,7 @@ func (o *Options) table() []option {
 		{name: "--hook", on: &o.Hook},
 		{name: "--requests", on: &o.Requests},
 		{name: "--json", on: &o.JSON},
+		{name: "--start-on-stdin", on: &o.StartOnStdin, exact: true},
 	}
 }
 

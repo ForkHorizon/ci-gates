@@ -32,7 +32,7 @@ func classify(arg string, table []option) argument {
 			word.matches = []option{known}
 			return word
 		}
-		if strings.HasPrefix(known.name, name) {
+		if !known.exact && strings.HasPrefix(known.name, name) {
 			word.matches = append(word.matches, known)
 		}
 	}

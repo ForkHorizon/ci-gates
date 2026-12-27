@@ -37,6 +37,9 @@ var gateScripts = map[string]string{
 	"agent-docs-stable":    "agent_docs_stable.py",
 }
 
+// PrintsFindings says whether the check is one of the gates' own scripts that print one finding per line.
+func PrintsFindings(id string) bool { return gateScripts[id] != "" || id == "test-protection" }
+
 // Commands are the commands of a check in order; the first that fails ends it. A check with nothing to run has the one
 // command that Skipped knows. What is on the disk at this moment decides the commands, so a command that already runs, such
 // as the project's tests, can change those of the checks that are asked for later.

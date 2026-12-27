@@ -96,7 +96,7 @@ func TestCommandLinesEqualPython(t *testing.T) {
 		}
 		want := row.Options
 		if row.Error != "" || got.Help != row.Help || !row.Help && got != (Options{want.Tier, want.Root, want.Event, want.Base, want.Head,
-			want.Repository, want.ConfigVersion, want.Hook, want.Requests, want.JSON, false}) {
+			want.Repository, want.ConfigVersion, want.Hook, want.Requests, want.JSON, false, false}) {
 			t.Errorf("%q: %+v, want %+v", row.Args, got, row)
 		}
 	}
@@ -133,16 +133,15 @@ func TestHelpIsPythons(t *testing.T) {
 
 func TestAValidCommandLineIsNotRunYet(t *testing.T) {
 	t.Parallel()
-	const incomplete = "the Go run path is not complete yet"
+	const incomplete = "the Go run path is not complete yet: protected-files, test-protection"
 	const revisions = "--event pull_request needs --base and --head"
 	for args, want := range map[string]string{
-		"":                                         incomplete,
-		"--hook --tier commit":                     incomplete,
-		"--event pull_request":                     revisions,
-		"--event pull_request --base a --hook":     revisions,
-		"--event pull_request --head a --base=":    revisions,
-		"--event pull_request --base a --head b":   incomplete,
-		"--event pull_request --base a --requests": incomplete,
+		"":                                       incomplete,
+		"--hook --tier commit":                   incomplete,
+		"--event pull_request":                   revisions,
+		"--event pull_request --base a --hook":   revisions,
+		"--event pull_request --head a --base=":  revisions,
+		"--event pull_request --base a --head b": incomplete,
 	} {
 		if code, stdout, stderr := check(strings.Fields(args)...); code != 2 || stdout != "CI Scope: FAILED — "+want+"\n" || stderr != "" {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
