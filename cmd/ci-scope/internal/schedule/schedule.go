@@ -14,14 +14,16 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
 // Runner is what the checks of a run share. They run at the same time, so none may change it.
 type Runner struct {
 	Gates    gate.Registry
-	Input    gate.Input // Activity is set for each gate
-	Scripts  string     // see command.Spec
-	Activity io.Writer  // gets whole lines from many goroutines; nil when nobody listens
+	Input    gate.Input        // Activity is set for each gate
+	Scripts  string            // see command.Spec
+	Activity io.Writer         // gets whole lines from many goroutines; nil when nobody listens
+	Timings  *timings.Recorder // gets every check and command
 	// Hold is called before each heavy command and returns when it may start.
 	Hold func(ctx context.Context, check string, index int) (reason string, held time.Duration)
 }
@@ -60,10 +62,12 @@ func (r Runner) Start(ctx context.Context, checks []Check) []result.Result {
 func (r Runner) Run(ctx context.Context, check Check) (found result.Result) {
 	id, in := check.Spec.ID, r.Input
 	in.Ignore, in.MinLines = check.Spec.Ignore, check.Spec.MinLines
+	started := r.Timings.Now()
 	defer func() {
 		if failure := recover(); failure != nil {
 			found = result.Result{ID: id, Status: result.Failed, Detail: fmt.Sprintf("the gate crashed: %v", failure)}
 		}
+		r.Timings.Add(timings.Check, id, found.Status, started, r.Timings.Now())
 		command.Emit(r.Activity, command.Event{Check: id, State: found.Status})
 	}()
 	in.Activity = func(reported map[string]any) {
@@ -95,6 +99,7 @@ func (r Runner) commands(ctx context.Context, check Check) result.Result {
 			Check: id, Index: at + 1, Total: total,
 			Scripts: r.Scripts, Activity: r.Activity,
 		})
+		r.Timings.Add(timings.Command, fmt.Sprintf("%s:%d", id, at+1), commandStatus(ended.Ended), ended.Started, ended.Finished)
 		if ended.Code != 0 {
 			gate := ""
 			if ended.Code == 1 && checkspec.PrintsFindings(id) { // 2 is an error of the gate itself
@@ -108,4 +113,15 @@ func (r Runner) commands(ctx context.Context, check Check) result.Result {
 		passed.Detail = result.CountUnknown
 	}
 	return passed
+}
+
+// commandStatus is how a command ended, as its timing entry says it.
+func commandStatus(ended string) string {
+	switch ended {
+	case command.OK:
+		return timings.OK
+	case command.KilledSize, command.KilledTime:
+		return "killed"
+	}
+	return "failed"
 }

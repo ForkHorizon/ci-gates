@@ -17,6 +17,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
 // program is what a run gets from outside.
@@ -27,6 +28,8 @@ type program struct {
 	gates          gate.Registry
 	copy           string // the folder of the pinned gates copy, for the gates that are still Python
 	hold           func(ctx context.Context, check string, index int) (reason string, held time.Duration)
+	timings        *timings.Recorder                                                          // of this run
+	save           func(r *timings.Recorder, this timings.Run, entries []timings.Entry) error // nil: a run leaves no file
 }
 
 // Main runs `ci-scope check` and returns its exit code: 0 passed, 1 a blocking result or none, 2 an error.
@@ -35,6 +38,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return program{
 		stdin: stdin, stdout: stdout, stderr: stderr, activity: command.Listener(),
 		gates: gates, copy: filepath.Join(home, ".ci-scope", "gates"), hold: hold.Wait,
+		save: (*timings.Recorder).Save,
 	}.main(core.CommandContext, args)
 }
 
@@ -48,6 +52,7 @@ func (p program) main(ctx context.Context, args []string) int {
 		_, _ = fmt.Fprint(p.stdout, usage+help)
 		return 0
 	}
+	p.timings = timings.New(time.Now)
 	if err := p.refuse(opts); err != nil {
 		return p.failed(err, false)
 	}
@@ -55,6 +60,7 @@ func (p program) main(ctx context.Context, args []string) int {
 	if err != nil {
 		return p.failed(err, opts.Hook)
 	}
+	client.Timings = p.timings
 	if opts.Requests {
 		text, err := ownerRequests(ctx, client, opts)
 		_, _ = fmt.Fprint(p.stdout, text)
@@ -63,15 +69,33 @@ func (p program) main(ctx context.Context, args []string) int {
 		}
 		return 0
 	}
-	results, version, err := p.run(ctx, client, opts)
+	found, err := p.run(ctx, client, opts)
 	if err != nil {
 		return p.failed(err, opts.Hook)
 	}
-	_, _ = fmt.Fprintln(p.stdout, result.VerdictLine(results))
+	return p.finish(opts, found)
+}
+
+// finish prints the result and gives the exit code. The timings can fail; the verdict and the code never depend on them.
+func (p program) finish(opts Options, found report) int {
+	entries := p.timings.Finish()
+	verdict, code := result.VerdictLine(found.results), result.ExitCode(found.results, opts.Hook)
+	_, _ = fmt.Fprintln(p.stdout, verdict)
 	if opts.JSON {
-		_, _ = fmt.Fprintln(p.stdout, result.JSONLine(results, version))
+		line := result.JSONLine(found.results, found.configVersion)
+		if measured, err := timings.JSON(entries); err == nil {
+			line = strings.TrimSuffix(line, "}") + `, "timings": ` + measured + "}"
+		}
+		_, _ = fmt.Fprintln(p.stdout, line)
 	}
-	return result.ExitCode(results, opts.Hook)
+	if opts.Event == gate.Local && p.save != nil { // the agent sends its timings to the server
+		state, _, _ := strings.Cut(strings.TrimPrefix(verdict, "CI Scope: "), " ")
+		run := timings.Run{Repository: found.repository, Tier: opts.Tier, Exit: code, State: state}
+		if err := p.save(p.timings, run, entries); err != nil {
+			_, _ = fmt.Fprintf(p.stderr, "CI Scope: timings not saved: %s\n", result.Clip(err.Error(), 300))
+		}
+	}
+	return code
 }
 
 // refuse is what is wrong with a command line that argparse accepts.

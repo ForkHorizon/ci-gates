@@ -1,2 +1,2 @@
-// Package timings keeps the timing entries of a run and the local runs file (task 256).
+// Package timings measures a run and keeps the last runs of each repository in a local file.
 package timings
