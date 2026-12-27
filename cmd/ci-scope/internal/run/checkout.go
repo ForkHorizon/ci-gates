@@ -22,7 +22,7 @@ import (
 
 type checkout struct {
 	root       string
-	listed     string // every file git tracks or would add, NUL-separated
+	files      []string // all that git tracks or would add
 	base, head string
 }
 
@@ -42,7 +42,7 @@ func look(ctx context.Context, opts Options) (checkout, error) {
 	root, err := rootOf(ctx, opts.Root)
 	if err == nil { // no list, no run: every gate would pass on an empty one
 		project.root = root
-		project.listed, err = gitfiles.List(ctx, root)
+		project.files, err = gitfiles.Listed(ctx, root, nil)
 	}
 	asking.Wait()
 	return project, cmp.Or(err, baseErr)

@@ -60,7 +60,7 @@ func TestFastChecksThenLanguageChecksThenTheProjectsTests(t *testing.T) {
 	w := newWorld(t)
 	w.lanes(`echo tests >> "$W/order"`, true)
 	w.config["lanes"].(map[string]any)["language"] = map[string]any{"enabled": true, "adapters": []any{"swift"}}
-	w.gate("file_roles", `sleep 0.3; echo fast >> "$W/order"; exit 1`)
+	w.gate("code-linter", `sleep 0.3; echo fast >> "$W/order"; exit 1`)
 	w.gate("swift-quality-gate", `echo quality >> "$W/order"`)
 	w.gate("swift-compile-gate", `sleep 0.3; echo compile >> "$W/order"; exit 1`)
 	if code, stdout, _ := w.check(); code != 1 || w.log("order") != "fast\nquality\nquality\nquality\ncompile\ntests\n" {

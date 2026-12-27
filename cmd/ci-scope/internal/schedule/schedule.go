@@ -59,6 +59,7 @@ func (r Runner) Start(ctx context.Context, checks []Check) []result.Result {
 // whose commands would run on.
 func (r Runner) Run(ctx context.Context, check Check) (found result.Result) {
 	id, in := check.Spec.ID, r.Input
+	in.Ignore, in.MinLines = check.Spec.Ignore, check.Spec.MinLines
 	defer func() {
 		if failure := recover(); failure != nil {
 			found = result.Result{ID: id, Status: result.Failed, Detail: fmt.Sprintf("the gate crashed: %v", failure)}
@@ -96,7 +97,7 @@ func (r Runner) commands(ctx context.Context, check Check) result.Result {
 		})
 		if ended.Code != 0 {
 			gate := ""
-			if ended.Code == 1 && checkspec.PrintsFindings(id) { // 2 is an error of the script itself
+			if ended.Code == 1 && checkspec.PrintsFindings(id) { // 2 is an error of the gate itself
 				gate = id
 			}
 			return result.CheckResult(id, ended.Code, ended.Output, result.TestCount{}, gate)

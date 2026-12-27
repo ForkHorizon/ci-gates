@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
 )
 
@@ -47,7 +49,7 @@ func TestMain(m *testing.M) {
 		stopped(folder)
 	}
 	if folder := os.Getenv(mainHelper); folder != "" {
-		gates = gate.Registry{passing("protected-files"), passing("test-protection")}
+		gates = append(gates, passing("protected-files"), passing("test-protection"))
 		os.Exit(Main([]string{"--root", folder + "/project"}, os.Stdin, os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
@@ -84,7 +86,10 @@ func newWorld(t *testing.T) *world {
 	w := &world{
 		realGit: realGit,
 		t:       t, folder: folder, root: folder + "/project", bin: folder + "/bin", copy: folder + "/gates",
-		gates: gate.Registry{passing("protected-files"), passing("test-protection")}, answers: map[string]func(http.ResponseWriter){},
+		gates: gate.Registry{
+			passing("protected-files"), passing("test-protection"),
+			passing("forbidden-constructs"), passing("duplicate-blocks"), passing("file-roles"), passing("agent-docs-stable"),
+		}, answers: map[string]func(http.ResponseWriter){},
 	}
 	for _, name := range []string{w.root, w.bin, w.copy + "/scripts"} {
 		if err := os.MkdirAll(name, 0o700); err != nil {
@@ -192,6 +197,13 @@ func (w *world) gate(name, script string) {
 	if err := os.WriteFile(filepath.Join(w.folder, name), []byte(script), 0o600); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// goGate says what a gate inside the process does.
+func (w *world) goGate(id string, run func(in gate.Input) result.Result) {
+	w.t.Helper()
+	at := slices.IndexFunc(w.gates, func(registered gate.Gate) bool { return registered.ID() == id })
+	w.gates[at] = fakeGate{id, run}
 }
 
 // program puts a script on the PATH. It ends when these tests have ended: one that started itself again and again once

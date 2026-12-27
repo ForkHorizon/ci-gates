@@ -1,6 +1,8 @@
 // What a gate is told about the run.
 package gate
 
+import "github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
+
 // What a run looks at, and what started it.
 const (
 	Worktree  = "worktree"  // the files on disk
@@ -29,6 +31,12 @@ type Input struct {
 	Baseline      []File         // the protected files as the owner saved them
 	Approved      []File         // contents the owner approved for pull requests that are not merged yet
 	ApprovedTests []File         // edits to existing tests the owner approved
+
+	Project *gitfiles.Project // Files and the changes, read once for all gates
+
+	// Of the check, from its checkspec.Spec.
+	Ignore   []string // the owner's patterns of paths to leave out
+	MinLines int      // the shortest copy that is reported
 
 	Activity func(event map[string]any) // sends one "@@activity" event
 }

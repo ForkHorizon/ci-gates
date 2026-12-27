@@ -18,6 +18,8 @@ const (
 const (
 	maxDetail    = 160
 	maxRawDetail = 4_000
+	// MaxOutput is how many characters of a command's output, counted from its end, a result is made of.
+	MaxOutput = 16_000
 	// protectedHint tells the author what clears a failure that only the owner can approve.
 	protectedHint = " | Protected files need the owner's approval: push the branch and open a PR, then approve it in the CI Scope Inbox."
 )

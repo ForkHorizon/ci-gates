@@ -2,8 +2,10 @@
 package result
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // isSpace is Python's str.isspace, which also counts the four separators U+001C to U+001F.
@@ -35,6 +37,21 @@ const (
 	Word   = word
 )
 
+var pythonClasses = strings.NewReplacer(
+	"{s}", space, "{S}", notSpace, "{d}", digit, "{w}", "(?-i:["+word+"])", "{W}", word,
+	"{<}", "(?-i:^|[^"+word+"])", "{>}", "(?-i:$|[^"+word+"])", // with (?i) Go counts U+0345 as a letter
+)
+
+// Pattern compiles a pattern of Python's re module for a search in one line, where Go's \s, \w, \d and \b know ASCII only:
+// {s}, {S}, {d} and {w} are Python's classes, {W} is \w inside [...], and {<} and {>} are the \b before and after a word.
+// These two take the character beside the word into the match.
+func Pattern(text string) *regexp.Regexp { return regexp.MustCompile(pythonClasses.Replace(text)) }
+
+// PatternIgnoringCase is Pattern with re.IGNORECASE, which also folds two letters into i that Go keeps apart.
+func PatternIgnoringCase(text string) *regexp.Regexp {
+	return Pattern("(?i)" + strings.ReplaceAll(text, "i", "[iıİ]"))
+}
+
 // IsSpace is str.isspace of one character.
 func IsSpace(r rune) bool { return isSpace(r) }
 
@@ -43,6 +60,25 @@ func Strip(text string) string { return strip(text) }
 
 // SplitLines is str.splitlines.
 func SplitLines(text string) []string { return splitLines(text) }
+
+// Decode is bytes.decode("utf-8", errors="replace"): one U+FFFD for each broken character, not for each of its bytes.
+func Decode(data []byte) string {
+	if utf8.Valid(data) {
+		return string(data)
+	}
+	var out strings.Builder
+	for len(data) > 0 {
+		r, size := utf8.DecodeRune(data)
+		if r == utf8.RuneError && size == 1 {
+			for size < len(data) && !utf8.FullRune(data[:size+1]) {
+				size++
+			}
+		}
+		out.WriteRune(r)
+		data = data[size:]
+	}
+	return out.String()
+}
 
 // Head is text[:limit], in characters.
 func Head(text string, limit int) string { return head(text, limit) }

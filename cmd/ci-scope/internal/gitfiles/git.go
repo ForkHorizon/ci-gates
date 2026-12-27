@@ -41,14 +41,30 @@ func Git(ctx context.Context, root string, args ...string) (string, error) {
 }
 
 func run(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {
-	options := []string{"-C", root, "--literal-pathspecs"}
+	options := []string{"--literal-pathspecs"}
 	if paths := slices.Index(args, "--"); paths >= 0 && paths < len(args)-1 {
 		// On a Mac git composes the letters of a path it is given, and then misses a file named with decomposed ones.
 		options = append(options, "-c", "core.precomposeunicode=false")
 	}
-	command := exec.CommandContext(ctx, "git", append(options, args...)...)
+	return plain(ctx, root, slices.Concat(os.Environ(), env), stdin, append(options, args...)...)
+}
+
+// hookVariables is what git sets for a hook (`git rev-parse --local-env-vars`). Inherited by a check, these point every
+// git call in it at the hook's repository or index instead of the check's own folder.
+var hookVariables = []string{
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_DIR", "GIT_GRAFT_FILE", "GIT_IMPLICIT_WORK_TREE",
+	"GIT_INDEX_FILE", "GIT_INTERNAL_SUPER_PREFIX", "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX",
+	"GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
+}
+
+// FromHook says whether git sets this variable for a hook.
+func FromHook(variable string) bool { return slices.Contains(hookVariables, variable) }
+
+// plain is git with this environment and no options but the given ones.
+func plain(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {
+	command := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
 	command.WaitDelay = 10 * time.Second // a busy machine closes the pipe late, and that must not fail a check
-	command.Env = append(append(os.Environ(), "GIT_DIFF_OPTS="), env...)
+	command.Env = append(env, "GIT_DIFF_OPTS=")
 	command.Stdin = strings.NewReader(stdin)
 	output, err := command.Output()
 	var failed *exec.ExitError

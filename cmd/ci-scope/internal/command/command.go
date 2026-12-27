@@ -8,6 +8,8 @@ import (
 	"io"
 	"os/exec"
 	"time"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
 // How a command ended.
@@ -20,7 +22,7 @@ const (
 )
 
 const (
-	maxOutput  = 16_000 // characters kept: enough for the failure digest to see every reported location
+	maxOutput  = result.MaxOutput // enough for the failure digest to see every reported location
 	maxCapture = 64 << 20
 	timeLimit  = 30 * time.Minute
 	lookGap    = 50 * time.Millisecond // between two looks at the output; the end of a command is not waited for this way

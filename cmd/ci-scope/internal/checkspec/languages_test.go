@@ -34,7 +34,7 @@ func modules(t *testing.T, run Target) []string {
 
 func TestGoModulesComeFromTheRunsList(t *testing.T) {
 	t.Parallel()
-	root, names := t.TempDir(), filepath.Join(t.TempDir(), "git-files") // not a git repository: git would fail
+	root := t.TempDir() // not a git repository: git would fail
 	for _, name := range []string{"app/go.mod", "tool/go.mod", "Build/go.mod", "upper/GO.MOD", "bin/go.mod", "vendored/go.mod", "folder/go.mod/x"} {
 		write(t, filepath.Join(root, name), "module m\n")
 	}
@@ -47,7 +47,6 @@ func TestGoModulesComeFromTheRunsList(t *testing.T) {
 	_, err := os.Stat(filepath.Join(root, "build"))
 	ignoresCase := err == nil
 	run := target(root)
-	run.Listing = names
 	for _, test := range []struct {
 		listed, want []string
 		ignoresCase  bool // needs such a disk
@@ -64,15 +63,9 @@ func TestGoModulesComeFromTheRunsList(t *testing.T) {
 		if test.ignoresCase && !ignoresCase {
 			continue
 		}
-		write(t, names, strings.Join(test.listed, "\x00")+"\x00")
+		run.Files = test.listed
 		if got := modules(t, run); !slices.Equal(got, test.want) {
 			t.Errorf("%q: got %q, want %q", test.listed, got, test.want)
-		}
-	}
-	for _, broken := range []string{"", "app/go.mod", "app/go.mod\x00too"} {
-		write(t, names, broken)
-		if commands, err := Commands(t.Context(), Spec{ID: "go-quality"}, run); err == nil || !strings.HasSuffix(err.Error(), "is empty or cut short") {
-			t.Errorf("list %q: got %v and error %v", broken, commands, err)
 		}
 	}
 }

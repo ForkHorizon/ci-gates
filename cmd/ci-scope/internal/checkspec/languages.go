@@ -84,11 +84,16 @@ var goSkipped = []string{"vendor", "node_modules", "DerivedData", "build", "dist
 
 // goModules are the folders with a listed go.mod, without hidden and dependency folders.
 func goModules(ctx context.Context, run Target) ([]string, error) {
-	names, err := gitfiles.Listed(ctx, run.Root, run.Listing)
+	listed, err := gitfiles.Listed(ctx, run.Root, run.Files)
 	if err != nil {
 		return nil, err
 	}
-	names = slices.DeleteFunc(names, func(name string) bool { return strings.ToLower(path.Base(name)) != "go.mod" })
+	var names []string
+	for _, name := range listed {
+		if strings.ToLower(path.Base(name)) == "go.mod" {
+			names = append(names, name)
+		}
+	}
 	spelled := gitfiles.DiskSpelling(run.Root)
 	var modules []string
 	for _, name := range gitfiles.OnePerFile(names, spelled) {

@@ -12,7 +12,7 @@ const mainHelper = "CI_SCOPE_RUN_MAIN_TEST"
 
 func TestMainRunsTheGatesOfTheCopyInTheHomeFolderAndTellsTheAgent(t *testing.T) {
 	w := newWorld(t)
-	w.gate("file_roles", "echo from the copy; exit 1")
+	w.gate("code-linter", "echo from the copy; exit 1")
 	if err := os.Mkdir(w.folder+"/.ci-scope", 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestMainRunsTheGatesOfTheCopyInTheHomeFolderAndTellsTheAgent(t *testing.T) 
 	var stdout, stderr strings.Builder
 	run.Stdout, run.Stderr = &stdout, &stderr
 	_ = run.Run()
-	if code := run.ProcessState.ExitCode(); code != 1 || stdout.String() != failed+"file-roles: from the copy\n" {
+	if code := run.ProcessState.ExitCode(); code != 1 || stdout.String() != failed+"code-linter: from the copy\n" {
 		t.Errorf("exit %d, %q", code, stdout.String())
 	}
 	if calls := w.log("python.log"); strings.Count(calls, w.folder+"/.ci-scope/gates/scripts/") != strings.Count(calls, "\n") {
