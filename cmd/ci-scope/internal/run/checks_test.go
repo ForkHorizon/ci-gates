@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
@@ -52,7 +54,10 @@ func TestAFailingFastCheckStopsNoOtherWithAndWithoutTheHook(t *testing.T) {
 	w := newWorld(t)
 	w.lanes("echo ran >> $W/tests.log", true)
 	w.gate("code-linter", "echo broken; exit 1")
-	w.gate("file_roles", "sleep 0.2; echo last; exit 2")
+	w.goGate("file-roles", func(gate.Input) result.Result {
+		time.Sleep(200 * time.Millisecond)
+		return result.Result{ID: "file-roles", Status: result.Failed, Detail: "last"}
+	})
 	for _, args := range [][]string{{"--hook"}, {"--event", "pull_request", "--base", "HEAD", "--head", "HEAD"}, nil} {
 		w.remove("tests.log")
 		code, stdout, _ := w.check(append(args, "--json")...)
@@ -109,7 +114,11 @@ func TestTheRepositoryComesFromTheOriginOrTheFlag(t *testing.T) {
 
 func TestTheBaseOfTheChanges(t *testing.T) {
 	w := newWorld(t)
-	var in gate.Input
+	var in, later gate.Input
+	w.goGate("file-roles", func(got gate.Input) result.Result {
+		later = got
+		return result.Result{ID: "file-roles", Status: result.Passed}
+	})
 	w.gates[0] = fakeGate{"protected-files", func(got gate.Input) result.Result {
 		in = got
 		return result.Result{ID: "protected-files", Status: result.Passed}
@@ -123,8 +132,8 @@ func TestTheBaseOfTheChanges(t *testing.T) {
 		if in.Base != base || in.Head != head || in.Mode != mode || in.Event != event {
 			t.Errorf("%q: base %s, head %s, mode %s, event %s", args, in.Base, in.Head, in.Mode, in.Event)
 		}
-		if want := "--git-mode " + mode + " --base " + base + " --head " + head; strings.Count(w.log("python.log"), want) != 3 {
-			t.Errorf("%q: the gates got\n%s", args, w.log("python.log"))
+		if later.Base != base || later.Head != head || later.Mode != mode || later.Event != event {
+			t.Errorf("%q: a check of the tier got base %s, head %s, mode %s, event %s", args, later.Base, later.Head, later.Mode, later.Event)
 		}
 	}
 	sees("HEAD", "HEAD", "worktree", "local") // no origin/main
@@ -163,27 +172,31 @@ func TestTheRootIsTheTopFolderOfTheRepository(t *testing.T) {
 	}
 }
 
-func TestThePythonGatesGetTheOneFileList(t *testing.T) {
+func TestTheGatesShareTheOneFileList(t *testing.T) {
 	w := newWorld(t)
 	w.write("new.txt", "")
-	w.gate("file_roles", `while [ "$1" != --files ]; do shift; done; cp "$2" "$W/listing"; echo "$2" > "$W/place"`)
+	w.slowGit("")
+	var projects []*gitfiles.Project
+	for _, id := range []string{"protected-files", "file-roles"} {
+		w.goGate(id, func(in gate.Input) result.Result {
+			projects = append(projects, in.Project) // the first one ends before any other check starts
+			files, err := in.Project.Files()
+			want := []gitfiles.File{{Name: "a b.txt", Disk: "a b.txt"}, {Name: "new.txt", Disk: "new.txt"}}
+			if err != nil || !slices.Equal(files, want) || !slices.Equal(in.Files, []string{"new.txt", "a b.txt"}) {
+				t.Errorf("%s: %q, %q and error %v", id, in.Files, files, err)
+			}
+			return result.Result{ID: id, Status: result.Passed}
+		})
+	}
 	w.want(0, "CI Scope: PASSED — 5 of 5 checks passed\n", "", "--tier", "commit")
-	if got := w.log("listing"); got != "new.txt\x00a b.txt\x00" {
-		t.Errorf("the list is %q", got)
+	if len(projects) != 2 || projects[0] != projects[1] {
+		t.Errorf("the gates have the projects %v", projects)
 	}
-	place := strings.TrimSpace(w.log("place"))
-	if _, err := os.Stat(filepath.Dir(place)); err == nil || strings.HasPrefix(place, w.root) {
-		t.Errorf("the folder of %s is still there or in the project: %v", place, err)
+	if calls := strings.Count(w.log("git.log"), "ls-files"); calls != 1 {
+		t.Errorf("git listed the files %d times", calls)
 	}
-	w.git("rm", "-q", "a b.txt")
-	if err := os.Remove(filepath.Join(w.root, "new.txt")); err != nil {
-		t.Fatal(err)
-	}
-	w.remove("file_roles")
-	w.remove("python.log")
-	w.want(0, "CI Scope: PASSED — 5 of 5 checks passed\n", "", "--tier", "commit")
 	if strings.Contains(w.log("python.log"), "--files") {
-		t.Error("a repository without files has a list, which the gates refuse as cut short")
+		t.Errorf("a command got the list as a file:\n%s", w.log("python.log"))
 	}
 }
 

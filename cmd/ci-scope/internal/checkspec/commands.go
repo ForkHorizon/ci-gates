@@ -1,4 +1,4 @@
-// The commands of a check: of the gates' own scripts and of the project's tests. The languages are in languages.go.
+// The commands of a check that does not run inside this process. The languages are in languages.go.
 package checkspec
 
 import (
@@ -13,14 +13,16 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
-// Target is what the checks of a run look at. Only Listing may be empty, and its paths are absolute: the commands run in
-// the project, where a relative one finds the project's own files.
+// Target is what the checks of a run look at. Only Files may be empty, and the paths of the folders are absolute: the
+// commands run in the project, where a relative one finds the project's own files.
 type Target struct {
 	Root, Gates string // the project and the gates copy
 	Base, Head  string
-	Event       string // pull_request, merge_group, local or push
-	Listing     string // the file with the run's one git file list, NUL-separated; "" lets every gate ask git itself
+	Event       string   // pull_request, merge_group, local or push
+	Files       []string // the run's one git file list; without it git is asked
 }
+
+const testProtection = "test-protection"
 
 // Command is one external command of a check, to be run in the project's root.
 type Command struct {
@@ -29,16 +31,8 @@ type Command struct {
 	Heavy bool     // it builds or runs tests
 }
 
-// The gates' own scripts that print one finding per line.
-var gateScripts = map[string]string{
-	"forbidden-constructs": "forbidden_constructs.py",
-	"duplicate-blocks":     "duplicate_blocks.py",
-	"file-roles":           "file_roles.py",
-	"agent-docs-stable":    "agent_docs_stable.py",
-}
-
-// PrintsFindings says whether the check is one of the gates' own scripts that print one finding per line.
-func PrintsFindings(id string) bool { return gateScripts[id] != "" || id == "test-protection" }
+// PrintsFindings says whether the check is one of the gates' own programs that print one finding per line.
+func PrintsFindings(id string) bool { return id == testProtection }
 
 // Commands are the commands of a check in order; the first that fails ends it. A check with nothing to run has the one
 // command that Skipped knows. What is on the disk at this moment decides the commands, so a command that already runs, such
@@ -50,8 +44,8 @@ func Commands(ctx context.Context, spec Spec, run Target) ([]Command, error) {
 	if !slices.Contains([]string{gate.PullRequest, "merge_group", gate.Local, "push"}, run.Event) { // it would count as a push
 		return nil, fmt.Errorf("%s does not know the event %q", spec.ID, run.Event)
 	}
-	if !filepath.IsAbs(run.Root) || !filepath.IsAbs(run.Gates) || run.Listing != "" && !filepath.IsAbs(run.Listing) {
-		return nil, fmt.Errorf("%s needs absolute paths: %q, %q, %q", spec.ID, run.Root, run.Gates, run.Listing)
+	if !filepath.IsAbs(run.Root) || !filepath.IsAbs(run.Gates) {
+		return nil, fmt.Errorf("%s needs absolute paths: %q, %q", spec.ID, run.Root, run.Gates)
 	}
 	var argvs [][]string
 	var extra []string
@@ -59,8 +53,8 @@ func Commands(ctx context.Context, spec Spec, run Target) ([]Command, error) {
 	switch spec.ID {
 	case "code-linter":
 		argvs = codeLinter(spec, run)
-	case "forbidden-constructs", "duplicate-blocks", "file-roles", "agent-docs-stable", "test-protection":
-		argvs = shapeCheck(spec, run)
+	case testProtection:
+		argvs = testProtectionGate(run)
 	case "swift-quality":
 		argvs = swiftQuality(run)
 	case "swift-compile":
@@ -138,25 +132,13 @@ func codeLinter(spec Spec, run Target) [][]string {
 	return [][]string{argv}
 }
 
-func shapeCheck(spec Spec, run Target) [][]string {
-	var argv []string
-	if name, python := gateScripts[spec.ID]; python {
-		argv = script(run, name)
-	} else {
-		argv = append(goCommand(run.Gates, "gate", spec.ID), "--root", run.Root)
-	}
+func testProtectionGate(run Target) [][]string {
 	mode := gate.Committed
 	if run.Event == gate.Local {
 		mode = gate.Worktree
 	}
-	argv = append(argv, "--mode", "new", "--git-mode", mode, "--base", run.Base, "--head", run.Head)
-	if spec.ID == "duplicate-blocks" {
-		argv = append(argv, "--min-lines", "10", "--config", spec.Config)
-	}
-	if run.Listing != "" && spec.ID != "test-protection" { // it asks git for the changed files only
-		argv = append(argv, "--files", run.Listing)
-	}
-	return [][]string{argv}
+	argv := append(goCommand(run.Gates, "gate", testProtection), "--root", run.Root)
+	return [][]string{append(argv, "--mode", "new", "--git-mode", mode, "--base", run.Base, "--head", run.Head)}
 }
 
 // goCommand is `ci-scope <arguments>` of the gates copy, which go builds once and keeps in its cache. The caller's Go

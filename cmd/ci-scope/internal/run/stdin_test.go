@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
-	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
 )
 
@@ -131,16 +130,18 @@ func stopped(folder string) {
 	command.StopOnSignal()
 	os.Exit(program{
 		stdin: strings.NewReader(""), stdout: os.Stdout, stderr: os.Stderr, hold: hold.Wait, copy: folder + "/gates",
-		gates: gate.Registry{passing("protected-files"), passing("test-protection")},
+		gates: append(gates, passing("protected-files"), passing("test-protection")),
 	}.main(context.Background(), []string{"--root", folder + "/project"}))
 }
 
 func TestASignalKillsEveryCommandAndRemovesTheFolderOfTheRun(t *testing.T) {
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		w := newWorld(t)
-		const hang = `echo $$ > "$W/$name.pid.part"; mv "$W/$name.pid.part" "$W/$name.pid"; sleep 60`
-		w.gate("code-linter", hang)
-		w.gate("file_roles", hang)
+		const hang = `name=$(basename "$0"); echo $$ > "$W/$name.pid.part"; mv "$W/$name.pid.part" "$W/$name.pid"; sleep 60`
+		w.lanes("", false)
+		w.config["lanes"].(map[string]any)["language"] = map[string]any{"enabled": true, "adapters": []any{"python", "web"}}
+		w.program("ruff", hang)
+		w.program("node", hang)
 		temporary := w.folder + "/tmp"
 		if err := os.Mkdir(temporary, 0o700); err != nil {
 			t.Fatal(err)
@@ -153,7 +154,7 @@ func TestASignalKillsEveryCommandAndRemovesTheFolderOfTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		var groups []int
-		for _, name := range []string{"code-linter", "file_roles"} {
+		for _, name := range []string{"ruff", "node"} {
 			w.until(name+" runs", func() bool { return w.exists(name + ".pid") })
 			id, err := strconv.Atoi(strings.TrimSpace(w.log(name + ".pid")))
 			if err != nil {

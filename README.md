@@ -229,12 +229,16 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | Package | Owns | Task |
 |---|---|---|
 | `run` | `check`: flags, settings, order of a run, exit code; `gates.go` is the gate list | 250, 255 |
-| `gate` | the `Gate` interface, its `Input`, the registry type | 250 |
+| `gate` | the `Gate` interface, its `Input`, the registry type, the result of a gate that prints finding lines; imports `gitfiles` | 250, 270 |
 | `gate/<name>` | one in-process gate per folder: `protectedfiles`, `testprotection` | 260, 261 |
+| `gate/textforbidden` | `forbidden-constructs`: forbidden text in added lines, by language; imports `gitfiles` | 270 |
+| `gate/textduplicates` | `duplicate-blocks`: added blocks that are a copy of other lines; imports `gitfiles` | 270 |
+| `gate/fileroles` | `file-roles`: a header comment in every added source file; imports `gitfiles` | 270 |
+| `gate/agentdocs` | `agent-docs-stable`: no dates, commits or PR numbers in added lines of `AGENTS.md` and `CLAUDE.md`; imports `gitfiles` | 270 |
 | `checkspec` | server config to check specs and their commands, per language adapter; imports `gitfiles` | 254 |
-| `gitfiles` | git's file list, the disk's spelling of its names, the changed files and added lines | 254, 270 |
+| `gitfiles` | git's file list, the disk's spelling of its names, the changed files and added lines, and the `Project` the gates of a run share | 254, 270 |
 | `server` | requests to the CI Scope server, the config digest | 252 |
-| `command` | one external command: process group, output cap, timeout, environment, markers | 253 |
+| `command` | one external command: process group, output cap, timeout, environment, markers; imports `gitfiles` | 253 |
 | `schedule` | the checks of a run: the fast ones at once, then the language checks at once, but one that builds or installs alone, then the project's tests (`run/order.go`), the commands of one check in order; imports `checkspec` and `command` | 255 |
 | `hold` | holding a heavy command while memory is short or the Mac is hot | 262 |
 | `result` | `Result`, verdict line, failure digest, JSON line | 250 |

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // List is every file git tracks or would add, NUL-separated. A failure is an error, never an empty list: with an empty
@@ -26,23 +27,19 @@ func List(ctx context.Context, root string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cannot list the files of the repository: %w", err)
 	}
+	if listed != "" && !strings.HasSuffix(listed, "\x00") {
+		return "", errors.New("the file list of git is cut short")
+	}
 	return listed, nil
 }
 
-// Listed is the paths in the run's listing file, or in git's own list when there is none.
-func Listed(ctx context.Context, root, listing string) ([]string, error) {
-	if listing == "" {
-		listed, err := List(ctx, root)
-		return splitNames(listed), err
+// Listed is the run's file list, or git's own when there is none.
+func Listed(ctx context.Context, root string, files []string) ([]string, error) {
+	if len(files) > 0 {
+		return files, nil
 	}
-	raw, err := os.ReadFile(listing)
-	if err != nil {
-		return nil, err
-	}
-	if !strings.HasSuffix(string(raw), "\x00") {
-		return nil, fmt.Errorf("the file list %s is empty or cut short", listing)
-	}
-	return splitNames(string(raw)), nil
+	listed, err := List(ctx, root)
+	return splitNames(listed), err
 }
 
 func splitNames(listed string) []string {
@@ -65,51 +62,63 @@ func OnePerFile(names []string, spelled func(string) string) []string {
 // DiskSpelling gives how the disk spells a listed path, folders included; a path that is not on the disk stays as it
 // is. Rules about folder and file names go by this spelling: git may say build/ for the folder Build/.
 func DiskSpelling(root string) func(string) string {
-	folders, known := map[string][]fs.FileInfo{}, map[string]string{}
+	folders, known := map[string]folder{}, map[string]string{}
 	var spelled func(string) string
 	spelled = func(name string) string {
 		if found, ok := known[name]; ok {
 			return found
 		}
-		folder, base := "", name
+		parent, base := "", name
 		if cut := strings.LastIndexByte(name, '/'); cut >= 0 {
-			folder, base = spelled(name[:cut]), name[cut+1:]
+			parent, base = spelled(name[:cut]), name[cut+1:]
 		}
-		entries, read := folders[folder]
+		entries, read := folders[parent]
 		if !read {
-			entries = entriesOf(filepath.Join(root, folder))
-			folders[folder] = entries
+			entries = entriesOf(filepath.Join(root, parent))
+			folders[parent] = entries
 		}
-		known[name] = path.Join(folder, entryName(filepath.Join(root, folder), base, entries))
+		known[name] = path.Join(parent, entries.spelling(filepath.Join(root, parent), base))
 		return known[name]
 	}
 	return spelled
 }
 
-// entriesOf asks the disk about every entry once, however many names of the folder are looked up.
-func entriesOf(folder string) []fs.FileInfo {
-	entries, _ := os.ReadDir(folder) // allow-no-ignored-error: deleted, or not a folder any more
-	found := make([]fs.FileInfo, 0, len(entries))
-	for _, entry := range entries {
-		if info, err := entry.Info(); err == nil {
-			found = append(found, info)
-		}
-	}
-	return found
+// folder is the entries of a folder: their names, and what the disk says about each.
+type folder struct {
+	names map[string]struct{}
+	infos func() []fs.FileInfo
 }
 
-// entryName is the folder's entry that the disk opens for a name. The standard library cannot compare Unicode forms, so
+// entriesOf asks the disk about every entry once at most, however many names of the folder are looked up.
+func entriesOf(name string) folder {
+	entries, _ := os.ReadDir(name) // allow-no-ignored-error: deleted, or not a folder any more
+	names := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		names[entry.Name()] = struct{}{}
+	}
+	return folder{names, sync.OnceValue(func() []fs.FileInfo {
+		found := make([]fs.FileInfo, 0, len(entries))
+		for _, entry := range entries {
+			if info, err := entry.Info(); err == nil {
+				found = append(found, info)
+			}
+		}
+		return found
+	})}
+}
+
+// spelling is the folder's entry that the disk opens for a name. The standard library cannot compare Unicode forms, so
 // the disk is asked which entry it is.
-func entryName(folder, name string, entries []fs.FileInfo) string {
-	if slices.ContainsFunc(entries, func(entry fs.FileInfo) bool { return entry.Name() == name }) {
+func (f folder) spelling(place, name string) string {
+	if _, listed := f.names[name]; listed {
 		return name
 	}
-	file, err := os.Lstat(filepath.Join(folder, name))
+	file, err := os.Lstat(filepath.Join(place, name))
 	if err != nil {
 		return name
 	}
 	var found []string
-	for _, entry := range entries {
+	for _, entry := range f.infos() {
 		if !os.SameFile(entry, file) {
 			continue
 		}

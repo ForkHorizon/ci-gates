@@ -1,4 +1,4 @@
-// The checks a server config enables, in order, and the config files two of them read.
+// The checks a server config enables, in order, and their settings.
 package checkspec
 
 import (
@@ -11,10 +11,12 @@ import (
 
 // Spec is one check to run.
 type Spec struct {
-	ID     string // also names the check's commands
-	Config string // the file with its settings, "" when it has none
-	Full   bool   // runs in the push tier only
-	Steps  []Step // of project-tests, at least one
+	ID       string   // also names the check's commands
+	Config   string   // the file with its settings, "" when it has none
+	Ignore   []string // of duplicate-blocks: the owner's patterns of paths to leave out
+	MinLines int      // of duplicate-blocks: the shortest copy that is reported
+	Full     bool     // runs in the push tier only
+	Steps    []Step   // of project-tests, at least one
 }
 
 // Step is one command of the project's tests.
@@ -30,7 +32,7 @@ var languageChecks = map[string][]string{
 
 var runners = []string{"cargo", "pytest", "unittest", "vitest", "node", "go", "swift", "xcodebuild", "gradle", "other"}
 
-// Build returns the checks of a config from server.Run and writes their config files to configDir. That folder must be
+// Build returns the checks of a config from server.Run and writes the config file of code-linter to configDir. That folder must be
 // outside the checkout: the project must not be able to edit the limits it is held to. A relative one is an error,
 // because the commands run in the checkout and would find the project's own files there.
 func Build(config map[string]any, configDir string) ([]Spec, error) {
@@ -44,7 +46,7 @@ func Build(config map[string]any, configDir string) ([]Spec, error) {
 	lanes := get[map[string]any](&r, config, "lanes")
 	specs := codeRules(&r, get[map[string]any](&r, lanes, "code-rules"), configDir)
 	if get[bool](&r, get[map[string]any](&r, lanes, "agent-guard"), "enabled") {
-		specs = append(specs, Spec{ID: "test-protection"}, Spec{ID: "agent-docs-stable"})
+		specs = append(specs, Spec{ID: testProtection}, Spec{ID: "agent-docs-stable"})
 	}
 	if language := get[map[string]any](&r, lanes, "language"); get[bool](&r, language, "enabled") {
 		for _, adapter := range texts(&r, language, "adapters") {
@@ -84,14 +86,13 @@ func codeRules(r *reader, rules map[string]any, configDir string) []Spec {
 	limits.Ignore = slices.Concat(linterIgnore, ignored)
 	forbid := get[bool](r, params, "forbidSuppressions")
 
-	linter, duplicates := filepath.Join(configDir, "code-linter.json"), filepath.Join(configDir, "duplicate-blocks.json")
+	linter := filepath.Join(configDir, "code-linter.json")
 	r.write(linter, limits.text)
-	r.write(duplicates, func() (string, error) { return duplicatesConfig(ignored), nil })
 	specs := []Spec{{ID: "code-linter", Config: linter}}
 	if forbid {
 		specs = append(specs, Spec{ID: "forbidden-constructs"})
 	}
-	return append(specs, Spec{ID: "duplicate-blocks", Config: duplicates}, Spec{ID: "file-roles"})
+	return append(specs, Spec{ID: "duplicate-blocks", Ignore: ignored, MinLines: 10}, Spec{ID: "file-roles"})
 }
 
 // steps are the typed steps of the tests lane; a bare command is one step named "tests".

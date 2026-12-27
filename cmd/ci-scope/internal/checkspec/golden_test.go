@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
@@ -65,6 +66,11 @@ var (
 	goGofmt     = []string{"gofmt", "-l", "."}
 )
 
+// inProcess are the checks that have no command any more. Python gave duplicate-blocks its settings in a file.
+var inProcess = []string{"forbidden-constructs", "duplicate-blocks", "file-roles", "agent-docs-stable"}
+
+const duplicatesFile = "duplicate-blocks.json"
+
 func TestEqualsPython(t *testing.T) {
 	t.Parallel()
 	for _, row := range goldenRows(t) {
@@ -81,18 +87,25 @@ func TestEqualsPython(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			settings := row.Written[duplicatesFile]
+			if delete(row.Written, duplicatesFile); len(row.Written) == 0 {
+				row.Written = nil
+			}
 			if written := contents(t, configDir); !reflect.DeepEqual(written, row.Written) {
 				t.Errorf("config files\n got %q\nwant %q", written, row.Written)
 			}
+			compareDuplicates(t, specs, settings)
 			compareSpecs(t, row, specs, configDir)
 			run := Target{Root: root, Gates: "/the/gates", Base: base, Head: head}
 			marks := strings.NewReplacer("<root>", root, "<gates>", run.Gates, "<config>", configDir, "<go>", goProgram(goFolders(os.LookupEnv("PATH"))))
 			for event := range row.Commands {
-				run.Event, run.Listing = event, ""
-				if len(row.Files) > 0 && event != "pull_request" {
-					run.Listing = listing(t, root)
+				run.Event, run.Files = event, nil
+				if event != "pull_request" {
+					if run.Files, err = gitfiles.Listed(t.Context(), root, nil); err != nil {
+						t.Fatal(err)
+					}
 				}
-				compareCommands(t, row, specs, run, strings.NewReplacer("<listing>", run.Listing), marks)
+				compareCommands(t, row, specs, run, marks)
 			}
 		})
 	}
@@ -109,6 +122,9 @@ func compareSpecs(t *testing.T, row goldenRow, specs []Spec, configDir string) {
 			commit = append(commit, spec.ID)
 		}
 		config := strings.Replace(spec.Config, configDir, "<config>", 1)
+		if spec.ID == "duplicate-blocks" {
+			config = "<config>/" + duplicatesFile
+		}
 		got = append(got, goldenSpec{spec.ID, config, speed, append([]Step{}, spec.Steps...)})
 	}
 	if !reflect.DeepEqual(got, row.Specs) {
@@ -119,9 +135,28 @@ func compareSpecs(t *testing.T, row goldenRow, specs []Spec, configDir string) {
 	}
 }
 
-func compareCommands(t *testing.T, row goldenRow, specs []Spec, run Target, marks ...*strings.Replacer) {
+// compareDuplicates wants the settings Python wrote for duplicate-blocks in its spec.
+func compareDuplicates(t *testing.T, specs []Spec, settings string) {
+	t.Helper()
+	at := slices.IndexFunc(specs, func(spec Spec) bool { return spec.ID == "duplicate-blocks" })
+	if at < 0 {
+		if settings != "" {
+			t.Error("no duplicate-blocks")
+		}
+		return
+	}
+	var want struct{ Exclude []string }
+	if err := json.Unmarshal([]byte(settings), &want); err != nil || !slices.Equal(specs[at].Ignore, want.Exclude) || specs[at].MinLines != 10 {
+		t.Errorf("settings %+v, want %s (error %v)", specs[at], settings, err)
+	}
+}
+
+func compareCommands(t *testing.T, row goldenRow, specs []Spec, run Target, marks *strings.Replacer) {
 	t.Helper()
 	for i, spec := range specs {
+		if slices.Contains(inProcess, spec.ID) {
+			continue
+		}
 		commands, err := Commands(t.Context(), spec, run)
 		if err != nil {
 			t.Fatal(err)
@@ -133,9 +168,7 @@ func compareCommands(t *testing.T, row goldenRow, specs []Spec, run Target, mark
 		}
 		for _, argv := range golden.Argv {
 			for i := range argv {
-				for _, mark := range marks {
-					argv[i] = mark.Replace(argv[i])
-				}
+				argv[i] = marks.Replace(argv[i])
 			}
 			if len(argv) > 4 && slices.Equal(argv[4:], pythonGofmt) {
 				argv = append([]string{"sh", "-c", inFolderSilent, argv[3]}, goGofmt...)
@@ -166,6 +199,9 @@ func TestHeavyIsBuildsAndTests(t *testing.T) {
 		}
 		root := repository(t, row.Files)
 		for _, spec := range specs {
+			if slices.Contains(inProcess, spec.ID) {
+				continue
+			}
 			commands, err := Commands(t.Context(), spec, target(root))
 			if err != nil {
 				t.Fatal(err)
@@ -186,8 +222,7 @@ func TestHeavyIsBuildsAndTests(t *testing.T) {
 			"swift-quality-gate dead-code", "tsc", "yarn install",
 		},
 		false: {
-			"agent_docs_stable", "cargo deny", "cargo fmt", "code-linter", "duplicate_blocks", "env", "eslint", "file_roles",
-			"forbidden_constructs", "go mod", "go vet", "gofmt", "golangci-lint run", "jscpd", "knip", "python", "ruff check",
+			"cargo deny", "cargo fmt", "code-linter", "env", "eslint", "go mod", "go vet", "gofmt", "golangci-lint run", "jscpd", "knip", "python", "ruff check",
 			"ruff format", "swift-quality-gate format",
 		},
 	}
@@ -253,16 +288,4 @@ func write(t *testing.T, path, text string) {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// listing is the run's file list as the run writes it.
-func listing(t *testing.T, root string) string {
-	t.Helper()
-	listed, err := exec.Command("git", "-C", root, "ls-files", "-co", "--exclude-standard", "-z").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "git-files")
-	write(t, path, string(listed))
-	return path
 }

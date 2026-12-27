@@ -68,7 +68,7 @@ func TestConfigThatCannotBeWrittenIsAnError(t *testing.T) {
 	noFolder := filepath.Join(t.TempDir(), "file")
 	write(t, noFolder, "")
 	folders := []string{noFolder, "", "relative"}
-	for _, name := range []string{"code-linter.json", "duplicate-blocks.json"} { // a folder is where the file goes
+	for _, name := range []string{"code-linter.json"} { // a folder is where the file goes
 		folder := t.TempDir()
 		if err := os.Mkdir(filepath.Join(folder, name), 0o700); err != nil {
 			t.Fatal(err)
@@ -96,15 +96,14 @@ func TestTargetThatWeakensAGateIsAnError(t *testing.T) {
 		edit func(*Target)
 		want string
 	}{
-		"no root":          {func(run *Target) { run.Root = "" }, incomplete},
-		"no gates":         {func(run *Target) { run.Gates = "" }, incomplete},
-		"no base":          {func(run *Target) { run.Base = "" }, incomplete},
-		"no head":          {func(run *Target) { run.Head = "" }, incomplete},
-		"no event":         {func(run *Target) { run.Event = "" }, incomplete},
-		"unknown event":    {func(run *Target) { run.Event = "worktree" }, `file-roles does not know the event "worktree"`},
-		"relative root":    {func(run *Target) { run.Root = "x" }, `file-roles needs absolute paths: "x", "/the/gates", ""`},
-		"relative gates":   {func(run *Target) { run.Gates = "." }, `file-roles needs absolute paths: "/project", ".", ""`},
-		"relative listing": {func(run *Target) { run.Listing = "x" }, `file-roles needs absolute paths: "/project", "/the/gates", "x"`},
+		"no root":        {func(run *Target) { run.Root = "" }, incomplete},
+		"no gates":       {func(run *Target) { run.Gates = "" }, incomplete},
+		"no base":        {func(run *Target) { run.Base = "" }, incomplete},
+		"no head":        {func(run *Target) { run.Head = "" }, incomplete},
+		"no event":       {func(run *Target) { run.Event = "" }, incomplete},
+		"unknown event":  {func(run *Target) { run.Event = "worktree" }, `file-roles does not know the event "worktree"`},
+		"relative root":  {func(run *Target) { run.Root = "x" }, `file-roles needs absolute paths: "x", "/the/gates"`},
+		"relative gates": {func(run *Target) { run.Gates = "." }, `file-roles needs absolute paths: "/project", "."`},
 	} {
 		run := target("/project")
 		test.edit(&run)
@@ -133,15 +132,18 @@ func TestOnlyAConfigOutsideTheProjectIsTrusted(t *testing.T) {
 	}
 }
 
+// TestUnknownCheckIsAnError: the gates inside this process have no command, so a run that lost one of them stops.
 func TestUnknownCheckIsAnError(t *testing.T) {
 	t.Parallel()
-	if commands, err := Commands(t.Context(), Spec{ID: "unity"}, target("/project")); err == nil || err.Error() != "unsupported executor adapter: unity" {
-		t.Errorf("got %v and error %v", commands, err)
+	for _, id := range []string{"unity", "forbidden-constructs", "duplicate-blocks", "file-roles", "agent-docs-stable"} {
+		if commands, err := Commands(t.Context(), Spec{ID: id}, target("/project")); err == nil || err.Error() != "unsupported executor adapter: "+id {
+			t.Errorf("got %v and error %v", commands, err)
+		}
 	}
 }
 
-// TestGatesReadTheirConfig runs the commands of two checks as the run does.
-func TestGatesReadTheirConfig(t *testing.T) {
+// TestCodeLinterReadsItsConfig runs its command as the run does.
+func TestCodeLinterReadsItsConfig(t *testing.T) {
 	t.Parallel()
 	gates, err := filepath.Abs("../../../..")
 	if err != nil {
@@ -154,61 +156,19 @@ func TestGatesReadTheirConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := longAndCopiedFiles(t)
-	for id, want := range map[string]struct {
-		found  []string
-		absent string
-	}{
-		"code-linter":      {[]string{"::error file=long.py"}, "::error file=generated"},
-		"duplicate-blocks": {[]string{"one.ts", "two.ts"}, "generated/"},
-	} {
-		spec := specs[slices.IndexFunc(specs, func(one Spec) bool { return one.ID == id })]
-		commands, err := Commands(t.Context(), spec, Target{Root: root, Gates: gates, Base: "HEAD", Head: "HEAD", Event: "push", Listing: listing(t, root)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		argv := commands[0].Argv
-		if id == "duplicate-blocks" { // there is no commit to compare with
-			argv = replaced(argv, map[string]string{"new": "all", "committed": "worktree"})
-		}
-		outcome := command.Run(t.Context(), command.Spec{Argv: argv, Dir: root})
-		if outcome.Code != 1 || strings.Contains(outcome.Output, want.absent) {
-			t.Errorf("%s: code %d\n%s", id, outcome.Code, outcome.Output)
-		}
-		for _, name := range want.found {
-			if !strings.Contains(outcome.Output, name) {
-				t.Errorf("%s does not report %s\n%s", id, name, outcome.Output)
-			}
-		}
-	}
-}
-
-// longAndCopiedFiles is a repository with a file of 150 lines and a block in two files, and both in generated/ too.
-func longAndCopiedFiles(t *testing.T) string {
-	t.Helper()
-	block, long := "", strings.Repeat("x = 1\n", 150)
-	for i := range 12 {
-		block += "value_" + string(rune('a'+i)) + " = compute()\n"
-	}
-	root := repository(t, map[string]string{
-		"ok.py": "x = 1\n", "long.py": long, "generated/long.py": long,
-		"one.ts": block, "two.ts": block, "generated/sub/three.ts": block,
-	})
+	long := strings.Repeat("x = 1\n", 150)
+	root := repository(t, map[string]string{"ok.py": "x = 1\n", "long.py": long, "generated/long.py": long})
 	if output, err := exec.Command("git", "-C", root, "add", "-A").CombinedOutput(); err != nil {
 		t.Fatalf("git add: %v\n%s", err, output)
 	}
-	return root
-}
-
-func replaced(argv []string, words map[string]string) []string {
-	var changed []string
-	for _, word := range argv {
-		if other, ok := words[word]; ok {
-			word = other
-		}
-		changed = append(changed, word)
+	commands, err := Commands(t.Context(), specs[0], Target{Root: root, Gates: gates, Base: "HEAD", Head: "HEAD", Event: "push"})
+	if err != nil || specs[0].ID != "code-linter" {
+		t.Fatalf("%+v, error %v", specs[0], err)
 	}
-	return changed
+	outcome := command.Run(t.Context(), command.Spec{Argv: commands[0].Argv, Dir: root})
+	if outcome.Code != 1 || strings.Contains(outcome.Output, "::error file=generated") || !strings.Contains(outcome.Output, "::error file=long.py") {
+		t.Errorf("code %d\n%s", outcome.Code, outcome.Output)
+	}
 }
 
 // TestTestsSeeTheCommitsTheyCheck: in the environment, because the text of the command names its remembered count.

@@ -24,14 +24,14 @@ func TestListHasTrackedAndNewFiles(t *testing.T) { // not parallel: the develope
 	if got := slices.Sorted(slices.Values(splitNames(listed))); err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %q and error %v, want %q", got, err, want)
 	}
-	if got, err := Listed(t.Context(), root, ""); err != nil || len(got) != len(want) {
-		t.Errorf("without a listing file: %q and error %v", got, err)
+	if got, err := Listed(t.Context(), root, nil); err != nil || len(got) != len(want) {
+		t.Errorf("without a list: %q and error %v", got, err)
+	}
+	if got, err := Listed(t.Context(), t.TempDir(), want[:1]); err != nil || !slices.Equal(got, want[:1]) {
+		t.Errorf("the given list: %q and error %v", got, err)
 	}
 	if _, err := List(t.Context(), t.TempDir()); err == nil || !strings.HasPrefix(err.Error(), "cannot list the files of the repository: ") {
 		t.Errorf("outside a repository: error %v", err)
-	}
-	if _, err := Listed(t.Context(), root, filepath.Join(root, "gone")); err == nil {
-		t.Error("a listing file that is gone is no error")
 	}
 }
 

@@ -169,7 +169,7 @@ func TestAHeavyCommandIsHeldBeforeItStarts(t *testing.T) {
 
 func TestResultOfOneCheck(t *testing.T) {
 	t.Parallel()
-	const finding = "echo 'Makefile:3  todo-comment  found'; exit "
+	const finding = "echo 'Makefile:3  high  todo-comment  found'; exit "
 	tests := check("project-tests", sh("true"))
 	tests.Spec.Steps = []checkspec.Step{{Name: "tests"}}
 	for name, row := range map[string]struct {
@@ -180,9 +180,9 @@ func TestResultOfOneCheck(t *testing.T) {
 		"tests nobody counted":        {tests, result.Result{Status: result.Passed, Detail: result.CountUnknown}},
 		"nothing to run":              {check("go-quality", checkspec.Command{Argv: []string{"python3", "-c", "", "--ci-scope-skipped", "no go.mod"}}), result.Result{Status: result.Skipped, Detail: "no go.mod"}},
 		"no command":                  {check("odd"), result.Result{Status: result.Failed, Detail: "no command to run"}},
-		"a gate's findings":           {check("file-roles", sh(finding+"1")), result.Result{Status: result.Failed, Detail: "Makefile:3 todo-comment: found"}},
-		"an error of the gate itself": {check("file-roles", sh(finding+"2")), result.Result{Status: result.Failed, Detail: "Makefile:3  todo-comment  found", Unstructured: true, Excerpt: "Makefile:3  todo-comment  found"}},
-		"not a gate of ours":          {check("rust-quality", sh(finding+"1")), result.Result{Status: result.Failed, Detail: "Makefile:3  todo-comment  found", Unstructured: true, Excerpt: "Makefile:3  todo-comment  found"}},
+		"a gate's findings":           {check("test-protection", sh(finding+"1")), result.Result{Status: result.Failed, Detail: "Makefile:3 todo-comment: found"}},
+		"an error of the gate itself": {check("test-protection", sh(finding+"2")), result.Result{Status: result.Failed, Detail: "Makefile:3  high  todo-comment  found", Unstructured: true, Excerpt: "Makefile:3  high  todo-comment  found"}},
+		"not a gate of ours":          {check("rust-quality", sh(finding+"1")), result.Result{Status: result.Failed, Detail: "Makefile:3  high  todo-comment  found", Unstructured: true, Excerpt: "Makefile:3  high  todo-comment  found"}},
 	} {
 		row.want.ID = row.check.Spec.ID
 		if got := runner(t).Start(t.Context(), []Check{row.check})[0]; got != row.want {

@@ -1,4 +1,4 @@
-// The config files of code-linter and duplicate-blocks, written as Python's json.dumps writes them.
+// The config file of code-linter, written as Python's json.dumps writes them.
 package checkspec
 
 import (
@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf16"
-
-	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
 var linterExtensions = []string{
@@ -39,14 +37,6 @@ func (c linterConfig) text() (string, error) {
 	encoder.SetIndent("", "  ")
 	err := encoder.Encode(c)
 	return ascii(out.String()), err
-}
-
-func duplicatesConfig(ignored []string) string {
-	quoted := make([]string, 0, len(ignored))
-	for _, pattern := range ignored {
-		quoted = append(quoted, result.Quote(pattern))
-	}
-	return ascii(`{"exclude": [` + strings.Join(quoted, ", ") + "]}\n")
 }
 
 // ascii escapes the rest of a JSON text as Python's ensure_ascii does.

@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/checkspec"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/schedule"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
@@ -93,13 +93,15 @@ func configVersion(config map[string]any) (int, error) {
 // check runs the fixed items, then every check of the tier.
 func (p program) check(ctx context.Context, opts Options, known server.Run, project checkout) ([]result.Result, error) {
 	input := gate.Input{
-		Root: project.root, Files: strings.FieldsFunc(project.listed, func(r rune) bool { return r == 0 }),
+		Root: project.root, Files: project.files,
 		Base: project.base, Head: project.head, Mode: gate.Worktree, Event: opts.Event, Hook: opts.Hook,
 		Config: known.Config, Baseline: known.Baseline, Approved: known.Approved, ApprovedTests: known.ApprovedTests,
 	}
 	if opts.Event == gate.PullRequest {
 		input.Mode = gate.Committed
 	}
+	input.Project = gitfiles.NewProject(ctx, project.root, project.files,
+		gitfiles.Changes{Committed: input.Mode == gate.Committed, Base: project.base, Head: project.head})
 	runner := schedule.Runner{Gates: p.gates, Input: input, Hold: p.hold}
 	// Before any command starts: the project's tests could put a protected file back while it is read.
 	protected, err := p.protected(ctx, input)
@@ -148,13 +150,7 @@ func (p program) prepare(ctx context.Context, opts Options, config map[string]an
 	if err != nil {
 		return nil, err
 	}
-	target := checkspec.Target{Root: project.root, Gates: p.copy, Base: project.base, Head: project.head, Event: opts.Event}
-	if project.listed != "" { // a repository without files: the gates ask git themselves
-		target.Listing = filepath.Join(folder, "git-files")
-		if err := os.WriteFile(target.Listing, []byte(project.listed), 0o600); err != nil {
-			return nil, err
-		}
-	}
+	target := checkspec.Target{Root: project.root, Gates: p.copy, Base: project.base, Head: project.head, Event: opts.Event, Files: project.files}
 	var checks []schedule.Check
 	for _, spec := range specs {
 		if spec.Full && opts.Tier != "push" {

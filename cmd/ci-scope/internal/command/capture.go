@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
@@ -122,24 +121,7 @@ func (c *capture) kept() (string, error) {
 	return result.Tail(withoutRedraws(decode(data)), maxOutput), err
 }
 
-// decode is bytes.decode("utf-8", errors="replace"): one U+FFFD for each broken character, not for each of its bytes.
-func decode(data []byte) string {
-	if utf8.Valid(data) {
-		return string(data)
-	}
-	var out strings.Builder
-	for len(data) > 0 {
-		r, size := utf8.DecodeRune(data)
-		if r == utf8.RuneError && size == 1 {
-			for size < len(data) && !utf8.FullRune(data[:size+1]) {
-				size++
-			}
-		}
-		out.WriteRune(r)
-		data = data[size:]
-	}
-	return out.String()
-}
+func decode(data []byte) string { return result.Decode(data) }
 
 // withoutRedraws keeps of each line only what follows its last bare \r: cargo's build bar ends each state with one.
 func withoutRedraws(text string) string {
