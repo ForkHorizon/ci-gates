@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/teststep"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
@@ -226,5 +228,44 @@ func TestARunRemembersItsTestsUnderTheRepository(t *testing.T) {
 	}
 	if code, _, stderr := w.keeping(); code != 0 || strings.Count(stderr, "CI Scope: test total not saved: ") != 1 {
 		t.Errorf("exit %d, %s", code, stderr)
+	}
+}
+
+func TestTheRealProgramKeepsItsLocalFiles(t *testing.T) {
+	w, cache := newWorld(t), newCache(t)
+	w.lanes("echo '--- PASS: TestA (0s)'", false)
+	var stdout, stderr strings.Builder
+	p := wired(strings.NewReader(""), &stdout, &stderr)
+	p.gates, p.copy = w.gates, w.copy
+	if code := p.main(t.Context(), append([]string{"--root", w.root}, pullRequest()...)); code != 0 || stderr.String() != "" {
+		t.Errorf("exit %d, %s%s", code, &stdout, &stderr)
+	}
+	_, files := keptIn(t, cache)
+	if _, text := only(t, files); !strings.Contains(text, "TestA") {
+		t.Errorf("kept %q", text)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "ci-scope", "test-totals.json")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestChecksThatEndAtOnceLoseNoOutput(t *testing.T) {
+	var all outputs
+	var checks sync.WaitGroup
+	for at := range 16 {
+		checks.Go(func() {
+			for range 200 {
+				all.add(string(rune('a'+at)), command.Outcome{})
+			}
+		})
+	}
+	checks.Wait()
+	for id, ended := range all.ended {
+		if len(ended) != 200 {
+			t.Errorf("%s has %d", id, len(ended))
+		}
+	}
+	if len(all.ended) != 16 {
+		t.Errorf("%d checks", len(all.ended))
 	}
 }

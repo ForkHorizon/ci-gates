@@ -61,3 +61,11 @@ func TestTheListedTotal(t *testing.T) {
 		})
 	}
 }
+
+func TestALaterCargoTestIsFound(t *testing.T) {
+	t.Parallel()
+	const script = "export A='cargo tests'; cargo test" // what Python makes of it: the same, listed
+	if got := CargoListing([]string{"/bin/sh", "-c", script}); got != script+" -- --list" {
+		t.Errorf("%q", got)
+	}
+}

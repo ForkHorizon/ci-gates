@@ -151,3 +151,25 @@ func TestChecksThatRunAtOnceShareNothing(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAStepDoesNotExpectTheTotalOfTheOneBefore(t *testing.T) {
+	t.Parallel()
+	plan := &Plan{lane: testsLane, steps: []step{{name: "a", total: new(9), listed: true}, {name: "b", total: new(4)}}}
+	for at, want := range []int{9, 0} {
+		counter, _ := plan.Begin(at, "")
+		if got := plan.End(0, counter); got != want {
+			t.Errorf("step %d: %d, want %d", at, got, want)
+		}
+	}
+}
+
+func TestAMarkerIsPlacedInItsCommand(t *testing.T) {
+	t.Parallel()
+	for commands, want := range map[int]string{1: "lint - - ", 2: "b 2/2 - - lint"} {
+		plan := NewPlan("o/r", checkspec.Spec{ID: "rust-quality"}, []checkspec.Command{shell("a"), shell("b")}[:commands], nil)
+		counter, _ := plan.Begin(commands-1, "")
+		if got := text(counter.Line(`::ci-scope-progress:: {"step": "lint"}`)); got != want {
+			t.Errorf("%d commands: %q, want %q", commands, got, want)
+		}
+	}
+}

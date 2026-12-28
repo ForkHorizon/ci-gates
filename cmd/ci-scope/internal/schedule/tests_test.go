@@ -159,3 +159,20 @@ func TestWithoutTotalsNoFileIsMade(t *testing.T) {
 		t.Errorf("%v, error %v", files, err)
 	}
 }
+
+func TestACheckExpectsWhatItsCommandsListed(t *testing.T) {
+	t.Parallel()
+	var tests result.TestCount
+	for _, row := range []struct {
+		done, skipped, expected int
+		want                    result.TestCount
+	}{
+		{5, 1, 7, result.TestCount{Done: 5, Expected: 7, Skipped: 1}},
+		{5, 0, 0, result.TestCount{Done: 10, Expected: 12, Skipped: 1}},
+		{0, 2, 9, result.TestCount{Done: 10, Expected: 12, Skipped: 3}}, // a command that counted nothing promises nothing
+	} {
+		if add(&tests, row.done, row.skipped, row.expected); tests != row.want {
+			t.Errorf("%+v, want %+v", tests, row.want)
+		}
+	}
+}

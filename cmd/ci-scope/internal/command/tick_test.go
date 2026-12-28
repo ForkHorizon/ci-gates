@@ -43,3 +43,15 @@ func TestTheTickOfARunningCommandIsSent(t *testing.T) {
 		t.Error("asked though nobody listens")
 	}
 }
+
+// TestTheLastTickIsSent: a command that ends at once is looked at only after its end.
+func TestTheLastTickIsSent(t *testing.T) {
+	t.Parallel()
+	var out syncBuffer
+	spec := shell("true")
+	spec.Activity, spec.Tick = &out, func() *Event { return &Event{Step: "last"} }
+	Run(t.Context(), spec)
+	if got := events(t, out.text.String()); len(got) < 2 || got[len(got)-1]["step"] != "last" {
+		t.Errorf("%v", got)
+	}
+}

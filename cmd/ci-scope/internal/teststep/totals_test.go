@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 const writer = "CI_SCOPE_TOTALS_WRITER"
@@ -18,6 +19,7 @@ func TestMain(m *testing.M) {
 		totals := &Totals{}
 		for at := range 25 {
 			totals.Remember(fmt.Sprint(name, at), at)
+			time.Sleep(20 * time.Millisecond) // the other one waits only 2 s for the lock, however slow the disk is
 		}
 		if err := totals.Err(); err != nil {
 			_, _ = os.Stderr.WriteString(err.Error())

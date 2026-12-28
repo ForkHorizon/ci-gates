@@ -37,12 +37,17 @@ type program struct {
 
 // Main runs `ci-scope check` and returns its exit code: 0 passed, 1 a blocking result or none, 2 an error.
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return wired(stdin, stdout, stderr).main(core.CommandContext, args)
+}
+
+// wired is the program with everything it has on this machine.
+func wired(stdin io.Reader, stdout, stderr io.Writer) program {
 	home, _ := os.UserHomeDir() // allow-no-ignored-error: without it the path below is relative, and a run refuses that
 	return program{
 		stdin: stdin, stdout: stdout, stderr: stderr, activity: command.Listener(),
 		gates: gates, copy: filepath.Join(home, ".ci-scope", "gates"), hold: hold.Wait,
 		save: (*timings.Recorder).Save, totals: &teststep.Totals{}, keep: kept.write,
-	}.main(core.CommandContext, args)
+	}
 }
 
 func (p program) main(ctx context.Context, args []string) int {

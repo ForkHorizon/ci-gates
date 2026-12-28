@@ -139,11 +139,16 @@ func (r Runner) command(ctx context.Context, check Check, at int, plan *teststep
 	}
 	expected := plan.End(ended.Code, counter)
 	done, skipped := counter.Tests()
+	add(tests, done, skipped, expected)
+	return ended
+}
+
+// add adds what one command counted.
+func add(tests *result.TestCount, done, skipped, expected int) {
 	tests.Done, tests.Skipped = tests.Done+done, tests.Skipped+skipped // skips alone too: a unittest class may tell only those
 	if done > 0 {
 		tests.Expected += max(done, expected)
 	}
-	return ended
 }
 
 // commandStatus is how a command ended, as its timing entry says it.
