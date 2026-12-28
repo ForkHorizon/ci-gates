@@ -49,6 +49,9 @@ func prepare(limited context.Context, spec Spec, file *os.File, limit limits) *p
 	cmd := exec.CommandContext(limited, program(spec), spec.Argv[1:]...)
 	cmd.Args[0], cmd.Dir, cmd.Env = spec.Argv[0], spec.Dir, environment(spec, os.Environ())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = spec.Stdin, file, file
+	if spec.stdout != nil {
+		cmd.Stdout = spec.stdout
+	}
 	// A session is a process group of its own that also has no terminal to stop at when a tool asks for a password.
 	cmd.SysProcAttr, cmd.WaitDelay = &syscall.SysProcAttr{Setsid: true}, inputDelay
 	p := &process{cmd: cmd, stuck: make(chan struct{})}

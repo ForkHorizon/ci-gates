@@ -20,10 +20,11 @@ const (
 
 // capture reads the file a command writes its stdout and stderr to.
 type capture struct {
-	file *os.File
-	seen int64 // the lines up to here are read
-	line func(text string)
-	rest []byte // the unfinished line, at most maxLine bytes of it
+	file  *os.File
+	apart *os.File // of the stdout when that is not in file, else nil; only its size counts here
+	seen  int64    // the lines up to here are read
+	line  func(text string)
+	rest  []byte // the unfinished line, at most maxLine bytes of it
 }
 
 // watch looks at the output until the function it returns is called, which looks a last time. Size and lines have a
@@ -33,7 +34,7 @@ func (c *capture) watch(limit int64, tooLong func(), events *relay) (finish func
 	var looks sync.WaitGroup
 	looks.Go(func() {
 		every(ended, func() {
-			if c.size() > limit {
+			if c.size()+sizeOf(c.apart) > limit {
 				tooLong()
 			}
 		})
@@ -67,8 +68,11 @@ func every(ended <-chan struct{}, look func()) {
 	}
 }
 
-func (c *capture) size() int64 {
-	info, err := c.file.Stat()
+func (c *capture) size() int64 { return sizeOf(c.file) }
+
+// sizeOf is 0 for no file.
+func sizeOf(file *os.File) int64 {
+	info, err := file.Stat()
 	if err != nil {
 		return 0
 	}
