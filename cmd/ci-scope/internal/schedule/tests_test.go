@@ -4,10 +4,12 @@ package schedule
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/checkspec"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
@@ -44,6 +46,7 @@ func TestTheDetailOfAPassedCheckHasItsTests(t *testing.T) {
 	}{
 		"passed and skipped":        {tested("other: " + skips), "1 tests passed, 1 skipped"},
 		"every step":                {tested("other: "+skips, "go: echo '--- PASS: TestA (0s)'"), "2 tests passed, 1 skipped"},
+		"a step with skips alone":   {tested("unittest: echo 'Ran 0 tests in 0.000s'; echo 'OK (skipped=1)'", "go: echo '--- PASS: TestA (0s)'; echo '--- PASS: TestB (0s)'"), "1 tests passed, 1 skipped"},
 		"skipped only":              {tested("other: echo 'test a ... ignored'"), "0 tests passed, 1 skipped"},
 		"a vitest summary":          {tested("vitest: echo '      Tests  2 passed | 1 skipped (3)'"), "2 tests passed, 1 skipped"},
 		"none recognised":           {tested("pytest: echo '..  [100%]'"), result.CountUnknown},
@@ -66,6 +69,38 @@ func TestGradlesReportsCountAtTheEnd(t *testing.T) {
 	r := counting(t)
 	script := `gradle: mkdir -p build/test-results/test; echo '<testsuite tests="4" skipped="1">' > build/test-results/test/TEST-a.xml`
 	if got := r.Start(t.Context(), []Check{tested(script)})[0]; got.Detail != "3 tests passed, 1 skipped" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// seen makes a file once an event with this text is sent.
+type seen struct{ text, file string }
+
+func (s seen) Write(line []byte) (int, error) {
+	if !strings.Contains(string(line), s.text) {
+		return len(line), nil
+	}
+	return len(line), os.WriteFile(s.file, nil, 0o600)
+}
+
+// TestGradlesReportsCountWhileItRuns: the step ends well only after the count of its report was sent.
+func TestGradlesReportsCountWhileItRuns(t *testing.T) {
+	r := counting(t)
+	report := filepath.Join(r.Input.Root, "build/test-results/test/TEST-a.xml")
+	if err := os.MkdirAll(filepath.Dir(report), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(report, []byte(`<testsuite tests="4" skipped="1">`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour) // as if the step wrote it: the first look finds it
+	if err := os.Chtimes(report, later, later); err != nil {
+		t.Fatal(err)
+	}
+	told := filepath.Join(t.TempDir(), "told")
+	r.Activity = seen{`"current":4`, told}
+	script := fmt.Sprintf(`gradle: n=0; until [ -e '%s' ]; do n=$((n+1)); [ $n -gt 200 ] && exit 9; sleep 0.05; done`, told)
+	if got := r.Start(t.Context(), []Check{tested(script)})[0]; got.Status != result.Passed {
 		t.Errorf("%+v", got)
 	}
 }

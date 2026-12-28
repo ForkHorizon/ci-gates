@@ -138,8 +138,10 @@ func (r Runner) command(ctx context.Context, check Check, at int, plan *teststep
 		r.Ended(id, ended)
 	}
 	expected := plan.End(ended.Code, counter)
-	if done, skipped := counter.Tests(); done > 0 {
-		tests.Done, tests.Skipped, tests.Expected = tests.Done+done, tests.Skipped+skipped, tests.Expected+max(done, expected)
+	done, skipped := counter.Tests()
+	tests.Done, tests.Skipped = tests.Done+done, tests.Skipped+skipped // skips alone too: a unittest class may tell only those
+	if done > 0 {
+		tests.Expected += max(done, expected)
 	}
 	return ended
 }

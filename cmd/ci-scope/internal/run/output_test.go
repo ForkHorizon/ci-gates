@@ -206,3 +206,25 @@ func TestABranchAsHeadLeavesTheFolderNever(t *testing.T) {
 		t.Errorf("%q", files)
 	}
 }
+
+func TestARunRemembersItsTestsUnderTheRepository(t *testing.T) {
+	w, cache := newWorld(t), newCache(t)
+	w.lanes("echo '--- PASS: TestA (0s)'; echo '--- PASS: TestB (0s)'", false)
+	if code, stdout, stderr := w.keeping(); code != 0 || strings.Contains(stderr, "saved") {
+		t.Fatalf("exit %d, %s%s", code, stdout, stderr)
+	}
+	totals := &teststep.Totals{}
+	if got := totals.Count(teststep.StepKey("ForkHorizon/Example", "tests", "tests")); got == nil || *got != 2 {
+		t.Errorf("remembered %v", got)
+	}
+	file := filepath.Join(cache, "ci-scope", "test-totals.json")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := w.keeping(); code != 0 || strings.Count(stderr, "CI Scope: test total not saved: ") != 1 {
+		t.Errorf("exit %d, %s", code, stderr)
+	}
+}
