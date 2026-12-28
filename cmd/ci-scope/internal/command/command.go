@@ -46,13 +46,18 @@ type Spec struct {
 	// Scripts is the scripts folder of the gates copy, where pytest finds CI Scope's progress plugin.
 	Scripts string
 
-	// Run waits for Activity and Line, with no limit: neither may block.
+	// Run waits for Activity, Line and Tick, with no limit: none may block.
 
 	// Activity gets the "@@activity" lines and turns on the progress of the tools; nil when nobody listens. See Listener.
 	Activity io.Writer
 	// Line sees every finished line of the output, bar redraws too, before Run returns; one longer than 8 MiB is cut, and
 	// what follows the capture limit is not read. An event it returns is sent instead of the one the line would give.
 	Line func(text string) *Event
+	// Tick is asked after each look at the output, by the goroutine that calls Line, only while somebody listens. Its event
+	// is sent after that of the lines.
+	Tick func() *Event
+	// Announced: Announce told already that this command starts.
+	Announced bool
 
 	Stdin io.Reader // nil: no input. Run also waits for a Read that blocks, with no limit: give it a text in memory
 	Env   []string  // nil: the environment of a check; else exactly this list

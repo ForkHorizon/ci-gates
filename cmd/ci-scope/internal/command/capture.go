@@ -46,7 +46,7 @@ func (c *capture) watch(limit int64, tooLong func(), events *relay) (finish func
 					panic(failure)
 				}
 			}()
-			look := func() { c.read(limit); events.send() }
+			look := func() { c.read(limit); events.send(); events.tick() }
 			every(ended, look)
 			look()
 		})

@@ -41,7 +41,7 @@ func (r *Recorder) Save(this Run, entries []Entry) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	lock, err := lockFile(path+".lock", lockWait)
+	lock, err := Lock(path)
 	if err != nil {
 		return err
 	}
@@ -58,9 +58,9 @@ func (r *Recorder) Save(this Run, entries []Entry) error {
 	return replace(path, text)
 }
 
-// runsFile is ${XDG_CACHE_HOME:-~/.cache}/ci-scope/timings/runs/<repoKey>.json. A relative cache folder is ignored, as
-// the XDG rules say: it would lie in the project.
-func runsFile(repository string) (string, error) {
+// CacheFolder is ${XDG_CACHE_HOME:-~/.cache}/ci-scope. A relative cache folder is ignored, as the XDG rules say: it would
+// lie in the project.
+func CacheFolder() (string, error) {
 	cache := os.Getenv("XDG_CACHE_HOME")
 	if !filepath.IsAbs(cache) {
 		home, err := os.UserHomeDir()
@@ -69,9 +69,25 @@ func runsFile(repository string) (string, error) {
 		}
 		cache = filepath.Join(home, ".cache")
 	}
-	key := sha256.Sum256([]byte(strings.ToLower(repository)))
-	return filepath.Join(cache, "ci-scope", "timings", "runs", hex.EncodeToString(key[:8])+".json"), nil
+	return filepath.Join(cache, "ci-scope"), nil
 }
+
+// RepoKey names the local files of a repository, owner/name.
+func RepoKey(repository string) string {
+	key := sha256.Sum256([]byte(strings.ToLower(repository)))
+	return hex.EncodeToString(key[:8])
+}
+
+func runsFile(repository string) (string, error) {
+	cache, err := CacheFolder()
+	return filepath.Join(cache, "timings", "runs", RepoKey(repository)+".json"), err
+}
+
+// Lock takes the lock of a local file, for which it waits a short time only. It ends with the process or with Close.
+func Lock(path string) (*os.File, error) { return lockFile(path+".lock", lockWait) }
+
+// Replace writes a local file in one step, mode 600. It needs the lock of the file, or a name that no other run has.
+func Replace(path string, text []byte) error { return replace(path, text) }
 
 // readRuns starts a new list when the file is not there or is no list of runs.
 func readRuns(path string) ([]Run, error) {

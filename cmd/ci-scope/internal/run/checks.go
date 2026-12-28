@@ -33,6 +33,7 @@ type report struct {
 	results       []result.Result
 	configVersion int // of the server config they were produced with
 	repository    string
+	outputs       *outputs // of every command
 }
 
 func (p program) run(ctx context.Context, client *server.Client, opts Options) (report, error) {
@@ -44,8 +45,9 @@ func (p program) run(ctx context.Context, client *server.Client, opts Options) (
 	if err != nil {
 		return report{}, err
 	}
-	results, err := p.check(ctx, opts, known, project)
-	return report{results, version, project.repository}, err
+	ended := &outputs{}
+	results, err := p.check(ctx, opts, known, project, ended)
+	return report{results, version, project.repository, ended}, err
 }
 
 // ask puts the requests to the server and the questions to git at the same time. The server's error is the one
@@ -98,8 +100,8 @@ func configVersion(config map[string]any) (int, error) {
 	return version, nil
 }
 
-// check runs the fixed items, then every check of the tier.
-func (p program) check(ctx context.Context, opts Options, known server.Run, project checkout) ([]result.Result, error) {
+// check runs the fixed items, then every check of the tier, whose commands it adds to ended.
+func (p program) check(ctx context.Context, opts Options, known server.Run, project checkout, ended *outputs) ([]result.Result, error) {
 	input := gate.Input{
 		Root: project.root, Files: project.files,
 		Base: project.base, Head: project.head, Mode: gate.Worktree, Event: opts.Event, Hook: opts.Hook,
@@ -110,7 +112,10 @@ func (p program) check(ctx context.Context, opts Options, known server.Run, proj
 	}
 	input.Project = gitfiles.NewProject(ctx, project.root, project.files,
 		gitfiles.Changes{Committed: input.Mode == gate.Committed, Base: project.base, Head: project.head})
-	runner := schedule.Runner{Gates: p.gates, Input: input, Hold: p.hold, Timings: p.timings}
+	runner := schedule.Runner{
+		Gates: p.gates, Input: input, Hold: p.hold, Timings: p.timings,
+		Totals: p.totals, Repository: project.repository, Ended: ended.add,
+	}
 	// Before any command starts: the project's tests could put a protected file back while it is read.
 	started := p.timings.Now()
 	protected, err := p.protected(ctx, input)

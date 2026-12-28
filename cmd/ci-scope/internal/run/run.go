@@ -17,6 +17,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/teststep"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
@@ -30,16 +31,23 @@ type program struct {
 	hold           func(ctx context.Context, check string, index int) (reason string, held time.Duration)
 	timings        *timings.Recorder                                                          // of this run
 	save           func(r *timings.Recorder, this timings.Run, entries []timings.Entry) error // nil: a run leaves no file
+	totals         *teststep.Totals                                                           // nil: no test count is remembered
+	keep           func(this kept) error                                                      // nil: no output is kept
 }
 
 // Main runs `ci-scope check` and returns its exit code: 0 passed, 1 a blocking result or none, 2 an error.
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return wired(stdin, stdout, stderr).main(core.CommandContext, args)
+}
+
+// wired is the program with everything it has on this machine.
+func wired(stdin io.Reader, stdout, stderr io.Writer) program {
 	home, _ := os.UserHomeDir() // allow-no-ignored-error: without it the path below is relative, and a run refuses that
 	return program{
 		stdin: stdin, stdout: stdout, stderr: stderr, activity: command.Listener(),
 		gates: gates, copy: filepath.Join(home, ".ci-scope", "gates"), hold: hold.Wait,
-		save: (*timings.Recorder).Save,
-	}.main(core.CommandContext, args)
+		save: (*timings.Recorder).Save, totals: &teststep.Totals{}, keep: kept.write,
+	}
 }
 
 func (p program) main(ctx context.Context, args []string) int {
@@ -76,7 +84,8 @@ func (p program) main(ctx context.Context, args []string) int {
 	return p.finish(opts, found)
 }
 
-// finish prints the result and gives the exit code. The timings can fail; the verdict and the code never depend on them.
+// finish prints the result, writes the local files and gives the exit code. The files can fail; the verdict and the code
+// never depend on them.
 func (p program) finish(opts Options, found report) int {
 	entries := p.timings.Finish()
 	verdict, code := result.VerdictLine(found.results), result.ExitCode(found.results, opts.Hook)
@@ -91,11 +100,20 @@ func (p program) finish(opts Options, found report) int {
 	if opts.Event == gate.Local && p.save != nil { // the agent sends its timings to the server
 		state, _, _ := strings.Cut(strings.TrimPrefix(verdict, "CI Scope: "), " ")
 		run := timings.Run{Repository: found.repository, Tier: opts.Tier, Exit: code, State: state}
-		if err := p.save(p.timings, run, entries); err != nil {
-			_, _ = fmt.Fprintf(p.stderr, "CI Scope: timings not saved: %s\n", result.Clip(err.Error(), 300))
-		}
+		p.notSaved("timings", p.save(p.timings, run, entries))
 	}
+	if opts.Event == gate.PullRequest && p.keep != nil { // it stays on this machine
+		p.notSaved("output", p.keep(kept{found.repository, opts.Head, p.timings.Started(), found.outputs.text(found.results)}))
+	}
+	p.notSaved("test total", p.totals.Err())
 	return code
+}
+
+// notSaved tells in one line why a local file was not written; nothing else depends on it.
+func (p program) notSaved(what string, err error) {
+	if err != nil {
+		_, _ = fmt.Fprintf(p.stderr, "CI Scope: %s not saved: %s\n", what, result.Clip(err.Error(), 300))
+	}
 }
 
 // refuse is what is wrong with a command line that argparse accepts.
