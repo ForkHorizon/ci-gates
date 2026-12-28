@@ -14,7 +14,13 @@ func TestTheTickOfARunningCommandIsSent(t *testing.T) {
 	spec := shell("echo line; sleep 0.3")
 	spec.Index, spec.Total, spec.Activity, spec.Announced = 2, 2, &out, true
 	spec.Line = func(string) *Event { return &Event{Step: "line"} }
+	var printed atomic.Bool
+	line := spec.Line
+	spec.Line = func(text string) *Event { printed.Store(true); return line(text) }
 	spec.Tick = func() *Event {
+		if !printed.Load() { // the shell may be slow to start
+			return nil
+		}
 		if asked.Add(1); asked.Load() != 3 {
 			return nil
 		}

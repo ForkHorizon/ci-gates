@@ -24,6 +24,7 @@ type Plan struct {
 	totals           *Totals
 	steps            []step
 	at               int // the step that runs
+	expected         int // what its runner had listed before it began; a total it announces itself is no promise
 	done             int // tests counted by the steps that have ended
 }
 
@@ -50,7 +51,10 @@ func NewPlan(repository string, spec checkspec.Spec, commands []checkspec.Comman
 // Begin starts a step and gives its counter and the event that shows the whole count so far, nil for a check whose job
 // is not to run tests.
 func (p *Plan) Begin(at int, root string) (*StepCounter, *command.Event) {
-	p.at = at
+	p.at, p.expected = at, 0
+	if one := p.steps[at]; one.listed && one.total != nil {
+		p.expected = *one.total
+	}
 	counter := newStepCounter(p, root)
 	if p.lane != testsLane {
 		return counter, nil
@@ -62,11 +66,8 @@ func (p *Plan) Begin(at int, root string) (*StepCounter, *command.Event) {
 // run that never really ran (126, 127: not runnable; a signal or a limit killed it) is not remembered; a red run may have
 // stopped early, so it only raises the count; a green run that counted nothing (gradle up to date, a runner that prints no
 // count) keeps it. For the rest of the check the step's total is what it counted.
-func (p *Plan) End(code int, counter *StepCounter) (expected int) {
+func (p *Plan) End(code int, counter *StepCounter) int {
 	one := &p.steps[p.at]
-	if one.listed && one.total != nil {
-		expected = *one.total
-	}
 	done := counter.done
 	if one.runner == vitest { // `vitest list` leaves skipped tests out
 		done = max(0, done-counter.skipped)
@@ -80,7 +81,7 @@ func (p *Plan) End(code int, counter *StepCounter) (expected int) {
 	if 0 <= code && code < 126 && (done > before || code == 0 && (done > 0 || before == 0)) {
 		p.totals.Remember(key, done)
 	}
-	return expected
+	return p.expected
 }
 
 // total is that of the whole check, nil while that of a step is unknown.

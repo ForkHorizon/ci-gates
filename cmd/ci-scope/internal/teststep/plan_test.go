@@ -86,6 +86,22 @@ func TestOnlyAListedTotalIsExpected(t *testing.T) {
 	}
 }
 
+// TestAnAnnouncedTotalIsNotExpected: pytest's plugin tells its total while the step runs; only a listing before it counts.
+func TestAnAnnouncedTotalIsNotExpected(t *testing.T) {
+	t.Parallel()
+	for listed, want := range map[bool]int{false: 0, true: 10} {
+		plan := &Plan{lane: testsLane, steps: []step{{name: "s", runner: "pytest", total: new(10), listed: listed, whole: true}}}
+		counter, _ := plan.Begin(0, "")
+		counter.Line(`::ci-scope-progress:: {"version": 1, "step": "pytest", "current": 1, "total": 7}`)
+		if total := plan.total(); total == nil || *total != 7 {
+			t.Fatalf("the announced total was not taken: %v", total)
+		}
+		if got := plan.End(0, counter); got != want {
+			t.Errorf("listed %v: %d, want %d", listed, got, want)
+		}
+	}
+}
+
 func TestAFinishedStepCountsExactlyWhatItRan(t *testing.T) {
 	t.Parallel()
 	plan := &Plan{lane: testsLane, steps: []step{{name: "v"}, {name: "a", total: new(5)}, {name: "b", total: new(9)}}}
