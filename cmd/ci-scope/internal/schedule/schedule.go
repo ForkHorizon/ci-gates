@@ -14,6 +14,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/teststep"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
@@ -24,6 +25,11 @@ type Runner struct {
 	Scripts  string            // see command.Spec
 	Activity io.Writer         // gets whole lines from many goroutines; nil when nobody listens
 	Timings  *timings.Recorder // gets every check and command
+	// Totals are the test counts of earlier runs, by Repository, owner/name.
+	Totals     *teststep.Totals
+	Repository string
+	// Ended gets every command that has ended, those of one check in their order; nil: nobody wants them.
+	Ended func(check string, ended command.Outcome)
 	// Hold is called before each heavy command and returns when it may start.
 	Hold func(ctx context.Context, check string, index int) (reason string, held time.Duration)
 }
@@ -83,36 +89,59 @@ func (r Runner) Run(ctx context.Context, check Check) (found result.Result) {
 
 // commands runs the commands of a check; the first that fails ends it.
 func (r Runner) commands(ctx context.Context, check Check) result.Result {
-	id, total := check.Spec.ID, len(check.Commands)
+	id := check.Spec.ID
 	if skipped, nothing := checkspec.Skipped(id, check.Commands); nothing {
 		return skipped
 	}
-	if total == 0 { // it would pass without running anything
+	if len(check.Commands) == 0 { // it would pass without running anything
 		return result.Result{ID: id, Status: result.Failed, Detail: "no command to run"}
 	}
-	for at, next := range check.Commands {
-		if next.Heavy {
-			r.Hold(ctx, id, at+1)
-		}
-		ended := command.Run(ctx, command.Spec{
-			Argv: next.Argv, Dir: r.Input.Root, Extra: next.Extra,
-			Check: id, Index: at + 1, Total: total,
-			Scripts: r.Scripts, Activity: r.Activity,
-		})
-		r.Timings.Add(timings.Command, fmt.Sprintf("%s:%d", id, at+1), commandStatus(ended.Ended), ended.Started, ended.Finished)
+	plan, tests := teststep.NewPlan(r.Repository, check.Spec, check.Commands, r.Totals), result.TestCount{}
+	for at := range check.Commands {
+		ended := r.command(ctx, check, at, plan, &tests)
 		if ended.Code != 0 {
 			gate := ""
 			if ended.Code == 1 && checkspec.PrintsFindings(id) { // 2 is an error of the gate itself
 				gate = id
 			}
-			return result.CheckResult(id, ended.Code, ended.Output, result.TestCount{}, gate)
+			return result.CheckResult(id, ended.Code, ended.Output, tests, gate)
 		}
 	}
-	passed := result.CheckResult(id, 0, "", result.TestCount{}, "")
-	if len(check.Spec.Steps) > 0 { // tests are counted from task 257 on; a pass that cannot show its tests says so
+	passed := result.CheckResult(id, 0, "", tests, "")
+	if len(check.Spec.Steps) > 0 && tests.Done == 0 { // a pass that cannot show its tests must not look like one that can
 		passed.Detail = result.CountUnknown
 	}
 	return passed
+}
+
+// command runs one command of a check and adds the tests it finished.
+func (r Runner) command(ctx context.Context, check Check, at int, plan *teststep.Plan, tests *result.TestCount) command.Outcome {
+	id, next := check.Spec.ID, check.Commands[at]
+	if next.Heavy {
+		r.Hold(ctx, id, at+1)
+	}
+	spec := command.Spec{
+		Argv: next.Argv, Dir: r.Input.Root, Extra: next.Extra,
+		Check: id, Index: at + 1, Total: len(check.Commands),
+		Scripts: r.Scripts, Activity: r.Activity, Announced: true,
+	}
+	command.Announce(spec)
+	counter, begun := plan.Begin(at, r.Input.Root)
+	if begun != nil {
+		command.Send(spec, *begun)
+	}
+	spec.Line, spec.Tick = counter.Line, func() *command.Event { return counter.Tick(false) }
+	ended := command.Run(ctx, spec)
+	counter.Tick(true)
+	r.Timings.Add(timings.Command, fmt.Sprintf("%s:%d", id, at+1), commandStatus(ended.Ended), ended.Started, ended.Finished)
+	if r.Ended != nil {
+		r.Ended(id, ended)
+	}
+	expected := plan.End(ended.Code, counter)
+	if done, skipped := counter.Tests(); done > 0 {
+		tests.Done, tests.Skipped, tests.Expected = tests.Done+done, tests.Skipped+skipped, tests.Expected+max(done, expected)
+	}
+	return ended
 }
 
 // commandStatus is how a command ended, as its timing entry says it.

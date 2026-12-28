@@ -50,6 +50,9 @@ type Recorder struct {
 // New starts the clock of a run.
 func New(clock func() time.Time) *Recorder { return &Recorder{clock: clock, started: clock()} }
 
+// Started is when the run started.
+func (r *Recorder) Started() time.Time { return r.started }
+
 // Now is the time to give to Add.
 func (r *Recorder) Now() time.Time {
 	if r == nil {

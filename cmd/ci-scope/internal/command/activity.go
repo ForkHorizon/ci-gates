@@ -29,6 +29,7 @@ type Event struct {
 	Step    string `json:"step,omitempty"`
 	Current *int   `json:"current,omitempty"`
 	Total   *int   `json:"total,omitempty"`
+	Approx  bool   `json:"approx,omitempty"` // part of Total is remembered from an earlier run
 	Detail  string `json:"detail,omitempty"`
 }
 
@@ -102,8 +103,21 @@ func newRelay(spec Spec, label string) *relay {
 	return r
 }
 
+// Announce tells which command starts now, as Run does for a spec that is not Announced.
+func Announce(spec Spec) {
+	spec.Announced = false
+	newRelay(spec, Label(spec.Argv)).start()
+}
+
+// Send sends an event of a command's check as Run sends that of its line hook.
+func Send(spec Spec, event Event) { newRelay(spec, "").emit(event) }
+
 // start tells which command starts now. Its place is part of the text, so the bar counts only what the command reports.
-func (r *relay) start() { r.emit(Event{Step: cmp.Or(r.place, r.label)}) }
+func (r *relay) start() {
+	if !r.spec.Announced {
+		r.emit(Event{Step: cmp.Or(r.place, r.label)})
+	}
+}
 
 func (r *relay) emit(event Event) {
 	event.Check, event.State = r.spec.Check, "running"
@@ -142,6 +156,16 @@ func (r *relay) send() {
 	r.newest = nil
 }
 
+// tick sends what the hook found outside the output.
+func (r *relay) tick() {
+	if r.spec.Tick == nil || r.spec.Activity == nil {
+		return
+	}
+	if event := r.spec.Tick(); event != nil {
+		r.emit(*event)
+	}
+}
+
 func joined(step, detail string) string {
 	if step == "" || detail == "" {
 		return step + detail
@@ -151,11 +175,24 @@ func joined(step, detail string) string {
 
 // progress is the event of a line that reports progress, else nil.
 func progress(line string) *Event {
+	if event := Marker(line); event != nil {
+		return event
+	}
+	return Compiling(line)
+}
+
+// Marker is the event of a gate's own marker line, else nil.
+func Marker(line string) *Event {
 	if len(line) > maxMarker {
 		return nil
 	}
-	if event := parseMarker(line); event != nil {
-		return event
+	return parseMarker(line)
+}
+
+// Compiling is the event of a line in which a compiler reports progress, else nil.
+func Compiling(line string) *Event {
+	if len(line) > maxMarker {
+		return nil
 	}
 	return building(line)
 }

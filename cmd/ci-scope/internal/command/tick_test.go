@@ -1,0 +1,38 @@
+// Tests the hook for progress that is not in the output, and the start that is told before Run.
+package command
+
+import (
+	"reflect"
+	"sync/atomic"
+	"testing"
+)
+
+func TestTheTickOfARunningCommandIsSent(t *testing.T) {
+	t.Parallel()
+	var out syncBuffer
+	var asked atomic.Int32
+	spec := shell("echo line; sleep 0.3")
+	spec.Index, spec.Total, spec.Activity, spec.Announced = 2, 2, &out, true
+	spec.Line = func(string) *Event { return &Event{Step: "line"} }
+	spec.Tick = func() *Event {
+		if asked.Add(1); asked.Load() != 3 {
+			return nil
+		}
+		return &Event{Step: "tests", Current: new(3), Total: new(9), Approx: true, Detail: "token=abc"}
+	}
+	Announce(spec)
+	Run(t.Context(), spec)
+	want := []map[string]any{
+		{"check": "check", "state": "running", "step": "echo line 2/2"},
+		{"check": "check", "state": "running", "step": "line"},
+		{"check": "check", "state": "running", "step": "tests", "current": 3.0, "total": 9.0, "approx": true, "detail": "[REDACTED]"},
+	}
+	if got := events(t, out.text.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+	asked.Store(0)
+	spec.Activity = nil
+	if Run(t.Context(), spec); asked.Load() != 0 {
+		t.Error("asked though nobody listens")
+	}
+}

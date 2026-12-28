@@ -14,6 +14,7 @@ var (
 	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	subcommand = regexp.MustCompile(`^[a-z][a-z-]*$`)
 	shellSetup = []string{"export", "cd", "set", "source", ".", "pushd", "unset"}
+	shells     = []string{"sh", "bash", "zsh"}
 	parens     = strings.NewReplacer("(", " ", ")", " ")
 )
 
@@ -31,7 +32,7 @@ func Label(argv []string) string {
 	}
 	name, rest := baseName(argv[0]), argv[1:]
 	switch {
-	case len(argv) == 3 && slices.Contains([]string{"sh", "bash", "zsh"}, name) && argv[1] == "-c":
+	case len(argv) == 3 && slices.Contains(shells, name) && argv[1] == "-c":
 		return shellLabel(argv[2])
 	case strings.HasPrefix(name, "python") && len(rest) > 0:
 		return pythonLabel(rest)
@@ -70,6 +71,17 @@ func pythonLabel(args []string) string {
 	}
 	return stem(args[0])
 }
+
+// BaseName is the last part of a path, "" for "/" and ".".
+func BaseName(path string) string { return baseName(path) }
+
+// IsSetup says whether a word of a shell command begins one that only sets the scene: "cd", "export", "NAME=value".
+func IsSetup(word string) bool {
+	return slices.Contains(shellSetup, word) || assignment.MatchString(word)
+}
+
+// IsShell says whether a program is a shell that takes a script behind -c.
+func IsShell(program string) bool { return slices.Contains(shells, baseName(program)) }
 
 // baseName is Python's Path(path).name: "" for "/" and ".".
 func baseName(path string) string {
