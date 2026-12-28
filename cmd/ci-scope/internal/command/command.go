@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"time"
 
@@ -62,6 +63,8 @@ type Spec struct {
 	Stdin io.Reader // nil: no input. Run also waits for a Read that blocks, with no limit: give it a text in memory
 	Env   []string  // nil: the environment of a check; else exactly this list
 	Extra []string  // set on top of the environment of a check; ignored when Env is set
+
+	stdout *os.File // see List; nil: with stderr
 }
 
 // Outcome is what is left of a command that ran.
@@ -109,9 +112,10 @@ func execute(ctx context.Context, spec Spec, limit limits) (code int, output, en
 		}
 		return noResult, startError(spec, err), NotStarted
 	}
-	sink := &capture{file: file, line: events.line}
+	sink := &capture{file: file, apart: spec.stdout, line: events.line}
 	finish := sink.watch(limit.capture, func() { stop(errSize) }, events)
 	over, inputErr := wait(p.cmd, p.stuck)
+	killLeft(p.cmd.Process.Pid, spec, limit)
 	running.forget(p.cmd.Process.Pid)
 	finish()
 	if !over {

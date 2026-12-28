@@ -15,7 +15,7 @@ type step struct {
 	name, runner string
 	total        *int // listed, else remembered; nil: unknown
 	listed       bool // total is exact: the runner told it, or the step has ended
-	whole        bool // the command is its runner alone, so the total this one announces is the step's; task 258 finds out
+	whole        bool // the command is its runner alone, so the total it announces is the step's
 }
 
 // Plan counts the tests of one check. It belongs to that check alone, so checks that run at the same time share nothing.
@@ -26,6 +26,7 @@ type Plan struct {
 	at               int // the step that runs
 	expected         int // what its runner had listed before it began; a total it announces itself is no promise
 	done             int // tests counted by the steps that have ended
+	listing          bool
 }
 
 // NewPlan makes a plan in which every step starts with its remembered count: of the tests lane its typed steps, of every
@@ -42,6 +43,7 @@ func NewPlan(repository string, spec checkspec.Spec, commands []checkspec.Comman
 		} else if one.name = command.Label(next.Argv); len(commands) > 1 {
 			one.name = fmt.Sprintf("%s %d/%d", one.name, at+1, len(commands))
 		}
+		one.whole = wholeStep(pytest, shellText(next.Argv))
 		one.total = totals.Count(StepKey(repository, p.lane, one.name))
 		p.steps = append(p.steps, one)
 	}
@@ -115,6 +117,9 @@ func (p *Plan) adopt(total int) {
 
 // place is the step of a marker's event: what the marker says is then its detail.
 func (p *Plan) place() string {
+	if p.listing && p.lane == testsLane { // the build bar of a listing stays a build
+		return ""
+	}
 	if p.lane == testsLane || len(p.steps) > 1 {
 		return p.steps[p.at].name
 	}

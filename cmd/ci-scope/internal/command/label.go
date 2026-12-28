@@ -77,8 +77,11 @@ func BaseName(path string) string { return baseName(path) }
 
 // IsSetup says whether a word of a shell command begins one that only sets the scene: "cd", "export", "NAME=value".
 func IsSetup(word string) bool {
-	return slices.Contains(shellSetup, word) || assignment.MatchString(word)
+	return slices.Contains(shellSetup, word) || IsAssignment(word)
 }
+
+// IsAssignment says whether a word of a shell command begins with "NAME=".
+func IsAssignment(word string) bool { return assignment.MatchString(word) }
 
 // IsShell says whether a program is a shell that takes a script behind -c.
 func IsShell(program string) bool { return slices.Contains(shells, baseName(program)) }

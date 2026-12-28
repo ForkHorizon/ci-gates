@@ -120,6 +120,7 @@ func TestTheEventsOfATestsLane(t *testing.T) {
 		running(map[string]any{"step": "tests", "total": 9.0, "approx": true, "detail": "step 1"}),
 		running(map[string]any{"step": "tests", "current": 2.0, "total": 9.0, "approx": true, "detail": "step 1 · cargo test"}),
 		running(map[string]any{"step": "echo '--- 2/2"}),
+		running(map[string]any{"step": "counting tests", "detail": "step 2"}),
 		running(map[string]any{"step": "tests", "detail": "step 2 · go · 2/≈10 so far"}),
 		running(map[string]any{"step": "tests", "current": 3.0, "total": 10.0, "approx": true, "detail": "step 2 · go"}),
 		{"state": "passed"},

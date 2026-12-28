@@ -24,7 +24,7 @@ type Runner struct {
 	Input    gate.Input        // Activity is set for each gate
 	Scripts  string            // see command.Spec
 	Activity io.Writer         // gets whole lines from many goroutines; nil when nobody listens
-	Timings  *timings.Recorder // gets every check and command
+	Timings  *timings.Recorder // gets every check, command and listing
 	// Totals are the test counts of earlier runs, by Repository, owner/name.
 	Totals     *teststep.Totals
 	Repository string
@@ -126,6 +126,10 @@ func (r Runner) command(ctx context.Context, check Check, at int, plan *teststep
 		Scripts: r.Scripts, Activity: r.Activity, Announced: true,
 	}
 	command.Announce(spec)
+	// Before a heavy command its listing was held too: it builds the same tests.
+	if listed := plan.List(ctx, at, spec); listed.Status != "" {
+		r.Timings.Add(timings.Listing, fmt.Sprintf("%s:%d", id, at+1), listed.Status, listed.Started, listed.Finished)
+	}
 	counter, begun := plan.Begin(at, r.Input.Root)
 	if begun != nil {
 		command.Send(spec, *begun)

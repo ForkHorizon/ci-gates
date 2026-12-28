@@ -20,6 +20,7 @@ const (
 	Request = "request"
 	Check   = "check"
 	Command = "command"
+	Listing = "listing" // of the tests of a command, before it runs
 	run     = "run"
 )
 
