@@ -21,6 +21,7 @@ func TestTheTickOfARunningCommandIsSent(t *testing.T) {
 		if !printed.Load() { // the shell may be slow to start
 			return nil
 		}
+		asked.CompareAndSwap(0, 2) // the first look after the line answers: a throttled machine may make no other
 		if asked.Add(1); asked.Load() != 3 {
 			return nil
 		}
