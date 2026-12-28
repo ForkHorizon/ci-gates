@@ -129,6 +129,9 @@ func TestTheEventsOfATestsLane(t *testing.T) {
 			event["step"] = "echo" + step[strings.LastIndex(step, " "):]
 		}
 	}
+	sent.lines = slices.DeleteFunc(sent.lines, func(line string) bool {
+		return strings.Contains(line, `"current":1,`) // right too: a look that came between the two lines of step 1
+	})
 	if got := sent.of(t, "project-tests"); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v\nwant %v", got, want)
 	}

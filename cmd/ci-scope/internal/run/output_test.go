@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -267,5 +268,21 @@ func TestChecksThatEndAtOnceLoseNoOutput(t *testing.T) {
 	}
 	if len(all.ended) != 16 {
 		t.Errorf("%d checks", len(all.ended))
+	}
+}
+
+func TestTheKeptFileIsNamedByTheStart(t *testing.T) {
+	w, cache := newWorld(t), newCache(t)
+	w.lanes(`echo > "$W/ran"; sleep 0.1`, false)
+	before := time.Now().UnixMilli()
+	w.keeping(pullRequest()...)
+	ran, err := os.Stat(filepath.Join(w.folder, "ran"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files := keptIn(t, cache)
+	name, _ := only(t, files)
+	if at, err := strconv.ParseInt(name[:13], 10, 64); err != nil || at < before || at > ran.ModTime().UnixMilli() {
+		t.Errorf("%s, want between %d and %d", name, before, ran.ModTime().UnixMilli())
 	}
 }
