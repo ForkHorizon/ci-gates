@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
 const (
@@ -32,6 +33,7 @@ type Client struct {
 	base, token string
 	secrets     []string
 	http        *http.Client
+	Timings     *timings.Recorder // gets the reads of FetchRun
 }
 
 // Load makes a client from the environment or the device file.
@@ -89,6 +91,18 @@ func (c *Client) get(ctx context.Context, path string) (map[string]any, error) {
 	}
 	reply, err := c.once(ctx, http.MethodGet, path, nil)
 	return reply, plain(err)
+}
+
+// timed is get for a read of a run: one entry, with its retries.
+func (c *Client) timed(ctx context.Context, name, path string) (map[string]any, error) {
+	started := c.Timings.Now()
+	reply, err := c.get(ctx, path)
+	status := timings.OK
+	if err != nil {
+		status = timings.Error
+	}
+	c.Timings.Add(timings.Request, name, status, started, c.Timings.Now())
+	return reply, err
 }
 
 // once sends one request. Whatever failed after the caller stopped is a stop.

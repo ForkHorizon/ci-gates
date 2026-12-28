@@ -24,6 +24,7 @@ type checkout struct {
 	root       string
 	files      []string // all that git tracks or would add
 	base, head string
+	repository string // owner/name
 }
 
 // look asks git about the checkout, the base at the same time as the files.

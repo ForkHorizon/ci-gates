@@ -20,6 +20,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/schedule"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/timings"
 )
 
 const (
@@ -27,18 +28,24 @@ const (
 	protectedPatterns = "protectedFiles" // in the server config
 )
 
-// run gives the results and the version of the server config they were produced with.
-func (p program) run(ctx context.Context, client *server.Client, opts Options) ([]result.Result, int, error) {
+// report is what a run found.
+type report struct {
+	results       []result.Result
+	configVersion int // of the server config they were produced with
+	repository    string
+}
+
+func (p program) run(ctx context.Context, client *server.Client, opts Options) (report, error) {
 	known, project, err := p.ask(ctx, client, opts)
 	if err != nil {
-		return nil, 0, err
+		return report{}, err
 	}
 	version, err := configVersion(known.Config)
 	if err != nil {
-		return nil, 0, err
+		return report{}, err
 	}
 	results, err := p.check(ctx, opts, known, project)
-	return results, version, err
+	return report{results, version, project.repository}, err
 }
 
 // ask puts the requests to the server and the questions to git at the same time. The server's error is the one
@@ -47,9 +54,9 @@ func (p program) ask(ctx context.Context, client *server.Client, opts Options) (
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var knownErr error
+	var repository string
 	var asking sync.WaitGroup
 	asking.Go(func() {
-		var repository string
 		if repository, knownErr = repositoryOf(ctx, opts); knownErr == nil {
 			known, knownErr = client.FetchRun(ctx, repository, opts.ConfigVersion)
 		}
@@ -64,6 +71,7 @@ func (p program) ask(ctx context.Context, client *server.Client, opts Options) (
 	}
 	project, err = look(ctx, opts)
 	asking.Wait()
+	project.repository = repository
 	if knownErr != nil {
 		err = knownErr
 	}
@@ -102,15 +110,21 @@ func (p program) check(ctx context.Context, opts Options, known server.Run, proj
 	}
 	input.Project = gitfiles.NewProject(ctx, project.root, project.files,
 		gitfiles.Changes{Committed: input.Mode == gate.Committed, Base: project.base, Head: project.head})
-	runner := schedule.Runner{Gates: p.gates, Input: input, Hold: p.hold}
+	runner := schedule.Runner{Gates: p.gates, Input: input, Hold: p.hold, Timings: p.timings}
 	// Before any command starts: the project's tests could put a protected file back while it is read.
+	started := p.timings.Now()
 	protected, err := p.protected(ctx, input)
 	if err != nil {
 		return nil, err
 	}
+	p.timings.Add(timings.Check, protected.ID, protected.Status, started, p.timings.Now())
+	started = p.timings.Now()
 	legacy, err := legacyGates(project.root)
 	if err != nil {
 		return nil, err
+	}
+	for _, item := range legacy {
+		p.timings.Add(timings.Check, item.ID, item.Status, started, p.timings.Now())
 	}
 	fixed := append([]result.Result{protected}, legacy...)
 

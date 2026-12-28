@@ -53,7 +53,7 @@ func (c *Client) FetchRun(ctx context.Context, repository string, version int) (
 }
 
 func (c *Client) config(ctx context.Context, path string) (map[string]any, error) {
-	reply, err := c.get(ctx, path)
+	reply, err := c.timed(ctx, "config", path)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (c *Client) config(ctx context.Context, path string) (map[string]any, error
 }
 
 func (c *Client) baseline(ctx context.Context, path string) (saved, approved []gate.File, err error) {
-	reply, err := c.get(ctx, path)
+	reply, err := c.timed(ctx, "baseline", path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -88,7 +88,7 @@ func (c *Client) baseline(ctx context.Context, path string) (saved, approved []g
 
 // approvedTests is empty when the server cannot say: the edits then still wait for the owner.
 func (c *Client) approvedTests(ctx context.Context, path string) []gate.File {
-	reply, err := c.get(ctx, path)
+	reply, err := c.timed(ctx, "test-approved", path)
 	if err != nil {
 		return nil
 	}
