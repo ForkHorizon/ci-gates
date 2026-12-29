@@ -5,7 +5,6 @@ package protectedfiles
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,8 +36,11 @@ func NormalizeNewlines(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
+// lastPart is the text after the last slash: "" for "package.json/", which is no package.json in Python either.
+func lastPart(name string) string { return name[strings.LastIndexByte(name, '/')+1:] }
+
 func scope(name, content string) string {
-	switch path.Base(name) {
+	switch lastPart(name) {
 	case "Cargo.toml":
 		return tomlScope(content, cargoLintPath)
 	case "pyproject.toml":
@@ -49,10 +51,19 @@ func scope(name, content string) string {
 		return sortedLines(lineSources(content, cargoSource))
 	case "uv.lock":
 		return sortedLines(lineSources(content, uvSource))
-	case "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock":
+	}
+	if isLockFile(name) {
 		return sortedLines(urlSources(content))
 	}
 	return content
+}
+
+func isLockFile(name string) bool {
+	switch lastPart(name) {
+	case "Cargo.lock", "uv.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock":
+		return true
+	}
+	return false
 }
 
 const addressEnd = `[^` + result.Spaces + `"',)}\]]+`
