@@ -1,0 +1,79 @@
+{
+  "tools": [
+    "cargo", "cargo-deny", "swift", "xcodebuild", "xcrun", "periphery", "pnpm", "npm", "npx", "yarn", "node", "bun", "deno",
+    "go", "golangci-lint", "ruff", "gradle", "java", "python3", "pytest", "uv", "uvx", "poetry", "brew", "curl", "wget",
+    "docker", "gh", "ssh"
+  ],
+  "real": [
+    {"tool": "python3", "args": "^{gates}/scripts/", "real": true},
+    {"tool": "go", "args": "^-C {gates} tool ci-scope ", "real": true},
+    {"tool": "python3", "args": "^-c import subprocess,sys; files=subprocess\\.check_output\\(\\['gofmt',", "real": true}
+  ],
+  "rules": [
+    {"tool": "cargo", "args": "\\btest\\b.* --list\\b", "stdout": "tests::a: test\ntests::b: test\ntests::c: test\n\n3 tests, 0 benchmarks\n"},
+    {"tool": "cargo", "args": "\\btest\\b", "stdout": "\nrunning 3 tests\ntest tests::a ... ok\ntest tests::b ... ok\ntest tests::c ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"},
+    {"tool": "python3|uv|uvx|poetry", "args": "ci_scope_unittest_list", "stdout": "3 tests listed\n"},
+    {"tool": "python3|uv|uvx|poetry", "args": "\\bunittest\\b", "stdout": "test_a (tests.test_a.A.test_a) ... ok\ntest_b (tests.test_a.A.test_b) ... ok\ntest_c (tests.test_a.A.test_c) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.001s\n\nOK\n"},
+    {"tool": "pytest", "args": "--collect-only", "stdout": "tests/test_a.py::test_a\ntests/test_a.py::test_b\ntests/test_a.py::test_c\n\n3 tests collected in 0.01s\n"},
+    {"tool": "pytest", "args": "", "stdout": "...                                                                      [100%]\n3 passed in 0.01s\n"},
+    {"tool": "python3|uv|uvx|poetry", "args": "\\bpytest\\b.*--collect-only", "stdout": "tests/test_a.py::test_a\ntests/test_a.py::test_b\ntests/test_a.py::test_c\n\n3 tests collected in 0.01s\n"},
+    {"tool": "python3|uv|uvx|poetry", "args": "\\bpytest\\b", "stdout": "...                                                                      [100%]\n3 passed in 0.01s\n"},
+    {"tool": "npx|npm|pnpm|yarn|bun|node", "args": "\\bvitest(?:\\.mjs)? list\\b", "write": {"path": "--json=(\\S+)", "text": "[{\"name\":\"a\"},{\"name\":\"b\"},{\"name\":\"c\"}]"}},
+    {"tool": "node", "args": "--test\\b", "stdout": "ok 1 - a\nok 2 - b\nok 3 - c\n1..3\n"},
+    {"tool": "npx|npm|pnpm|yarn|bun|node", "args": "\\b(?:vitest|test)\\b", "stdout": " Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Duration  10ms\n"},
+    {"tool": "go", "args": "^test\\b.* -list\\b", "stdout": "TestA\nTestB\nTestC\nok  \texample.test/demo\t0.001s\n"},
+    {"tool": "go", "args": "^test\\b", "stdout": "=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n--- PASS: TestB (0.00s)\n=== RUN   TestC\n--- PASS: TestC (0.00s)\nPASS\nok  \texample.test/demo\t0.001s\n"},
+    {"tool": "swift|xcrun", "args": "\\btest\\b.*--list-tests", "stdout": "Demo.DemoTests/testA\nDemo.DemoTests/testB\nDemo.DemoTests/testC\n"},
+    {"tool": "swift|xcrun", "args": "\\btest\\b", "stdout": "Test Case '-[Demo.DemoTests testA]' passed (0.001 seconds).\nTest Case '-[Demo.DemoTests testB]' passed (0.001 seconds).\nTest Case '-[Demo.DemoTests testC]' passed (0.001 seconds).\n"},
+    {"tool": "swift", "args": "^build\\b", "stdout": "Build complete! (0.10s)\n"},
+    {"tool": "xcodebuild", "args": "-enumerate-tests", "write": {"path": "-test-enumeration-output-path (\\S+)", "text": "{\"values\":[{\"enabledTests\":[{\"identifier\":\"a\"},{\"identifier\":\"b\"},{\"identifier\":\"c\"}]}]}"}},
+    {"tool": "xcodebuild", "args": "^-list -json", "stdout": "{\"project\":{\"schemes\":[\"Demo\"]},\"workspace\":{\"schemes\":[\"Demo\"]}}\n"},
+    {"tool": "xcodebuild", "args": "(?:^| )test(?:-without-building)?(?: |$)", "stdout": "Test Case '-[Demo.DemoTests testA]' passed (0.001 seconds).\nTest Case '-[Demo.DemoTests testB]' passed (0.001 seconds).\nTest Case '-[Demo.DemoTests testC]' passed (0.001 seconds).\n** TEST SUCCEEDED **\n"},
+    {"tool": "xcodebuild", "args": "", "stdout": "** BUILD SUCCEEDED **\n"},
+    {"tool": "gradle|java", "args": "", "stdout": "BUILD SUCCESSFUL in 1s\n1 actionable task: 1 executed\n"},
+    {"tool": "golangci-lint", "args": "", "stdout": "0 issues.\n"},
+    {"tool": "ruff", "args": "^check\\b", "stdout": "All checks passed!\n"},
+    {"tool": "brew|curl|wget|docker|gh|ssh", "args": "", "stdout": "", "exit": 1}
+  ],
+  "injections": {
+    "tests-fail": [
+      {"tool": "cargo", "args": "\\btest\\b", "not": "--list\\b", "exit": 101, "stdout": "\nrunning 3 tests\ntest tests::a ... ok\ntest tests::b ... FAILED\ntest tests::c ... ignored\n\nfailures:\n\n---- tests::b stdout ----\nthread 'tests::b' panicked at src/lib.rs:12:9:\nassertion `left == right` failed\n  left: 1\n right: 2\n\nfailures:\n    tests::b\n\ntest result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"},
+      {"tool": "python3|pytest|uv|uvx|poetry", "args": "\\bunittest\\b", "exit": 1, "stdout": "test_a (tests.test_a.A.test_a) ... ok\ntest_b (tests.test_a.A.test_b) ... FAIL\n\n======================================================================\nFAIL: test_b (tests.test_a.A.test_b)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"tests/test_a.py\", line 9, in test_b\n    self.assertEqual(1, 2)\nAssertionError: 1 != 2\n\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nFAILED (failures=1)\n"},
+      {"tool": "pytest", "args": "", "not": "--collect-only", "exit": 1, "stdout": "FAILED tests/test_a.py::test_b - assert 1 == 2\n1 failed, 2 passed in 0.02s\n"},
+      {"tool": "python3|uv|uvx|poetry", "args": "\\bpytest\\b", "not": "--collect-only", "exit": 1, "stdout": "FAILED tests/test_a.py::test_b - assert 1 == 2\n1 failed, 2 passed in 0.02s\n"},
+      {"tool": "npx|npm|pnpm|yarn|bun|node", "args": "\\b(?:vitest|test)\\b", "not": "\\blist\\b", "exit": 1, "stdout": " FAIL  src/a.test.ts > adds\nAssertionError: expected 1 to be 2\n ❯ src/a.test.ts:4:13\n\n Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n"},
+      {"tool": "go", "args": "^test\\b", "not": " -list\\b", "exit": 1, "stdout": "=== RUN   TestA\n    a_test.go:7: got 1, want 2\n--- FAIL: TestA (0.00s)\nFAIL\nFAIL\texample.test/demo\t0.001s\nFAIL\n"},
+      {"tool": "swift|xcrun", "args": "\\btest\\b", "not": "--list-tests", "exit": 65, "stdout": "/project/Tests/DemoTests.swift:9: error: -[Demo.DemoTests testB] : XCTAssertEqual failed: (\"1\") is not equal to (\"2\")\nTest Case '-[Demo.DemoTests testB]' failed (0.001 seconds).\n"},
+      {"tool": "xcodebuild", "args": "(?:^| )test(?:-without-building)?(?: |$)", "not": "-enumerate-tests", "exit": 65, "stdout": "/project/Tests/DemoTests.swift:9: error: -[Demo.DemoTests testB] : XCTAssertEqual failed: (\"1\") is not equal to (\"2\")\nTest Case '-[Demo.DemoTests testB]' failed (0.001 seconds).\n"},
+      {"tool": "gradle|java", "args": "", "exit": 1, "stdout": "> Task :test FAILED\nFooTest > adds FAILED\n    java.lang.AssertionError at FooTest.java:9\nBUILD FAILED in 1s\n"}
+    ],
+    "tests-hang": [
+      {"tool": "cargo", "args": "\\btest\\b", "not": "--list\\b", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "python3|uv|uvx|poetry", "args": "\\b(?:unittest|pytest)\\b", "not": "--collect-only", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "pytest", "args": "", "not": "--collect-only", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "npx|npm|pnpm|yarn|bun|node", "args": "\\b(?:vitest|test)\\b", "not": "\\blist\\b", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "go", "args": "^test\\b", "not": " -list\\b", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "swift|xcrun", "args": "\\btest\\b", "not": "--list-tests", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "xcodebuild", "args": "(?:^| )test(?:-without-building)?(?: |$)", "not": "-enumerate-tests", "stdout": "started\n", "hangSeconds": 7200},
+      {"tool": "gradle|java", "args": "", "stdout": "started\n", "hangSeconds": 7200}
+    ],
+    "tests-flood": [
+      {"tool": "cargo", "args": "\\btest\\b", "not": "--list\\b", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "python3|uv|uvx|poetry", "args": "\\b(?:unittest|pytest)\\b", "not": "--collect-only", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "pytest", "args": "", "not": "--collect-only", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "npx|npm|pnpm|yarn|bun|node", "args": "\\b(?:vitest|test)\\b", "not": "\\blist\\b", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "go", "args": "^test\\b", "not": " -list\\b", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "swift|xcrun", "args": "\\btest\\b", "not": "--list-tests", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "xcodebuild", "args": "(?:^| )test(?:-without-building)?(?: |$)", "not": "-enumerate-tests", "floodMiB": 70, "hangSeconds": 60},
+      {"tool": "gradle|java", "args": "", "floodMiB": 70, "hangSeconds": 60}
+    ],
+    "linters-fail": [
+      {"tool": "ruff", "args": "^check\\b", "exit": 1, "stdout": "src/a.py:3:5: F841 Local variable `x` is assigned to but never used\nFound 1 error.\n"},
+      {"tool": "cargo", "args": "^clippy\\b", "exit": 101, "stdout": "error: unused variable: `x`\n --> src/lib.rs:3:9\n  |\n3 |     let x = 1;\n  |         ^\n\nerror: could not compile `demo` (lib) due to 1 previous error\n"},
+      {"tool": "node", "args": "/tsc --noEmit$", "exit": 2, "stdout": "src/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.\n"},
+      {"tool": "go", "args": "^vet\\b", "exit": 1, "stdout": "# example.test/demo\n./a.go:3:5: undefined: x\n"},
+      {"tool": "swift", "args": "^build\\b", "exit": 1, "stdout": "/project/Sources/Demo.swift:3:5: error: cannot find 'x' in scope\n"},
+      {"tool": "xcodebuild", "args": "\\bbuild$", "exit": 65, "stdout": "/project/Sources/Demo.swift:3:5: error: cannot find 'x' in scope\n** BUILD FAILED **\n"}
+    ]
+  }
+}
