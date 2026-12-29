@@ -253,6 +253,32 @@ and adds a row here: package, what it owns, the task number, and any other inter
 Go code uses the standard library only. A module dependency needs a named owner decision, and only the package that
 decision names may import it.
 
+## Comparing the Python and the Go run path
+
+`cmd/ci-scope-compare` runs both on the same commits and lists every difference. It stays until the last Python is gone.
+
+- `record --repository OWNER/NAME --out DIR` saves the server's config, baseline and approved test edits (reads only).
+- `run --old-gates DIR --new-bin PATH --history DIR --clones DIR --fixtures DIR --out DIR` compares the last commit of
+  every pull request in four modes: `hook-commit` (a real `git commit` starts it, the change is staged on its base),
+  `hook-push` (a real `git push` in a linked worktree does), `manual-push` and `pull_request`. It never clones or fetches: prepare `<clones>/<name>` with every pull request head yourself.
+  `--inject` adds a fault (`tests-fail`, `tests-hang`, `tests-flood`, `linters-fail`) or an approval
+  (`protected-file-approved`, `test-edit-approved`). A run that never reaches the fault is listed and not counted.
+
+Both sides get the same paths, environment, fake server and stand-ins for the heavy tools (`testdata/stubs.json`).
+`python3` is real for the gates only: the tests of the project are not run. Every start of a stand-in or a gate is
+compared, with its arguments, folder and what CI Scope and git set in its environment. Timings, random names of temporary folders
+and the counts a run happens to see before the last one are not compared. `explained.json` lists the intended
+differences: an entry counts only with the owner's date in `approvedByOwner`. Loading the list refuses only grossly broad
+patterns and cannot prove that an entry is narrow: the owner reads the pattern of each entry before dating it. Exit code: 0 without unexplained
+differences and errors, 1 with some, 2 when nothing was compared or the tool was stopped. The result is in `summary.md`
+and `differences.jsonl`, which has the command that repeats each one and is written after every comparison. Commits that
+could not be compared stand on top of the summary; they do not change the exit code. One of them is a pull request for
+which no base gives as many changed files as GitHub counts.
+
+Each side starts from the same new folder. What it leaves running is killed when it certainly is its own; another process
+in that folder is named as an error and left alone. Its small repository only borrows the objects of the clone: no
+content, ref or config of the clone changes, but the time of an object file may. Its `origin/main` is the base of the pull request: local runs look for the change there, also after a merge.
+
 ## Test steps and the live test count
 
 A project's tests lane on the CI Scope website is a list of steps `{name, runner, command}`, run in order, each in
