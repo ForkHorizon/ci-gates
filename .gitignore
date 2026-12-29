@@ -18,3 +18,6 @@ graphify-out/
 .DS_Store
 /cmd/ci-scope/ci-scope
 *.test
+
+# The marker of a running ci-scope-mutate.
+.ci-scope-mutate-run*

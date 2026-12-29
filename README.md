@@ -302,6 +302,23 @@ counted nothing), a red run only raises it. The agent shows `tests 120/458 · co
 `≈458`) when part of the total is remembered, and a compiler bar as `build 220/222`. Keep installs in their own
 `other` step before the test steps.
 
+## Go mutation share
+
+`go build -o /tmp/ci-scope-mutate ./cmd/ci-scope-mutate && /tmp/ci-scope-mutate --pkg <folder> --out OUT.jsonl [--count 120]
+[--seed 7]` breaks a Go package in one place at a time (a comparison flipped, an `if`/`for` condition negated, `true` and
+`false` swapped, a returned value replaced by the zero value of its type), runs the tests of the package and of the folders
+under it, puts the file back and reports the share the tests caught. The same seed and count give the same places. A check
+ported from Python with unchanged behaviour may replace it only when its Go share is at least the Python share in
+`cmd/ci-scope-mutate/testdata/python-baselines.json`. Read every survivor (`"killed_by":0`) first: some mutants behave exactly
+like the original, and those are not counted against the port once the owner has seen the list. A condition that is one
+comparison counts twice (flipped and negated), in Go as in Python; Python's `is None` counts once.
+
+One run at a time per checkout, and do not touch the package during it: any change to the mutated file, a `git checkout`
+too, ends the run. `OUT.jsonl` must be a new file. The original of the changed file is kept in `~/.cache/ci-scope/mutate/`, and
+`.ci-scope-mutate-run` in the module's folder says so; after a run that was killed outright, the next one refuses to start and
+prints the command that puts the original back. At its end a run stops every process its tests left, except one that was started
+with an emptied environment, in a process group of its own, and whose parent has already ended: nothing ties that to the run.
+
 ## Versioning
 
 The agent pins a full commit SHA of this repository, so a push here does not

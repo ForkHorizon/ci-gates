@@ -1,0 +1,80 @@
+{
+  "about": "Share of deliberate breakages the tests of the Python checks caught before the port, measured on 2026-12-28 with AI_Analyze/cicd/mutate.py in a clean clone. Every module has fewer than 120 sites, so all of them were changed; valid is without the ones Python could not parse. A check ported with unchanged behaviour replaces the Python one only when its Go share is not lower.",
+  "baselines": [
+    {
+      "check": "test-protection",
+      "module": "test_protection",
+      "commit": "4304aa6cf5c823d149ab72336b94379b859288a3",
+      "command": "MUTATE_ONLY=test_protection PYTIME_ONLY='tests/protection' python3 mutate.py OUT.jsonl 120 7",
+      "sites": 87,
+      "caught": 75,
+      "valid": 87,
+      "share": 86.2
+    },
+    {
+      "check": "test-protection",
+      "module": "edit_protection",
+      "commit": "4304aa6cf5c823d149ab72336b94379b859288a3",
+      "command": "MUTATE_ONLY=edit_protection PYTIME_ONLY='tests/protection' python3 mutate.py OUT.jsonl 120 7",
+      "sites": 51,
+      "caught": 40,
+      "valid": 51,
+      "share": 78.4
+    },
+    {
+      "check": "protected-files",
+      "module": "protected_files",
+      "commit": "4d0c3f65dd694fae1a54ab1c514ad4049f4ee2a3",
+      "command": "MUTATE_ONLY=protected_files PYTIME_ONLY='tests/policy' python3 mutate.py OUT.jsonl 120 7",
+      "sites": 62,
+      "caught": 50,
+      "valid": 62,
+      "share": 80.6
+    },
+    {
+      "check": "verdict",
+      "module": "ci_scope_results",
+      "commit": "4d0c3f65dd694fae1a54ab1c514ad4049f4ee2a3",
+      "command": "MUTATE_ONLY=ci_scope_results PYTIME_ONLY='tests/runner' python3 mutate.py OUT.jsonl 120 7",
+      "sites": 25,
+      "caught": 22,
+      "valid": 23,
+      "share": 95.7
+    },
+    {
+      "check": "verdict",
+      "module": "failure_digest",
+      "commit": "4d0c3f65dd694fae1a54ab1c514ad4049f4ee2a3",
+      "command": "MUTATE_ONLY=failure_digest PYTIME_ONLY='tests/runner' python3 mutate.py OUT.jsonl 120 7",
+      "sites": 52,
+      "caught": 33,
+      "valid": 51,
+      "share": 64.7
+    }
+  ],
+  "withTestsOfProgress": {
+    "about": "The digest's own Python tests are in tests/progress, which tests/runner leaves out. The Go package result has the ported copies of both, so these two are the fairer comparison for it.",
+    "baselines": [
+      {
+        "check": "verdict",
+        "module": "ci_scope_results",
+        "commit": "4d0c3f65dd694fae1a54ab1c514ad4049f4ee2a3",
+        "command": "MUTATE_ONLY=ci_scope_results PYTIME_ONLY='tests/(runner|progress)' python3 mutate.py OUT.jsonl 120 7",
+        "sites": 25,
+        "caught": 22,
+        "valid": 23,
+        "share": 95.7
+      },
+      {
+        "check": "verdict",
+        "module": "failure_digest",
+        "commit": "4d0c3f65dd694fae1a54ab1c514ad4049f4ee2a3",
+        "command": "MUTATE_ONLY=failure_digest PYTIME_ONLY='tests/(runner|progress)' python3 mutate.py OUT.jsonl 120 7",
+        "sites": 52,
+        "caught": 46,
+        "valid": 51,
+        "share": 90.2
+      }
+    ]
+  }
+}
