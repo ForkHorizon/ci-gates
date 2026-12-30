@@ -131,17 +131,18 @@ func TestHelpIsPythons(t *testing.T) {
 	}
 }
 
-func TestAValidCommandLineIsNotRunYet(t *testing.T) {
+func TestAPullRequestNeedsItsCommitsAndTheProtectionGates(t *testing.T) {
 	t.Parallel()
-	const incomplete = "the Go run path is not complete yet: protected-files, test-protection"
+	for _, id := range []string{"protected-files", "test-protection"} {
+		if !gates.Has(id) {
+			t.Errorf("%s is not registered", id)
+		}
+	}
 	const revisions = "--event pull_request needs --base and --head"
 	for args, want := range map[string]string{
-		"":                                       incomplete,
-		"--hook --tier commit":                   incomplete,
-		"--event pull_request":                   revisions,
-		"--event pull_request --base a --hook":   revisions,
-		"--event pull_request --head a --base=":  revisions,
-		"--event pull_request --base a --head b": incomplete,
+		"--event pull_request":                  revisions,
+		"--event pull_request --base a --hook":  revisions,
+		"--event pull_request --head a --base=": revisions,
 	} {
 		if code, stdout, stderr := check(strings.Fields(args)...); code != 2 || stdout != "CI Scope: FAILED — "+want+"\n" || stderr != "" {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)

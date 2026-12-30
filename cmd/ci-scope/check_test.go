@@ -16,7 +16,7 @@ func TestCheckIsDispatchedWithItsArguments(t *testing.T) {
 		out, errOut string
 	}{
 		{[]string{"check", "--tier", "nope"}, 2, "", "ci-scope check: error: argument --tier: invalid choice: 'nope'"},
-		{[]string{"check"}, 2, "CI Scope: FAILED — the Go run path is not complete yet: protected-files, test-protection\n", ""},
+		{[]string{"check", "--event", "pull_request"}, 2, "CI Scope: FAILED — --event pull_request needs --base and --head\n", ""},
 		{[]string{"--help"}, 0, "usage: ci-scope {check|status|wait|rerun|cancel|doctor|hook} [flags]\n", ""},
 		{nil, 2, "CI Scope: ERROR — usage: ci-scope {check|status|wait|rerun|cancel|doctor} [flags]\n", ""},
 	} {

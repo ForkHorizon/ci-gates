@@ -127,15 +127,6 @@ func (p program) refuse(opts Options) error {
 	if opts.Event == gate.PullRequest && (opts.Base == "" || opts.Head == "") {
 		return errors.New("--event pull_request needs --base and --head")
 	}
-	var missing []string
-	for _, id := range []string{protectedFiles, "test-protection"} { // until tasks 260 and 261
-		if !p.gates.Has(id) {
-			missing = append(missing, id)
-		}
-	}
-	if missing != nil {
-		return errors.New("the Go run path is not complete yet: " + strings.Join(missing, ", "))
-	}
 	return nil
 }
 
