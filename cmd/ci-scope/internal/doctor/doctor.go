@@ -60,6 +60,10 @@ func Doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, s
 	}
 	seen := core.IntValue(reply["agentSeenAt"])
 	installed, state, endpoint := launchAgentCall("print", 2*time.Second)
+	report := DoctorReport{Target: t, opts: opts, reply: reply, Secrets: secrets, ctx: api.Ctx}
+	if pause, paused := core.AgentPause(reply); paused {
+		return ReportDoctor(out, pausedReport(report, pause, agentHealth{seen: seen, now: now, state: state}))
+	}
 	detail := "agentSeenAt: no contact reported"
 	if seen > 0 {
 		detail = "agentSeenAt: " + core.Age(now-seen) + " ago"
@@ -69,6 +73,9 @@ func Doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, s
 	if opts.RestartAgent {
 		message, blocked := restartDecision(api, agentHealth{seen: seen, now: now, dated: hasDate, installed: installed, endpoint: endpoint})
 		detail += "; " + message
+		if strings.HasPrefix(message, pausedRefusal) { // paused since the first read
+			return ReportDoctor(out, pausedVerdict(report, detail, state))
+		}
 		restartBlocked = blocked
 	}
 	stateName := "PASSED"
@@ -77,7 +84,8 @@ func Doctor(api core.Server, t *core.Target, opts core.Options, out io.Writer, s
 	} else if (seen == 0 || now-seen > 120000) && !opts.RestartAgent {
 		stateName = "AGENT-OFFLINE"
 	}
-	return ReportDoctor(out, DoctorReport{Target: t, opts: opts, reply: reply, Verdict: core.Verdict{State: stateName, Detail: detail, Reason: "doctor"}, Secrets: secrets, ctx: api.Ctx})
+	report.Verdict = core.Verdict{State: stateName, Detail: detail, Reason: "doctor"}
+	return ReportDoctor(out, report)
 }
 
 func doctorUnavailable(out io.Writer, report DoctorReport, problem string) int {
@@ -93,6 +101,7 @@ type DoctorReport struct {
 	Verdict core.Verdict
 	Secrets []string
 	ctx     context.Context // ends the search for leftovers when the caller stops waiting
+	next    string          // replaces the usual next: line
 }
 
 func ReportDoctor(out io.Writer, report DoctorReport) int {
@@ -107,6 +116,9 @@ func ReportDoctor(out io.Writer, report DoctorReport) int {
 	if strings.Contains(detail, "restart requested") {
 		next = "run " + command + " again to check agent contact"
 	}
+	if report.next != "" {
+		next = report.next
+	}
 	leftoverLines, leftovers := leftoverReport(report.ctx, secrets)
 	if len(leftovers) > 0 {
 		// The owner decides: an agent that reads this line must not take it as an order to kill.
@@ -114,7 +126,7 @@ func ReportDoctor(out io.Writer, report DoctorReport) int {
 	}
 	if opts.JSON {
 		payload := map[string]any{"state": v.State, "exitCode": core.ExitCodes[v.State], "detail": v.Detail, "job": nil,
-			"sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "stallMs": reply["stallMs"],
+			"sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "agentPause": reply["agentPause"], "stallMs": reply["stallMs"],
 			"ownerRequests": []any{}, "log": log, "leftoverProcesses": leftovers, "next": next}
 		clean := core.ScrubValue(payload, secrets, "").(map[string]any)
 		clean["next"] = core.ScrubInstruction(next, secrets)
@@ -200,7 +212,7 @@ func ErrorLog(secrets []string) []string {
 type agentHealth struct {
 	seen, now        int64
 	dated, installed bool
-	endpoint         string
+	endpoint, state  string
 }
 
 func restartDecision(api core.Server, health agentHealth) (string, bool) {
@@ -236,6 +248,9 @@ func confirmAbsent(api core.Server) string {
 		reply, err := api.Fetch(jobsPath, 5*time.Second)
 		if err != nil || core.BoolValue(reply["unavailable"]) || validHealth(reply) != "" {
 			return "the CI Scope server could not confirm agent contact"
+		}
+		if pause, paused := core.AgentPause(reply); paused {
+			return pausedRefusal + " (" + pause.Text + ")"
 		}
 		if reply["agentSeenAt"] != nil {
 			return "the agent contacted the server during the 45s grace period"

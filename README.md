@@ -161,6 +161,12 @@ asked to stop, or already in the requested state.
 A restart requires an installed LaunchAgent and a heartbeat older than 120 seconds or 45 seconds of
 confirmed absent contact. Continuing server errors prevent a restart.
 
+When the Mac paused CI Scope on purpose (the lid is closed, the battery is low, it is too hot, it went to sleep), the
+server reports it in `agentPause`. A queued check is then `QUEUED — waiting for the Mac: <reason> since <age>`, never
+`AGENT-OFFLINE`; `doctor` reports `PASSED` while launchd shows the agent running (else `AGENT-OFFLINE`: the pause may be
+stale), and neither `wait` nor `doctor --restart-agent` restarts the agent. `--json`
+carries `agentPause` (`null` when there is none or the server is too old to send it).
+
 It also reports leftover processes: those of the current user that launchd adopted (parent pid 1), that used more than
 10 minutes of CPU time, and whose working folder or command line is inside `~/.cache/ci-scope-worktrees`, the agent's
 `gate-workspaces`, its `/tmp/ci-scope-job-*` folders or a Go test folder in a temp folder. Each line has the pid, age,

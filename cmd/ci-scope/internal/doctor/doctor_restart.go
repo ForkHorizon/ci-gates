@@ -145,8 +145,11 @@ func snapshotLock(lock *os.File) func() {
 	}
 }
 
-// aliveAtServerTime judges the last contact by the server's own clock; a missing or bad Date refuses.
+// aliveAtServerTime judges the last contact by the server's own clock; a missing or bad Date refuses. A paused agent is alive.
 func aliveAtServerTime(reply map[string]any) string {
+	if pause, paused := core.AgentPause(reply); paused {
+		return pausedRefusal + " (" + pause.Text + ")"
+	}
 	date, _ := reply["_date"].(string)
 	parsed, err := http.ParseTime(date)
 	if err != nil {
