@@ -19,8 +19,12 @@ func Found(id string, findings []string, err error) result.Result {
 	case len(findings) == 0:
 		return result.CheckResult(id, 0, "", result.TestCount{}, "")
 	}
-	output := strings.ToValidUTF8(strings.Join(findings, "\n")+"\n", "\ufffd")
-	return result.CheckResult(id, 1, result.Tail(output, result.MaxOutput), result.TestCount{}, id)
+	return result.CheckResult(id, 1, Output(findings), result.TestCount{}, id)
+}
+
+// Output is what is kept of the output of a command that printed these lines.
+func Output(findings []string) string {
+	return result.Tail(strings.ToValidUTF8(strings.Join(findings, "\n")+"\n", "\ufffd"), result.MaxOutput)
 }
 
 // Each gives the files one by one and reports about 20 times on the way how many are done.

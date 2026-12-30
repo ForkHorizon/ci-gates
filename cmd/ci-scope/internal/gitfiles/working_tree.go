@@ -11,17 +11,12 @@ import (
 )
 
 // WorkingTree is what `git commit -a` would commit now, so a file has the content it will have in the commit: after
-// Git LFS and line endings. Git writes it to a temporary folder; the project's index and objects stay as they are.
-// The caller calls remove when done with the tree.
-func WorkingTree(ctx context.Context, root string) (tree Tree, remove func(), err error) {
-	folder, err := os.MkdirTemp("", "ci-scope-tree-")
-	if err != nil {
-		return Tree{}, func() {}, err
-	}
-	remove = func() { _ = os.RemoveAll(folder) } // allow-no-ignored-error: a leftover in the temporary folder harms nothing
+// Git LFS and line endings. Git writes it to the folder, an empty one that must stay as long as the tree is read; the
+// project's index and objects stay as they are.
+func WorkingTree(ctx context.Context, root, folder string) (tree Tree, err error) {
 	paths, err := Git(ctx, root, "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path", "objects")
 	if err != nil {
-		return Tree{}, remove, err
+		return Tree{}, err
 	}
 	index, objects, _ := strings.Cut(strings.TrimSuffix(paths, "\n"), "\n")
 	tree.env = []string{
@@ -30,22 +25,22 @@ func WorkingTree(ctx context.Context, root string) (tree Tree, remove func(), er
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES=" + `"` + escape.Replace(objects) + `"`, // quoted, a ":" does not end the path
 	}
 	if err = copyIndex(index, filepath.Join(folder, "index")); err != nil {
-		return Tree{}, remove, err
+		return Tree{}, err
 	}
 	add := []string{"-c", "core.safecrlf=false", "add", "--sparse"}
 	if _, err = run(ctx, root, tree.env, "", append(add, "--update")...); err != nil {
-		return Tree{}, remove, err
+		return Tree{}, err
 	}
 	moved, err := movedSubmodules(ctx, root)
 	if err == nil && len(moved) > 0 {
 		_, err = run(ctx, root, tree.env, "", append(append(add, "--force", "--"), moved...)...)
 	}
 	if err != nil {
-		return Tree{}, remove, err
+		return Tree{}, err
 	}
 	id, err := run(ctx, root, tree.env, "", "write-tree")
 	tree.id = strings.TrimSpace(id)
-	return tree, remove, err
+	return tree, err
 }
 
 // movedSubmodules are the checked out submodules on another commit. `git add --update` leaves out those that the

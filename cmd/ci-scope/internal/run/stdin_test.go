@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
 )
 
@@ -130,7 +131,7 @@ func stopped(folder string) {
 	command.StopOnSignal()
 	os.Exit(program{
 		stdin: strings.NewReader(""), stdout: os.Stdout, stderr: os.Stderr, hold: hold.Wait, copy: folder + "/gates",
-		gates: append(gates, passing("protected-files"), passing("test-protection")),
+		gates: append(gate.Registry{passing("protected-files"), passing("test-protection")}, gates...),
 	}.main(context.Background(), []string{"--root", folder + "/project"}))
 }
 

@@ -1,7 +1,11 @@
 // What a gate is told about the run.
 package gate
 
-import "github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
+import (
+	"context"
+
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
+)
 
 // What a run looks at, and what started it.
 const (
@@ -39,4 +43,7 @@ type Input struct {
 	MinLines int      // the shortest copy that is reported
 
 	Activity func(event map[string]any) // sends one "@@activity" event
+	// OpenRequest asks the owner to approve edits to existing tests and returns the number of the request. Only a Local
+	// run may ask.
+	OpenRequest func(ctx context.Context, edits []TestEdit, reason string) (int64, error)
 }

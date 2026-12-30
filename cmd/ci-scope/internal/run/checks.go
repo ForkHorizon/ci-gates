@@ -46,7 +46,11 @@ func (p program) run(ctx context.Context, client *server.Client, opts Options) (
 		return report{}, err
 	}
 	ended := &outputs{}
-	results, err := p.check(ctx, opts, known, project, ended)
+	input := inputOf(ctx, opts, known, project)
+	input.OpenRequest = func(ctx context.Context, edits []gate.TestEdit, reason string) (int64, error) {
+		return client.OpenTestRequest(ctx, project.repository, edits, reason)
+	}
+	results, err := p.check(ctx, opts, input, project, ended)
 	return report{results, version, project.repository, ended}, err
 }
 
@@ -100,8 +104,8 @@ func configVersion(config map[string]any) (int, error) {
 	return version, nil
 }
 
-// check runs the fixed items, then every check of the tier, whose commands it adds to ended.
-func (p program) check(ctx context.Context, opts Options, known server.Run, project checkout, ended *outputs) ([]result.Result, error) {
+// inputOf is what every gate of the run is told.
+func inputOf(ctx context.Context, opts Options, known server.Run, project checkout) gate.Input {
 	input := gate.Input{
 		Root: project.root, Files: project.files,
 		Base: project.base, Head: project.head, Mode: gate.Worktree, Event: opts.Event, Hook: opts.Hook,
@@ -112,6 +116,11 @@ func (p program) check(ctx context.Context, opts Options, known server.Run, proj
 	}
 	input.Project = gitfiles.NewProject(ctx, project.root, project.files,
 		gitfiles.Changes{Committed: input.Mode == gate.Committed, Base: project.base, Head: project.head})
+	return input
+}
+
+// check runs the fixed items, then every check of the tier, whose commands it adds to ended.
+func (p program) check(ctx context.Context, opts Options, input gate.Input, project checkout, ended *outputs) ([]result.Result, error) {
 	runner := schedule.Runner{
 		Gates: p.gates, Input: input, Hold: p.hold, Timings: p.timings,
 		Totals: p.totals, Repository: project.repository, Ended: ended.add,
@@ -138,7 +147,7 @@ func (p program) check(ctx context.Context, opts Options, known server.Run, proj
 		return nil, err
 	}
 	defer remove()
-	checks, err := p.prepare(ctx, opts, known.Config, project, folder)
+	checks, err := p.prepare(ctx, opts, input.Config, project, folder)
 	if err != nil {
 		return nil, err
 	}

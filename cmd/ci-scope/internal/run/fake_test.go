@@ -49,7 +49,7 @@ func TestMain(m *testing.M) {
 		stopped(folder)
 	}
 	if folder := os.Getenv(mainHelper); folder != "" {
-		gates = append(gates, passing("protected-files"), passing("test-protection"))
+		gates = append(gate.Registry{passing("protected-files"), passing("test-protection")}, gates...)
 		os.Exit(Main([]string{"--root", folder + "/project"}, os.Stdin, os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
@@ -108,6 +108,7 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(api.Close)
 	t.Setenv("W", folder)
 	t.Setenv("PATH", w.bin+":"+os.Getenv("PATH"))
+	t.Setenv("HOME", t.TempDir()) // the settings also read the device file, which is the owner's
 	t.Setenv("CI_SCOPE_URL", strings.Replace(api.URL, "127.0.0.1", "localhost", 1))
 	t.Setenv("CI_SCOPE_CONFIG_TOKEN", "read-token")
 	return w

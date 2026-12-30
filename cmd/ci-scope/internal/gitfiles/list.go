@@ -19,7 +19,7 @@ import (
 // List is every file git tracks or would add, NUL-separated. A failure is an error, never an empty list: with an empty
 // list every gate would pass.
 func List(ctx context.Context, root string) (string, error) {
-	listed, err := Git(ctx, root, "ls-files", "-co", "--exclude-standard", "-z")
+	listed, err := inherited(ctx, root, "ls-files", "-co", "--exclude-standard", "-z")
 	var silent silentError
 	if errors.As(err, &silent) {
 		err = fmt.Errorf("git ls-files exited with %d", silent.code())

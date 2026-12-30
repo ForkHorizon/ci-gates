@@ -144,28 +144,15 @@ func (c *Client) RequestStatus(ctx context.Context, repository, head string) ([]
 	return requests, nil
 }
 
-// TestEdit is one file of a request to the owner; a nil fingerprint means the file is not there.
-type TestEdit struct {
-	Path        string  `json:"path"`
-	Kind        string  `json:"kind"` // modified, added or deleted
-	Fingerprint *string `json:"fingerprint"`
-	Previous    *string `json:"previous"`
-}
+// TestEdit is one file of a request to the owner.
+type TestEdit = gate.TestEdit
 
 // OpenTestRequest asks the owner to approve edits to existing tests and returns the request's number. It is sent
 // once: a repeated POST could open a second request.
 func (c *Client) OpenTestRequest(ctx context.Context, repository string, items []TestEdit, reason string) (int64, error) {
-	body, err := json.Marshal(struct {
-		Repository string     `json:"repository"`
-		Items      []TestEdit `json:"items"`
-		Reason     string     `json:"reason"`
-	}{repository, items, reason})
-	if err != nil {
-		return 0, &Error{Message: err.Error()}
-	}
 	path := api + "/changes/test-request"
 	c.http.CloseIdleConnections() // the checks ran since the last request: a dead connection would lose this one try
-	reply, failure := c.once(ctx, http.MethodPost, path, body)
+	reply, failure := c.once(ctx, http.MethodPost, path, []byte(testRequest(repository, items, reason)))
 	if failure != nil {
 		return 0, failure
 	}

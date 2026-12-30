@@ -36,13 +36,9 @@ func (q question) git(args ...string) (string, error) {
 	if q.wrong != nil {
 		return "", q.wrong
 	}
-	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		return FromHook(name)
-	})
 	ctx, cancel := context.WithTimeout(q.ctx, q.limit)
 	defer cancel()
-	output, err := plain(ctx, q.root, env, "", args...)
+	output, err := plain(ctx, q.root, withoutHook(), "", args...)
 	if ctx.Err() != nil && q.ctx.Err() == nil {
 		return "", fmt.Errorf("git %s did not end in %s", args[0], q.limit)
 	}

@@ -67,8 +67,8 @@ var anyScript = map[string]string{`\w`: result.Word, `\d`: `\p{Nd}`, `\s`: resul
 var classStart = regexp.MustCompile(`^\[\^?\]?`)
 
 // compilePython compiles a pattern written for Python's re, where RE2 reads the same text differently: {,3} is {0,3},
-// a "]" that opens a class is a character of it, and \w is a letter or a digit of any script. What cannot be said in
-// RE2, such as a look-ahead, is an error.
+// a "]" that opens a class is a character of it, $ also matches before a last line break, and \w is a letter or a digit
+// of any script. What cannot be said in RE2, such as a look-ahead, is an error.
 // ponytail: \b still knows ASCII letters only; a project that needs more writes the characters out.
 func compilePython(pattern string) (*regexp.Regexp, error) {
 	var out strings.Builder
@@ -87,6 +87,8 @@ func compilePython(pattern string) (*regexp.Regexp, error) {
 			taken, written = pair, "[^"+negated+"]"
 		case pair[0] == '\\':
 			taken, written = pair, pair
+		case pair[0] == '$' && !inClass:
+			written = end
 		case pair == "{," && !inClass:
 			taken, written = pair, "{0,"
 		case pair[0] == '[' && inClass:
