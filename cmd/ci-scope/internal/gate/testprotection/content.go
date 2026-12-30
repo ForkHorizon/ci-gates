@@ -118,11 +118,14 @@ func (s Scan) differs(ctx context.Context, file change, read func(content string
 	return !reflect.DeepEqual(read(before), read(after)), nil
 }
 
+// unread is the text of a file that could not be read; it is never equal to anything read from one.
+type unread string
+
 // packageTestScript is the whole text when it is no JSON this reader takes: what it runs is then unknown.
 func packageTestScript(content string) any {
 	parsed, err := protectedfiles.DecodeJSON(content)
 	if err != nil || protectedfiles.HalfSurrogate(content) {
-		return content
+		return unread(content)
 	}
 	document, _ := parsed.(map[string]any)
 	scripts, _ := document["scripts"].(map[string]any)

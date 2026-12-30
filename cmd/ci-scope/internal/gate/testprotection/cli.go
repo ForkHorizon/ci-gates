@@ -67,7 +67,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	for _, found := range findings {
-		_, _ = fmt.Fprintf(stdout, "%s  %s  %s  %s\n", found.Path, found.Severity, found.Rule, found.Message)
+		_, _ = fmt.Fprintln(stdout, found.line())
 	}
 	if len(requests) > 0 && opts.requestOut == "" {
 		_, _ = fmt.Fprintln(stdout, askHint)

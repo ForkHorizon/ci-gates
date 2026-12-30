@@ -27,10 +27,10 @@ var (
 
 // skipFindings reports skip markers added to test files, and early exits added to the body of a test in a file that
 // was already there.
-func (s Scan) skipFindings(ctx context.Context, modified map[string]bool) ([]Finding, error) {
-	added, err := gitfiles.AddedLines(ctx, s.Root, s.Changes, s.Config.IsTest)
-	if err != nil {
-		return nil, err
+func (s Scan) skipFindings(ctx context.Context, added []gitfiles.Added, changed []change) ([]Finding, error) {
+	modified := map[string]bool{}
+	for _, file := range changed {
+		modified[file.new] = modified[file.new] || file.status == "M"
 	}
 	var findings []Finding
 	for _, file := range added {
@@ -39,24 +39,45 @@ func (s Scan) skipFindings(ctx context.Context, modified map[string]bool) ([]Fin
 		}
 		content := file.Text
 		if content == "" { // the text git counted the lines of; the file on disk can have another encoding
+			var err error
 			if content, err = s.now(ctx, file.Path); err != nil {
 				return nil, err
 			}
 		}
-		lines := gitfiles.Lines(content)
+		lines, first := split(content)
 		for _, number := range file.Lines {
-			if number > len(lines) || allowSkip.MatchString(lines[number-1]) {
-				continue
-			}
-			at := fmt.Sprintf("%s:%d", file.Path, number)
-			if skipMarker.MatchString(lines[number-1]) {
-				findings = append(findings, Finding{"medium", at, "test-skip-added", "a skip marker was added to a test"})
-			} else if modified[file.Path] && exitsTestBody(lines, number-1) {
-				findings = append(findings, Finding{"medium", at, "test-early-exit-added", "an early exit was added to an existing test"})
+			for index := first[min(number, len(first))-1]; index < first[min(number, len(first)-1)]; index++ {
+				if rule, message := addedSkip(lines, index, modified[file.Path]); rule != "" {
+					findings = append(findings, Finding{"medium", fmt.Sprintf("%s:%d", file.Path, number), rule, message})
+					break
+				}
 			}
 		}
 	}
 	return findings, nil
+}
+
+// split gives the lines of a file as its reader sees them, and where each line of git starts in them, with one more start
+// for the end: only "\n" ends a line of git, so an allow-skip behind a "\r" is on another line than the marker.
+func split(content string) (lines []string, first []int) {
+	for _, line := range gitfiles.Lines(content) {
+		first = append(first, len(lines))
+		lines = append(lines, result.SplitLines(line+"\n")...)
+	}
+	return lines, append(first, len(lines))
+}
+
+// addedSkip is the rule and the message for an added line, "" for a line that stops no test.
+func addedSkip(lines []string, index int, modified bool) (rule, message string) {
+	switch {
+	case allowSkip.MatchString(lines[index]):
+		return "", ""
+	case skipMarker.MatchString(lines[index]):
+		return "test-skip-added", "a skip marker was added to a test"
+	case modified && exitsTestBody(lines, index):
+		return "test-early-exit-added", "an early exit was added to an existing test"
+	}
+	return "", ""
 }
 
 // exitsTestBody: a bare return, sys.exit( or process.exit( whose enclosing block is a function, not an if or a loop,

@@ -2,7 +2,9 @@
 package testprotection
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"path"
 	"regexp"
 	"slices"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
 )
@@ -34,10 +37,13 @@ var (
 	)
 )
 
+// end is Python's $, which also matches before a line break that ends the text: a file name can have one.
+const end = `(?:\n?$)`
+
 func compile(patterns ...string) []*regexp.Regexp {
 	compiled := make([]*regexp.Regexp, len(patterns))
 	for index, pattern := range patterns {
-		compiled[index] = regexp.MustCompile(pattern)
+		compiled[index] = regexp.MustCompile(strings.ReplaceAll(pattern, "$", end))
 	}
 	return compiled
 }
@@ -54,9 +60,9 @@ func matchesAny(patterns []*regexp.Regexp, path string) bool {
 // Finding is an edit that can weaken the tests. Path ends with ":line" where one line is meant.
 type Finding struct{ Severity, Path, Rule, Message string }
 
-// committedBefore ends the message of an edit that is not in the last changes. With an old origin/main it can be an edit
-// that main has already. The hook shows 90 characters of a message.
-const committedBefore = "; already committed (not yours? git fetch)"
+func (f Finding) line() string {
+	return f.Path + "  " + f.Severity + "  " + f.Rule + "  " + f.Message
+}
 
 // Scan is one look at a project's changes.
 type Scan struct {
@@ -72,55 +78,91 @@ type Scan struct {
 
 // Run gives the findings and, for the edits to existing tests among them, the items the owner is asked about.
 func (s Scan) Run(ctx context.Context) ([]Finding, []Item, error) {
+	if strings.HasPrefix(s.Changes.Base, "-") || strings.HasPrefix(s.Changes.Head, "-") ||
+		s.Changes.Committed && (s.Changes.Base == "" || s.Changes.Head == "") {
+		// git takes "" for HEAD and "-..." for an option: no edit would show
+		return nil, nil, errors.New("the commits to compare are not known")
+	}
 	remove := func() {}
 	defer func() { remove() }()
-	s.after = sync.OnceValues(func() (tree gitfiles.Tree, err error) { // made only when a finding needs a content
+	s.after = sync.OnceValues(func() (gitfiles.Tree, error) { // made only when a finding needs a content
 		if s.Changes.Committed {
 			return gitfiles.At(s.Changes.Head), nil
 		}
-		tree, remove, err = gitfiles.WorkingTree(ctx, s.Root)
-		return tree, err
+		folder, made, err := command.TempFolder("ci-scope-tree-") // it is gone after a stop too
+		if err != nil {
+			return gitfiles.Tree{}, err
+		}
+		remove = made
+		return gitfiles.WorkingTree(ctx, s.Root, folder)
 	})
-	findings, requests, err := s.look(ctx)
-	if err != nil || s.Changes.Committed || s.Changes.Base == "" {
-		return findings, requests, err
+	if s.Changes.Committed || s.Changes.Base == "" {
+		return s.look(ctx)
 	}
 	// CI compares with the base, and edits already committed show only there. An edit of a test this branch added shows
 	// only against HEAD.
-	s.Changes.Base = ""
-	uncommitted, items, err := s.look(ctx)
-	if err != nil {
+	var findings, sinceBase []Finding
+	var requests, baseItems []Item
+	var err, baseErr error
+	atHead := s
+	atHead.Changes.Base = ""
+	together(func() { findings, requests, err = atHead.look(ctx) }, func() { sinceBase, baseItems, baseErr = s.look(ctx) })
+	if err = cmp.Or(baseErr, err); err != nil {
 		return nil, nil, err
 	}
-	for index, finding := range findings {
-		if !slices.Contains(uncommitted, finding) {
-			findings[index].Message += committedBefore
-		}
-	}
-	for _, finding := range uncommitted {
+	for index, finding := range sinceBase {
 		if !slices.Contains(findings, finding) {
-			findings = append(findings, finding)
+			sinceBase[index].Message += committedBefore
 		}
 	}
-	for _, item := range items { // both comparisons see the same files, so a path has one fingerprint
-		if !slices.ContainsFunc(requests, func(asked Item) bool { return asked.Path == item.Path }) {
-			requests = append(requests, item)
+	findings = withBase(findings, sinceBase, sameEdit)
+	// Both see the same files, so a path has one fingerprint. Previous is the content at HEAD.
+	return findings, withBase(requests, baseItems, func(a, b Item) bool { return a.Path == b.Path }), nil
+}
+
+// together runs both at the same time, as most of a scan is waiting for git. A panic of either is one of the caller, once
+// both have ended: the caller goes on after it, and removes the folder they read.
+func together(aside, here func()) {
+	crashed := make(chan any, 1)
+	go func() {
+		defer func() { crashed <- recover() }()
+		aside()
+	}()
+	defer func() {
+		if crash := <-crashed; crash != nil {
+			panic(crash)
 		}
-	}
-	return findings, requests, nil
+	}()
+	here()
 }
 
 // look gives the findings and requests of one comparison.
 func (s Scan) look(ctx context.Context) ([]Finding, []Item, error) {
-	changed, err := s.changedFiles(ctx)
+	var added []gitfiles.Added
+	var changed []change
+	var findings []Finding
+	var requests []Item
+	var err, addedErr error
+	together(func() { added, addedErr = gitfiles.AddedLines(ctx, s.Root, s.Changes, s.Config.IsTest) }, func() {
+		if changed, err = s.changedFiles(ctx); err == nil {
+			findings, requests, err = s.editFindings(ctx, changed)
+		}
+	})
+	if err = cmp.Or(err, addedErr); err != nil {
+		return nil, nil, err
+	}
+	skips, err := s.skipFindings(ctx, added, changed)
 	if err != nil {
 		return nil, nil, err
 	}
+	return append(findings, skips...), requests, nil
+}
+
+// editFindings are the edits to tests and to what runs them, and the requests for the tests.
+func (s Scan) editFindings(ctx context.Context, changed []change) ([]Finding, []Item, error) {
 	var findings []Finding
 	var requests []Item
-	modified := map[string]bool{}
 	for _, file := range changed {
-		modified[file.new] = modified[file.new] || file.status == "M"
 		weakened, err := s.weakensTest(ctx, file)
 		if err != nil {
 			return nil, nil, err
@@ -146,8 +188,7 @@ func (s Scan) look(ctx context.Context) ([]Finding, []Item, error) {
 			findings = append(findings, *finding)
 		}
 	}
-	skips, err := s.skipFindings(ctx, modified)
-	return append(findings, skips...), requests, err
+	return findings, requests, nil
 }
 
 // protectsOldPath: the change is one of an existing test file, whether it weakens the tests or not.

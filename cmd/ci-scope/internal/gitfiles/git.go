@@ -35,18 +35,31 @@ func (c Changes) Old() string {
 }
 
 // Git is a git command's output; a path in the arguments is that file, never a pattern such as [id].ts. A failure is
-// worded as git words it.
+// worded as git words it. In a hook git looks at the project's own index, as for a check that runs as a command.
 func Git(ctx context.Context, root string, args ...string) (string, error) {
 	return run(ctx, root, nil, "", args...)
 }
 
+// inherited is Git with the variables of a hook. Python asked the first questions of a run with them, and only them.
+func inherited(ctx context.Context, root string, args ...string) (string, error) {
+	return with(ctx, root, os.Environ(), "", args...)
+}
+
 func run(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {
+	return with(ctx, root, append(withoutHook(), env...), stdin, args...)
+}
+
+func with(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {
+	env = slices.DeleteFunc(env, func(entry string) bool { // `git --glob-pathspecs commit` gives them to its hook, and git
+		name, _, _ := strings.Cut(entry, "=") // refuses them beside the option
+		return strings.HasPrefix(name, "GIT_") && strings.HasSuffix(name, "_PATHSPECS")
+	})
 	options := []string{"--literal-pathspecs"}
 	if paths := slices.Index(args, "--"); paths >= 0 && paths < len(args)-1 {
 		// On a Mac git composes the letters of a path it is given, and then misses a file named with decomposed ones.
 		options = append(options, "-c", "core.precomposeunicode=false")
 	}
-	return plain(ctx, root, slices.Concat(os.Environ(), env), stdin, append(options, args...)...)
+	return plain(ctx, root, env, stdin, append(options, args...)...)
 }
 
 // hookVariables is what git sets for a hook (`git rev-parse --local-env-vars`). Inherited by a check, these point every
@@ -59,6 +72,14 @@ var hookVariables = []string{
 
 // FromHook says whether git sets this variable for a hook.
 func FromHook(variable string) bool { return slices.Contains(hookVariables, variable) }
+
+// withoutHook is the environment without the variables git sets for a hook.
+func withoutHook() []string {
+	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return FromHook(name)
+	})
+}
 
 // plain is git with this environment and no options but the given ones.
 func plain(ctx context.Context, root string, env []string, stdin string, args ...string) (string, error) {

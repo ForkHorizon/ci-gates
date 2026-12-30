@@ -92,6 +92,15 @@ type Digest struct {
 // Structured says whether any finding was read.
 func (d Digest) Structured() bool { return len(d.Findings) > 0 }
 
+// OnlyRunnerConfig says whether every finding is one the owner clears by approving a protected file. The pull request
+// check blocks it; a local hook must not stop the commit before.
+func (d Digest) OnlyRunnerConfig() bool { return d.Structured() && d.Unread == 0 && !d.HasOther() }
+
+// HasOther says whether a finding that was read is none of these.
+func (d Digest) HasOther() bool {
+	return slices.ContainsFunc(d.Findings, func(found Finding) bool { return !slices.Contains(ownerRules, found.Rule) })
+}
+
 // Line is "file:line rule: message; ...  (+N more)", at most maxLine characters.
 func (d Digest) Line() string {
 	if d.gate && d.Structured() {
