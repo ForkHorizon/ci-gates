@@ -37,7 +37,7 @@ func Output(writer io.Writer, v Verdict, t *Target, view OutputView) int {
 		if v.requests == nil {
 			v.requests = []any{}
 		}
-		payload := map[string]any{"state": v.State, "exitCode": code, "detail": v.Detail, "job": v.Job, "sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "stallMs": reply["stallMs"], "ownerRequests": v.requests, "next": next}
+		payload := map[string]any{"state": v.State, "exitCode": code, "detail": v.Detail, "job": v.Job, "sinceProgressMs": nil, "agentSeenAt": reply["agentSeenAt"], "agentPause": reply["agentPause"], "stallMs": reply["stallMs"], "ownerRequests": v.requests, "next": next}
 		if v.Job != nil {
 			if at := v.Job["progressAt"]; ExactInteger(at) {
 				payload["sinceProgressMs"] = now - IntValue(at)
@@ -52,7 +52,7 @@ func Output(writer io.Writer, v Verdict, t *Target, view OutputView) int {
 		_, _ = fmt.Fprintln(writer, MustJSON(clean))
 	} else {
 		_, _ = fmt.Fprintf(writer, "CI Scope: %s — %s\n", v.State, OneLine(Redact(v.Detail, ConfiguredSecrets()), 400))
-		for _, line := range CheckLines(v.Job, now) {
+		for _, line := range append(CheckLines(v.Job, now), historyLines(v.Job, now)...) {
 			_, _ = fmt.Fprintln(writer, Redact(line, ConfiguredSecrets()))
 		}
 		if t != nil {
@@ -114,7 +114,7 @@ func nextLine(v Verdict, t Target, now int64, home string) string {
 		}
 		return "fix the error above, then run " + t.Command("status")
 	}
-	return wait
+	return pauseNote(v) + wait
 }
 func MarkShown(t Target, v Verdict) {
 	name, ok := ShownMarkerName(v, "0")
