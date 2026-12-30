@@ -65,6 +65,7 @@ type waitTracker struct {
 	downSince, offlineSince               time.Time
 	restarted                             bool
 	lastState, lastActivity, lastProgress string
+	lastPause                             string
 	counts                                map[string]FirstCount
 	lastReply                             map[string]any
 	lastVerdict                           core.Verdict
@@ -157,12 +158,13 @@ func StoppedWait(out io.Writer, opts core.Options, t core.Target, last core.Verd
 }
 
 // timeoutVerdict keeps the last state seen (exit 3; NEEDS-OWNER 4; ERROR 2 when nothing was read). AGENT-OFFLINE keeps its own next: line, because
-// waiting again cannot help a dead agent; a job that has not appeared yet is reported as QUEUED.
+// waiting again cannot help a dead agent; a paused Mac keeps its reason; a job that has not appeared yet is reported as QUEUED.
 func TimeoutVerdict(last core.Verdict) core.Verdict {
 	v := core.Verdict{State: last.State, Detail: "timed out waiting for the check", Reason: "timeout", Job: last.Job, Code: 3}
 	switch {
-	case last.State == "AGENT-OFFLINE":
+	case last.State == "AGENT-OFFLINE" || last.Paused != "":
 		v.Detail, v.Reason = last.Detail+"; timed out waiting for the check", last.Reason
+		v.Paused = last.Paused
 	case last.State == "":
 		// Nothing was ever read: a server error (exit 2), as the contract maps ERROR.
 		return core.Verdict{State: "ERROR", Detail: "timed out before the CI Scope server answered", Reason: "server"}
@@ -236,14 +238,14 @@ func (w *waitTracker) progress(v core.Verdict, now time.Time, out io.Writer) {
 		return
 	}
 	progress := string(raw)
-	if v.State != w.lastState || activity != w.lastActivity || progress != w.lastProgress {
+	if v.State != w.lastState || activity != w.lastActivity || progress != w.lastProgress || v.Paused != w.lastPause {
 		var line bytes.Buffer
 		PrintProgress(&line, v, now.UnixMilli(), now.Sub(w.start), w.counts)
 		if line.String() != w.lastLine {
 			_, _ = out.Write(line.Bytes())
 			w.lastLine = line.String()
 		}
-		w.lastState, w.lastActivity, w.lastProgress = v.State, activity, progress
+		w.lastState, w.lastActivity, w.lastProgress, w.lastPause = v.State, activity, progress, v.Paused
 	}
 }
 

@@ -13,6 +13,7 @@ type Verdict struct {
 	Code                  int
 	Job                   map[string]any
 	RequestID             int64
+	Paused                string // why the Mac paused CI Scope while this queued check waits for it
 	requests              []any
 	blockers              []string // failed checks an owner's approval cannot clear
 	unsure                string   // a check whose detail hides findings, so the approval may not be enough
@@ -94,20 +95,7 @@ func jobVerdict(job, reply map[string]any, now int64, requests []any) Verdict {
 		}
 		return failedVerdict(job, report, now, requests)
 	case "queued":
-		seen, ok := reply["agentSeenAt"]
-		if !ok || seen == nil || now-IntValue(seen) > 120000 {
-			since := "since the server restarted"
-			if seen != nil {
-				since = "for " + Age(now-IntValue(seen))
-			}
-			return Verdict{State: "AGENT-OFFLINE", Detail: "queued, but the Mac agent has not been heard from " + since, Job: job}
-		}
-		queued, active := IntValue(reply["queued"]), IntValue(reply["active"])
-		unit := "jobs"
-		if queued == 1 {
-			unit = "job"
-		}
-		return Verdict{State: "QUEUED", Detail: fmt.Sprintf("%d %s queued, %d running on the Mac", queued, unit, active), Job: job}
+		return queuedVerdict(job, reply, now)
 	case "leased", "running":
 		return Verdict{State: "RUNNING", Detail: runningDetail(job, now), Job: job}
 	default:
