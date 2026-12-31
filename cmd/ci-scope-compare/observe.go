@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -26,13 +27,16 @@ type observation struct {
 	stderr  string              // its end without the events; shown, not compared
 }
 
+// macNote is what the verdict line of an agent run says of the Mac: it differs between any two runs.
+var macNote = regexp.MustCompile(`^(CI Scope: (?:PASSED|FAILED)) \([^()]*Mac [^()]*\) — `)
+
 func observe(left ended, n normal) (observation, error) {
 	n = n.learn(string(left.stdout), string(left.stderr), string(left.calls))
 	seen := observation{exit: left.exit, events: map[string][]string{}}
 	var shown []string
 	for text := range strings.SplitSeq(strings.TrimSuffix(string(left.stdout), "\n"), "\n") {
 		if !strings.HasPrefix(text, `{"results"`) {
-			shown = append(shown, n.text(text))
+			shown = append(shown, n.text(macNote.ReplaceAllString(text, "$1 — ")))
 			continue
 		}
 		if seen.line != "" {

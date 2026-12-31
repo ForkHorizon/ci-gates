@@ -250,6 +250,7 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | `result` | `Result`, verdict line, failure digest, JSON line | 250 |
 | `timings` | timing entries and the local runs file | 256 |
 | `teststep` | test listing and counting | 257, 258 |
+| `machine` | how busy the Mac is (load, memory pressure, swap, display, lock), when that counts as overloaded, and what a report says of it | overload |
 | `upgrade` | `ci-scope upgrade` and its rollback | 266 |
 
 A package may import `core`, `result` and `gate`; `run` imports the others and nothing in `internal/` imports `run`. A gate
@@ -308,16 +309,56 @@ counted nothing), a red run only raises it. The agent shows `tests 120/458 · co
 `≈458`) when part of the total is remembered, and a compiler bar as `build 220/222`. Keep installs in their own
 `other` step before the test steps.
 
+## An overloaded Mac
+
+This is live only on the Go run path (`ci-scope check`), which the hooks and the agent do not use yet: they still run
+`scripts/ci_scope_cli.py`, which reads nothing and runs nothing twice.
+
+`ci-scope check` reads the Mac at its start, when a step fails and at its end: load averages and cores, memory pressure, swap,
+display on or off, screen locked. What cannot be read is `unknown` and changes nothing. The JSON line has all of it in
+`machine`; a local run prints it to stderr above the verdict; a pull request run puts one reading into the verdict line,
+`CI Scope: FAILED (Mac when project-tests failed: load …) — …`, because that line is what reaches the server.
+
+Overloaded is a 1-minute load of at least 2.0 per core or memory pressure at warning or worse (`internal/machine`). A failed
+step of the project's tests may then run once more (`schedule/rerun.go`, `gitfiles/clean.go`):
+
+- **When:** only with `CI_SCOPE_DISPOSABLE_CHECKOUT=1`, by which the caller says that nobody works in the checkout; the output
+  names a failed test; and at least as much of the step's 30 minutes is left as the first run took.
+- **What is cleaned:** the folder named with `--root` (else the working directory), never one above it: `git checkout --force
+  --detach` of the commit from before the run, which moves no branch, then `git clean -ffdx`: **everything else in the folder
+  is deleted**, ignored files too. Then the checks are planned again, as in a fresh clone: the commands of every check that ran
+  before the step run, also an install that a kept `node_modules` had made unnecessary, and then the step itself, all with an
+  empty `TMPDIR`. The verdicts of the other checks stay. State in `.git` (branches, config, tags, stashes), caches in `$HOME` and
+  daemons that run survive.
+- **A pass** is exit code 0, no failure in the output, at least as many tests as the first run and no more skipped. The detail
+  then says `unstable under load`, the failed tests and both loads; else the first failure or both failures stand, with the reason.
+- **Never:** without the variable; when the folder is no full clone (a linked worktree, a folder in a checkout), is not at
+  `--head`, had changes or new files before the run, has submodules or files that git is told not to look at, or holds the home
+  folder; when the first run changed the branch or replaced the repository; when git or a repeated command fails; when the
+  output names no failed test (a compile error, jest, Playwright, `cargo nextest`) or the rerun's shows no count (`go test`
+  without `-v`). With `cargo test` an `#[ignore]` test in a binary after the one that failed counts as one more skipped.
+- **Limits:** the second run starts from a cold build, so a large project may run out of time and keep its first failure.
+  Caches that lay in the checkout before the run (`node_modules`, `target`) are deleted too; they are installed and built again,
+  which only costs time.
+  A cache folder that is kept in the checkout but not listed in `.gitignore` makes every rerun refuse ("had changes before the run").
+  Filters from the global git config (git-lfs) are off during the clean: their files count as changed, so a repository that uses
+  them this way gets no rerun.
+
+When only tests failed, by name, and each time on an overloaded Mac, the verdict line says `Mac overloaded when …`. The `next:` line
+of `ci-scope wait` and `status` then allows one `ci-scope rerun`, as long as no agent has used a rerun for this commit.
+
 ## Go mutation share
 
 `go build -o /tmp/ci-scope-mutate ./cmd/ci-scope-mutate && /tmp/ci-scope-mutate --pkg <folder> --out OUT.jsonl [--count 120]
-[--seed 7]` breaks a Go package in one place at a time (a comparison flipped, an `if`/`for` condition negated, `true` and
+[--seed 7] [--full-priority]` breaks a Go package in one place at a time (a comparison flipped, an `if`/`for` condition negated, `true` and
 `false` swapped, a returned value replaced by the zero value of its type), runs the tests of the package and of the folders
 under it, puts the file back and reports the share the tests caught. The same seed and count give the same places. A check
 ported from Python with unchanged behaviour may replace it only when its Go share is at least the Python share in
 `cmd/ci-scope-mutate/testdata/python-baselines.json`. Read every survivor (`"killed_by":0`) first: some mutants behave exactly
 like the original, and those are not counted against the port once the owner has seen the list. A condition that is one
 comparison counts twice (flipped and negated), in Go as in Python; Python's `is None` counts once.
+
+`go test` runs with `nice -n 20`: it uses every free core, but checks on the same Mac go first. `--full-priority` turns that off.
 
 One run at a time per checkout, and do not touch the package during it: any change to the mutated file, a `git checkout`
 too, ends the run. `OUT.jsonl` must be a new file. The original of the changed file is kept in `~/.cache/ci-scope/mutate/`, and

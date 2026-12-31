@@ -95,6 +95,20 @@
     "approvedByOwner": null
   },
   {
+    "id": "machine-readings",
+    "what": {"fields": []},
+    "reason": "Only Go tells how busy the Mac was: the key machine of the JSON line, a note in the verdict line of an agent run, stderr lines of a local run. They are taken out before the comparison: they differ between any two runs.",
+    "task": "overload",
+    "approvedByOwner": null
+  },
+  {
+    "id": "rerun-under-load",
+    "what": {"fields": []},
+    "reason": "Only Go runs a test step that failed on an overloaded Mac once more. It does so only with CI_SCOPE_DISPOSABLE_CHECKOUT=1, which the comparison does not set.",
+    "task": "overload",
+    "approvedByOwner": null
+  },
+  {
     "id": "event-order",
     "what": {"fields": []},
     "reason": "Checks run at the same time, so their events mix. The events of a check are compared as a set.",

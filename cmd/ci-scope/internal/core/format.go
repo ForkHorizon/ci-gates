@@ -212,6 +212,12 @@ func failedNext(v Verdict, t Target, rerun, home string) string {
 		}
 		return "a protected file or the test runner's config changed and no owner request is open for it: remove that change" + also + " with a new commit and push"
 	}
+	if v.Reason == "" && overloaded(v.Job) {
+		if rerunLeft(v.Job) {
+			return "the Mac was overloaded when the tests failed, so one rerun is allowed: " + rerun + ", then " + t.Command("wait") + " " + BashWaitNote + "; if it fails again, fix it with a commit"
+		}
+		first = "the Mac was overloaded again or the one rerun for it is used up, so fix it with a commit: "
+	}
 	hooks := os.Getenv("CI_SCOPE_HOOKS_DIR")
 	if hooks == "" {
 		hooks = filepath.Join(home, ".config/ci-scope/hooks")

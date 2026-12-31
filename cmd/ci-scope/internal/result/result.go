@@ -53,6 +53,22 @@ func Clip(text string, limit int) string {
 	return head(flat, start) + cut + tail(flat, limit-start-1)
 }
 
+// Fit is the head of a text, on one line, that fits into so many bytes: the agent counts bytes.
+func Fit(text string, limit int) string {
+	flat := flatten(text)
+	if len(flat) <= limit {
+		return flat
+	}
+	end := 0
+	for at, letter := range flat {
+		if at+utf8.RuneLen(letter) > limit-len(cut) {
+			break
+		}
+		end = at + utf8.RuneLen(letter)
+	}
+	return flat[:end] + cut
+}
+
 // VerdictLine is the one line a run prints.
 func VerdictLine(results []Result) string {
 	var shown []string

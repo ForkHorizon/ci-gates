@@ -23,10 +23,12 @@ type Plan struct {
 	repository, lane string
 	totals           *Totals
 	steps            []step
-	at               int // the step that runs
-	expected         int // what its runner had listed before it began; a total it announces itself is no promise
-	done             int // tests counted by the steps that have ended
+	at               int  // the step that runs
+	expected         int  // what its runner had listed before it began; a total it announces itself is no promise
+	done             int  // tests counted by the steps that have ended
+	before           step // the step that ended last, as it was before
 	listing          bool
+	again            bool // the step runs for the second time
 }
 
 // NewPlan makes a plan in which every step starts with its remembered count: of the tests lane its typed steps, of every
@@ -70,20 +72,39 @@ func (p *Plan) Begin(at int, root string) (*StepCounter, *command.Event) {
 // count) keeps it. For the rest of the check the step's total is what it counted.
 func (p *Plan) End(code int, counter *StepCounter) int {
 	one := &p.steps[p.at]
+	p.before = *one
 	done := counter.done
 	if one.runner == vitest { // `vitest list` leaves skipped tests out
 		done = max(0, done-counter.skipped)
 	}
 	p.done += done
 	one.total, one.listed = new(done), true
-	key, before := StepKey(p.repository, p.lane, one.name), 0
+	if !p.again { // a second run may have left tests out: see Accept
+		p.remember(code, done)
+	}
+	p.again = false
+	return p.expected
+}
+
+// Accept says that the second run, which has ended, is the step's result.
+func (p *Plan) Accept() { p.remember(0, *p.steps[p.at].total) }
+
+func (p *Plan) remember(code, done int) {
+	key, before := StepKey(p.repository, p.lane, p.steps[p.at].name), 0
 	if known := p.totals.Count(key); known != nil {
 		before = *known
 	}
 	if 0 <= code && code < 126 && (done > before || code == 0 && (done > 0 || before == 0)) {
 		p.totals.Remember(key, done)
 	}
-	return p.expected
+}
+
+// Again starts the step that ended last once more, as if it had not run: only its second run counts.
+func (p *Plan) Again(root string) (*StepCounter, *command.Event) {
+	p.done -= *p.steps[p.at].total
+	p.steps[p.at] = p.before
+	p.again = true
+	return p.Begin(p.at, root)
 }
 
 // total is that of the whole check, nil while that of a step is unknown.

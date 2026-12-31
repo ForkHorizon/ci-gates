@@ -17,6 +17,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/machine"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/schedule"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
@@ -34,6 +35,7 @@ type report struct {
 	configVersion int // of the server config they were produced with
 	repository    string
 	outputs       *outputs // of every command
+	mac           *machine.Log
 }
 
 func (p program) run(ctx context.Context, client *server.Client, opts Options) (report, error) {
@@ -50,8 +52,12 @@ func (p program) run(ctx context.Context, client *server.Client, opts Options) (
 	input.OpenRequest = func(ctx context.Context, edits []gate.TestEdit, reason string) (int64, error) {
 		return client.OpenTestRequest(ctx, project.repository, edits, reason)
 	}
-	results, err := p.check(ctx, opts, input, project, ended)
-	return report{results, version, project.repository, ended}, err
+	found := report{configVersion: version, repository: project.repository, outputs: ended}
+	if p.reading != nil {
+		found.mac = p.reading(ctx)
+	}
+	found.results, err = p.check(ctx, opts, input, project, found)
+	return found, err
 }
 
 // ask puts the requests to the server and the questions to git at the same time. The server's error is the one
@@ -119,11 +125,11 @@ func inputOf(ctx context.Context, opts Options, known server.Run, project checko
 	return input
 }
 
-// check runs the fixed items, then every check of the tier, whose commands it adds to ended.
-func (p program) check(ctx context.Context, opts Options, input gate.Input, project checkout, ended *outputs) ([]result.Result, error) {
+// check runs the fixed items, then every check of the tier, whose commands and readings it adds to found.
+func (p program) check(ctx context.Context, opts Options, input gate.Input, project checkout, found report) ([]result.Result, error) {
 	runner := schedule.Runner{
 		Gates: p.gates, Input: input, Hold: p.hold, Timings: p.timings,
-		Totals: p.totals, Repository: project.repository, Ended: ended.add,
+		Totals: p.totals, Repository: project.repository, Ended: found.outputs.add, Machine: found.mac,
 	}
 	// Before any command starts: the project's tests could put a protected file back while it is read.
 	started := p.timings.Now()
@@ -141,6 +147,11 @@ func (p program) check(ctx context.Context, opts Options, input gate.Input, proj
 		p.timings.Add(timings.Check, item.ID, item.Status, started, p.timings.Now())
 	}
 	fixed := append([]result.Result{protected}, legacy...)
+	for _, item := range fixed {
+		if item.Status == result.Failed {
+			found.mac.Failed(ctx, item.ID)
+		}
+	}
 
 	folder, remove, err := command.TempFolder("ci-scope-config-")
 	if err != nil {
@@ -150,6 +161,10 @@ func (p program) check(ctx context.Context, opts Options, input gate.Input, proj
 	checks, err := p.prepare(ctx, opts, input.Config, project, folder)
 	if err != nil {
 		return nil, err
+	}
+	runner.Clean = cleaner(ctx, opts, project)
+	runner.Plan = func(ctx context.Context) ([]schedule.Check, error) {
+		return p.prepare(ctx, opts, input.Config, project, folder)
 	}
 	p.announce(fixed, checks)
 	runner.Scripts, runner.Activity = filepath.Join(p.copy, "scripts"), p.activity

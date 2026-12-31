@@ -15,6 +15,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hold"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/machine"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/server"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/teststep"
@@ -33,6 +34,7 @@ type program struct {
 	save           func(r *timings.Recorder, this timings.Run, entries []timings.Entry) error // nil: a run leaves no file
 	totals         *teststep.Totals                                                           // nil: no test count is remembered
 	keep           func(this kept) error                                                      // nil: no output is kept
+	reading        func(ctx context.Context) *machine.Log                                     // starts the readings of the Mac; nil: there are none
 }
 
 // Main runs `ci-scope check` and returns its exit code: 0 passed, 1 a blocking result or none, 2 an error.
@@ -46,7 +48,7 @@ func wired(stdin io.Reader, stdout, stderr io.Writer) program {
 	return program{
 		stdin: stdin, stdout: stdout, stderr: stderr, activity: command.Listener(),
 		gates: gates, copy: filepath.Join(home, ".ci-scope", "gates"), hold: hold.Wait,
-		save: (*timings.Recorder).Save, totals: &teststep.Totals{}, keep: kept.write,
+		save: (*timings.Recorder).Save, totals: &teststep.Totals{}, keep: kept.write, reading: reading,
 	}
 }
 
@@ -81,19 +83,23 @@ func (p program) main(ctx context.Context, args []string) int {
 	if err != nil {
 		return p.failed(err, opts.Hook)
 	}
-	return p.finish(opts, found)
+	return p.finish(ctx, opts, found)
 }
 
 // finish prints the result, writes the local files and gives the exit code. The files can fail; the verdict and the code
 // never depend on them.
-func (p program) finish(opts Options, found report) int {
-	entries := p.timings.Finish()
+func (p program) finish(ctx context.Context, opts Options, found report) int {
+	entries, mac := p.timings.Finish(), found.mac.Report(ctx)
 	verdict, code := result.VerdictLine(found.results), result.ExitCode(found.results, opts.Hook)
+	verdict = p.withMac(verdict, opts.Event, found.results, mac)
 	_, _ = fmt.Fprintln(p.stdout, verdict)
 	if opts.JSON {
 		line := result.JSONLine(found.results, found.configVersion)
 		if measured, err := timings.JSON(entries); err == nil {
 			line = strings.TrimSuffix(line, "}") + `, "timings": ` + measured + "}"
+		}
+		if readings, err := mac.JSON(); err == nil && mac != nil {
+			line = strings.TrimSuffix(line, "}") + `, "machine": ` + readings + "}"
 		}
 		_, _ = fmt.Fprintln(p.stdout, line)
 	}
