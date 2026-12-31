@@ -34,10 +34,16 @@ type outcome struct {
 	notCompiled bool
 }
 
+// background lowers the priority of go test and all it starts: the checks of a pull request on the same Mac go first, and
+// a run still uses every free core. taskpolicy -b would not: it keeps a process on the slow cores. Only --full-priority
+// empties it.
+var background = []string{"/usr/bin/nice", "-n", "20"}
+
 // goCommand runs the go tool in dir in a process group of its own, so that stopping it also stops the tests and
 // what they started.
 func goCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	command := exec.CommandContext(ctx, "go", args...)
+	line := slices.Concat(background, []string{"go"}, args)
+	command := exec.CommandContext(ctx, line[0], line[1:]...)
 	command.Dir = dir
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }

@@ -37,7 +37,7 @@ func readLine(raw string, n normal) (items []item, version string, err error) {
 		return nil, "", err
 	}
 	object, _ := value.(map[string]any)
-	if err := only(object, "results", "configVersion", "timings"); err != nil { // timings differ between any two runs
+	if err := only(object, "results", "configVersion", "timings", "machine"); err != nil { // the last two differ between any two runs
 		return nil, "", err
 	}
 	results, is := object["results"].([]any)

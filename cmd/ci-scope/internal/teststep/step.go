@@ -38,6 +38,7 @@ type StepCounter struct {
 	looked       time.Time // at gradle's reports
 	session      *session  // pytest's own count
 	shown        int       // the highest count of this step so far
+	names        *Names
 }
 
 // session is a run of pytest inside the step: the count before it, and its own.
@@ -45,17 +46,24 @@ type session struct{ before, current int }
 
 func newStepCounter(plan *Plan, root string) *StepCounter {
 	one := plan.steps[plan.at]
-	return &StepCounter{plan: plan, root: root, label: one.name, typed: one.runner, started: time.Now()}
+	return &StepCounter{plan: plan, root: root, label: one.name, typed: one.runner, started: time.Now(), names: &Names{said: map[string]string{}}}
 }
 
 // Tests is how many tests finished, and how many of those were skipped.
 func (c *StepCounter) Tests() (done, skipped int) { return c.done, c.skipped }
+
+// Skips is how many tests did not run, subtests and inner tests too when the runner prints them: the count leaves those out.
+func (c *StepCounter) Skips() int { return max(c.skipped, c.names.skipped) }
+
+// Names is what the output said of single tests.
+func (c *StepCounter) Names() *Names { return c.names }
 
 // Line reads one line of the step's output.
 func (c *StepCounter) Line(line string) *command.Event {
 	if marked := command.Marker(line); marked != nil {
 		return c.marker(marked)
 	}
+	c.names.line(uncolored(line))
 	if built := command.Compiling(line); built != nil {
 		built.Step, built.Detail = "build", joined(c.label, built.Detail)
 		return built

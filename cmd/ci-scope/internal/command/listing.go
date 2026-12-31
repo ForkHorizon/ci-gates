@@ -27,7 +27,7 @@ func list(ctx context.Context, spec Spec, limit limits) (Outcome, string) {
 	file, err := outputFile()
 	if err != nil {
 		now := time.Now()
-		return Outcome{noResult, fmt.Sprintf("cannot start %s: %s", Label(spec.Argv), err), NotStarted, now, now}, ""
+		return Outcome{Code: noResult, Output: fmt.Sprintf("cannot start %s: %s", Label(spec.Argv), err), Ended: NotStarted, Started: now, Finished: now}, ""
 	}
 	defer func() { _ = file.Close() }()
 	spec.stdout = file

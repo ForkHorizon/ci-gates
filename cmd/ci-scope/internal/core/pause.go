@@ -58,7 +58,7 @@ func queuedVerdict(job, reply map[string]any, now int64) Verdict {
 	return Verdict{State: "QUEUED", Detail: fmt.Sprintf("%d %s queued, %d running on the Mac", queued, unit, active), Job: job}
 }
 
-// historyLines tells what the Mac did to a claimed or finished job: earlier pauses, and the temperature of a finished run.
+// historyLines tells what the Mac did to a claimed or finished job: earlier pauses, and how busy and how hot it was in a finished run.
 func historyLines(job map[string]any, now int64) []string {
 	status := StringValue(job["status"])
 	if job == nil || status == "queued" {
@@ -75,7 +75,13 @@ func historyLines(job map[string]any, now int64) []string {
 	report, _ := job["report"].(map[string]any)
 	thermal, _ := report["thermal"].(map[string]any)
 	level := StringValue(thermal["maxLevel"])
-	if status == "leased" || status == "running" || !thermalLevels[level] {
+	if status == "leased" || status == "running" {
+		return lines
+	}
+	if note := MacNote(job); note != "" {
+		lines = append(lines, note)
+	}
+	if !thermalLevels[level] {
 		return lines
 	}
 	line := "Mac temperature during the check: "

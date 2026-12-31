@@ -8,6 +8,11 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gitfiles"
 )
 
+// Disposable is the variable, set to 1, with which a caller says that nobody works in the checkout: this program may then
+// delete everything in it that is not of the commit. It is said of that one checkout, so the commands, which may check
+// another one, do not see it.
+const Disposable = "CI_SCOPE_DISPOSABLE_CHECKOUT"
+
 // environment is base and the spec's extra variables without git's hook variables. While somebody listens, cargo is
 // asked for its build bar and pytest for "test n of total". The last value of a name counts.
 func environment(spec Spec, base []string) []string {
@@ -18,7 +23,7 @@ func environment(spec Spec, base []string) []string {
 	env := slices.DeleteFunc(slices.Concat(base, spec.Extra), func(entry string) bool {
 		name, text, _ := strings.Cut(entry, "=")
 		value[name] = text
-		return gitfiles.FromHook(name)
+		return name == Disposable || gitfiles.FromHook(name)
 	})
 	if spec.Activity == nil {
 		return env

@@ -24,6 +24,8 @@ type options struct {
 	pkg, out string
 	count    int
 	seed     uint64
+	// fullPriority runs the tests at the priority of this process.
+	fullPriority bool
 }
 
 func main() {
@@ -42,6 +44,9 @@ func execute(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "ci-scope-mutate:", err)
 		return exitUsage
+	}
+	if opts.fullPriority {
+		background = nil
 	}
 	total, err := measure(ctx, opts, stderr)
 	if err != nil {
@@ -63,6 +68,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.out, "out", "", "new file for one JSON line per mutant")
 	flags.IntVar(&opts.count, "count", 120, "how many places to change, all when there are fewer")
 	flags.Uint64Var(&opts.seed, "seed", 7, "seed of the random sample")
+	flags.BoolVar(&opts.fullPriority, "full-priority", false, "run go test at normal priority, not behind everything else on this Mac")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}

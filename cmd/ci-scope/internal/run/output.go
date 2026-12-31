@@ -46,8 +46,14 @@ func (o *outputs) text(results []result.Result) string {
 	defer o.mu.Unlock()
 	var text strings.Builder
 	for _, item := range results {
-		for at, ended := range o.ended[item.ID] {
-			_, _ = fmt.Fprintf(&text, "== %s:%d exit %d\n%s", item.ID, at+1, ended.Code, ended.Output)
+		at := 0
+		for _, ended := range o.ended[item.ID] {
+			place, again := ended.Again, " rerun"
+			if place == 0 {
+				at++
+				place, again = at, ""
+			}
+			_, _ = fmt.Fprintf(&text, "== %s:%d%s exit %d\n%s", item.ID, place, again, ended.Code, ended.Output)
 			if ended.Output != "" && !strings.HasSuffix(ended.Output, "\n") {
 				text.WriteByte('\n')
 			}

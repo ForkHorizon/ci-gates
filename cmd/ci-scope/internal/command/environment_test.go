@@ -68,3 +68,10 @@ func TestExtraVariablesAreOnTopOfTheEnvironmentOfACheck(t *testing.T) {
 		t.Errorf("the command sees %q", got.Output)
 	}
 }
+
+func TestACommandIsNotToldThatTheCheckoutIsDisposable(t *testing.T) {
+	t.Setenv(Disposable, "1")
+	if got := Run(t.Context(), Spec{Argv: []string{"/usr/bin/env"}}); got.Code != 0 || strings.Contains(got.Output, Disposable) {
+		t.Errorf("%+v", got)
+	}
+}

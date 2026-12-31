@@ -13,6 +13,9 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/result"
 )
 
+// TimeLimit is how long one command may run.
+const TimeLimit = 30 * time.Minute
+
 // How a command ended.
 const (
 	OK         = "ok"
@@ -25,7 +28,7 @@ const (
 const (
 	maxOutput  = result.MaxOutput // enough for the failure digest to see every reported location
 	maxCapture = 64 << 20
-	timeLimit  = 30 * time.Minute
+	timeLimit  = TimeLimit
 	lookGap    = 50 * time.Millisecond // between two looks at the output; the end of a command is not waited for this way
 	inputDelay = 5 * time.Second       // for an input that a process left behind keeps open
 	stuckDelay = 4 * time.Second       // for the end of a command that cannot be killed
@@ -73,6 +76,7 @@ type Outcome struct {
 	Output            string // the end of stdout and stderr together, without redrawn progress bars
 	Ended             string
 	Started, Finished time.Time
+	Again             int // the place in its check of a command that ran for the second time, 0 for the first; set by the caller of Run
 }
 
 // Run runs one command in its own session and returns when it has ended.
