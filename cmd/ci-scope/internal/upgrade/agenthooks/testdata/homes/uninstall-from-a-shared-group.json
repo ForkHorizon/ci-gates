@@ -1,0 +1,47 @@
+{
+ "about": "only our handler goes from a group that holds the owner's too",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mine.sh\"\n          },\n          {\n            \"type\": \"command\",\n            \"command\": \"/old/hooks/ci-scope hook stop --agent claude\"\n          }\n        ],\n        \"note\": 1\n      }\n    ]\n  }\n}\n"
+  }
+ ],
+ "steps": [
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "updated {BASE}/home/.claude/settings.json\n",
+   "stderr": "",
+   "changed": [
+    {
+     "path": "home/.claude/settings.json",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mine.sh\"\n          }\n        ],\n        \"note\": 1\n      }\n    ]\n  }\n}\n"
+    },
+    {
+     "path": "home/.claude/settings.json.ci-scope-backup-20270101-000001",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mine.sh\"\n          },\n          {\n            \"type\": \"command\",\n            \"command\": \"/old/hooks/ci-scope hook stop --agent claude\"\n          }\n        ],\n        \"note\": 1\n      }\n    ]\n  }\n}\n"
+    }
+   ]
+  }
+ ]
+}

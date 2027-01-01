@@ -1,0 +1,44 @@
+{
+ "about": "CODEX_HOME names another folder: Claude's files stay too",
+ "home": "home",
+ "env": {
+  "CODEX_HOME": "{BASE}/elsewhere"
+ },
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"afplay /System/Library/Sounds/Glass.aiff\"\n          }\n        ]\n      }\n    ]\n  },\n  \"theme\": \"dark\",\n  \"enabledPlugins\": {\n    \"ponytail@ponytail\": true\n  }\n}\n"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: CODEX_HOME is set; this installer writes only ~/.codex; not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: CODEX_HOME is set; this installer writes only ~/.codex; not changing anything\n",
+   "changed": []
+  }
+ ]
+}

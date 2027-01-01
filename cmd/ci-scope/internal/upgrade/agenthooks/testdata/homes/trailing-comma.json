@@ -1,0 +1,35 @@
+{
+ "about": "JSON with a comment and a trailing comma",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\n  \"a\": 1,\n}\n"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.claude/settings.json is not valid JSON (Illegal trailing comma before end of object: line 2 column 9 (char 10)); not changing anything\n",
+   "changed": []
+  }
+ ]
+}

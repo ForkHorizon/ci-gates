@@ -1,0 +1,35 @@
+{
+ "about": "a file of no bytes is no JSON",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": ""
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.claude/settings.json is not valid JSON (Expecting value: line 1 column 1 (char 0)); not changing anything\n",
+   "changed": []
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+{
+ "about": "a link that leads back to itself",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/CLAUDE.md",
+   "mode": "0644",
+   "text": "n\n"
+  },
+  {
+   "path": "home/.codex/hooks.json",
+   "link": "hooks.json"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: cannot read {BASE}/home/.codex/hooks.json: [Errno 62] Too many levels of symbolic links: '{BASE}/home/.codex/hooks.json'\n",
+   "changed": []
+  },
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: cannot read {BASE}/home/.codex/hooks.json: [Errno 62] Too many levels of symbolic links: '{BASE}/home/.codex/hooks.json'\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: cannot read {BASE}/home/.codex/hooks.json: [Errno 62] Too many levels of symbolic links: '{BASE}/home/.codex/hooks.json'\n",
+   "changed": []
+  }
+ ]
+}

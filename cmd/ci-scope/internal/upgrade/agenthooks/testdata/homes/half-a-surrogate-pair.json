@@ -1,0 +1,47 @@
+{
+ "about": "valid JSON that UTF-8 cannot hold",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/CLAUDE.md",
+   "mode": "0644",
+   "text": "mine\n"
+  },
+  {
+   "path": "home/.codex/hooks.json",
+   "mode": "0644",
+   "text": "{\"x\": \"\u00e9\\udc80\\ud83d\"}"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.codex/hooks.json: cannot write it as UTF-8 ('utf-8' codec can't encode characters in position 11-12: surrogates not allowed); not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  }
+ ]
+}

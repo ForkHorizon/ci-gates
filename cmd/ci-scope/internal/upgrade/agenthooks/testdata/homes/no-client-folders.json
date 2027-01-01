@@ -1,0 +1,33 @@
+{
+ "about": "neither client is installed",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  }
+ ],
+ "steps": [
+  {
+   "code": 0,
+   "stdout": "~/.claude not found: skipped\n~/.codex not found: skipped\nnothing to change\n",
+   "stderr": "",
+   "changed": []
+  },
+  {
+   "code": 0,
+   "stdout": "~/.claude not found: skipped\n~/.codex not found: skipped\nnothing to change\n",
+   "stderr": "",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "~/.claude not found: skipped\n~/.codex not found: skipped\nnothing to change\n",
+   "stderr": "",
+   "changed": []
+  }
+ ]
+}

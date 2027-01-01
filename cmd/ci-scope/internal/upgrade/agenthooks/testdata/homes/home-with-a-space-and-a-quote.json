@@ -1,0 +1,47 @@
+{
+ "about": "a home whose path needs quotes",
+ "home": "it's my home",
+ "env": {},
+ "files": [
+  {
+   "path": "it's my home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "it's my home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "it's my home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{}"
+  },
+  {
+   "path": "it's my home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "it's my home/.codex/hooks.json",
+   "mode": "0755",
+   "dir": true
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: cannot read {BASE}/it's my home/.codex/hooks.json: [Errno 21] Is a directory: \"{BASE}/it's my home/.codex/hooks.json\"\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: cannot read {BASE}/it's my home/.codex/hooks.json: [Errno 21] Is a directory: \"{BASE}/it's my home/.codex/hooks.json\"\n",
+   "changed": []
+  }
+ ]
+}

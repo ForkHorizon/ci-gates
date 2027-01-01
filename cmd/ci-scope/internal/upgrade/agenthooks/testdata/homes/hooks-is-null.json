@@ -1,0 +1,42 @@
+{
+ "about": "hooks: null",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\"hooks\": null}"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.claude/settings.json: its hooks are not an object of lists; not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.claude/settings.json: its hooks are not an object of lists; not changing anything\n",
+   "changed": []
+  }
+ ]
+}

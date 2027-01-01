@@ -1,0 +1,39 @@
+{
+ "about": "CODEX_HOME is a dot",
+ "home": "home",
+ "env": {
+  "CODEX_HOME": "."
+ },
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: CODEX_HOME is set; this installer writes only ~/.codex; not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: CODEX_HOME is set; this installer writes only ~/.codex; not changing anything\n",
+   "changed": []
+  }
+ ]
+}
