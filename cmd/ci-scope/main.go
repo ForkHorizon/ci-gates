@@ -10,6 +10,7 @@ import (
 
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/command"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/core"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate/swiftquality"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate/testprotection"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hook"
 	checkrun "github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/run"
@@ -43,6 +44,8 @@ func run(args []string, out, errOut *os.File) int {
 			return testprotection.Main(core.CommandContext, args[2:], out, errOut)
 		case "test-guard":
 			return testprotection.GuardMain(core.CommandContext, args[2:], os.Stdin, errOut)
+		case "swift-quality":
+			return swiftquality.Main(core.CommandContext, args[2:], os.Stdin, out, errOut)
 		}
 	}
 	if os.Getenv("CI_SCOPE_INSTALL_CHECK") == "1" {

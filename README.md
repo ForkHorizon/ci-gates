@@ -241,6 +241,7 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | `gate/textduplicates` | `duplicate-blocks`: added blocks that are a copy of other lines; imports `gitfiles` | 270 |
 | `gate/fileroles` | `file-roles`: a header comment in every added source file; imports `gitfiles` | 270 |
 | `gate/agentdocs` | `agent-docs-stable`: no dates, commits or PR numbers in added lines of `AGENTS.md` and `CLAUDE.md`; imports `gitfiles` | 270 |
+| `gate/swiftquality` | `swift-quality`: finds the Swift project and builds it; run as `ci-scope gate swift-quality`, which nothing calls yet; its `format` and `dead-code` stages come with task 383 | 382 |
 | `checkspec` | server config to check specs and their commands, per language adapter; imports `gitfiles` | 254 |
 | `gitfiles` | git's file list, the disk's spelling of its names, the changed files and added lines, and the `Project` the gates of a run share | 254, 270 |
 | `server` | requests to the CI Scope server, the config digest | 252 |
