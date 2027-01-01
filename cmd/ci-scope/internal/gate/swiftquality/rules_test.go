@@ -3,6 +3,7 @@ package swiftquality
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,5 +148,44 @@ func TestOnlyTheCommandsSeeTheDeveloperFolder(t *testing.T) {
 	}
 	if got := b.read(t, "fake/log"); got != "swift [build] in {T}/project SDKROOT= CPATH= LIBRARY_PATH= DEVELOPER_DIR=/d LC_CTYPE=en_US.UTF-8\n" {
 		t.Errorf("started %q", got)
+	}
+}
+
+// Not parallel: it sets what git sets for a hook. They name a repository that only this test has.
+func TestTheRowsNeverTouchTheRepositoryOfTheCaller(t *testing.T) {
+	caller := t.TempDir()
+	// Empty commits are allowed, so that a commit in the wrong repository is made and then seen.
+	commit := [][]string{{"git", "init", "-q", "-b", "main"}, {"write", "a.swift", "a"}, {"git", "add", "-A"},
+		{"git", "commit", "-q", "--allow-empty", "-m", "1"}}
+	do(t, caller, commit)
+	state := func() map[string]string {
+		files := map[string]string{}
+		must(t, filepath.WalkDir(caller, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			files[path] = string(raw)
+			return err
+		}))
+		return files
+	}
+	before := state()
+	for name, value := range map[string]string{"GIT_DIR": caller + "/.git", "GIT_WORK_TREE": caller, "GIT_INDEX_FILE": caller + "/.git/index",
+		"GIT_COMMON_DIR": caller + "/.git", "GIT_OBJECT_DIRECTORY": caller + "/.git/objects"} {
+		t.Setenv(name, value)
+	}
+	b := set(t, run{Op: "files", Steps: append(slices.Clone(commit), [][]string{{"write", "b.swift", "b"}, {"git", "add", "-A"},
+		{"git", "commit", "-q", "--allow-empty", "-m", "2"}, {"git", "checkout", "-qb", "two"}}...)})
+	if after := state(); !maps.Equal(before, after) {
+		t.Errorf("the repository of the caller changed: %d files, now %d", len(before), len(after))
+	}
+	b.config = defaultConfig()
+	want := []string{b.root + "/a.swift", b.root + "/b.swift"}
+	if got, err := b.swiftFiles("all", "", ""); err != nil || !slices.Equal(got, want) {
+		t.Errorf("%q, %v", got, err)
+	}
+	if got, err := b.gitNames("changed", "HEAD~1", "two"); err != nil || !slices.Equal(got, []string{"b.swift"}) {
+		t.Errorf("%q, %v", got, err)
 	}
 }

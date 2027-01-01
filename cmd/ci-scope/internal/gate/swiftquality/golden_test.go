@@ -70,6 +70,12 @@ func checkErrors(t *testing.T, row run, got string) {
 		}
 		return
 	}
+	if row.Says != "" {
+		if !strings.HasPrefix(got, want) || strings.Count(got, "\n") != 1 || !strings.Contains(strings.ToLower(got), row.Says) {
+			t.Errorf("stderr %q is not one line that starts with %q and says %q", got, want, row.Says)
+		}
+		return
+	}
 	if strings.HasPrefix(want, "usage: ") {
 		_, got, _ = strings.Cut(got, "error: ")
 		_, want, _ = strings.Cut(want, "error: ")

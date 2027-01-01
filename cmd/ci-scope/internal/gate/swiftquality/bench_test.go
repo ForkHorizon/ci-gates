@@ -13,6 +13,7 @@ import (
 // run is one start of the gate, or of one function of it.
 type run struct {
 	Name, Op, Cwd        string
+	Says                 string // for a failure of the installed git, whose words are not in the table: a part of them
 	Args, Apps, Programs []string
 	Env, Tools           map[string]string
 	Steps                [][]string
@@ -62,6 +63,12 @@ func write(t *testing.T, path, text string, mode os.FileMode) {
 	must(t, os.WriteFile(path, []byte(text), mode))
 }
 
+// withoutGit drops every variable of git. A commit hook and the agent run these tests, and with the GIT_DIR or
+// GIT_INDEX_FILE of a hook the commits of a row would land in the repository of the caller.
+func withoutGit(env []string) []string {
+	return slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "GIT_") })
+}
+
 // do makes the files and commits of a row.
 func do(t *testing.T, project string, steps [][]string) {
 	t.Helper()
@@ -82,7 +89,7 @@ func do(t *testing.T, project string, steps [][]string) {
 			must(t, os.Symlink(words[2], path))
 		case "git":
 			git := exec.Command("git", words[1:]...)
-			git.Dir, git.Env = project, append(os.Environ(), gitSettings...)
+			git.Dir, git.Env = project, append(withoutGit(os.Environ()), gitSettings...)
 			if output, err := git.CombinedOutput(); err != nil {
 				t.Fatalf("git %q: %v: %s", words[1:], err, output)
 			}
@@ -120,7 +127,10 @@ func set(t *testing.T, row run) bench {
 	}
 	env := []string{"FAKE=" + top + "/fake"}
 	if row.Op == "files" || row.Op == "names" {
-		env = append(append(env, gitSettings...), "PATH="+os.Getenv("PATH"))
+		env = append(env, gitSettings...)
+	}
+	if (row.Op == "files" || row.Op == "names") && !slices.Contains(row.Programs, "git") {
+		env = append(env, "PATH="+os.Getenv("PATH"))
 	} else if row.Env["PATH"] == "" {
 		env = append(env, "PATH="+top+"/bin")
 	}
