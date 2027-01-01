@@ -1,0 +1,47 @@
+{
+ "about": "a read-only hooks.json",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"afplay /System/Library/Sounds/Glass.aiff\"\n          }\n        ]\n      }\n    ]\n  },\n  \"theme\": \"dark\",\n  \"enabledPlugins\": {\n    \"ponytail@ponytail\": true\n  }\n}\n"
+  },
+  {
+   "path": "home/.codex/hooks.json",
+   "mode": "0444",
+   "text": "{}"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/.codex/hooks.json is read-only; not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  }
+ ]
+}

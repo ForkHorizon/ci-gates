@@ -1,0 +1,115 @@
+{
+ "about": "an editor turned the notes, our block included, into CRLF",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/CLAUDE.md",
+   "mode": "0644",
+   "base64": "YQ0KYg0KDQo8IS0tIGNpLXNjb3BlOmJlZ2luIC0tPg0KUHVsbCByZXF1ZXN0cyBpbiBGb3JrSG9yaXpvbiByZXBvc2l0b3JpZXMgYXJlIGNoZWNrZWQgYnkgQ0kgU2NvcGUuIEFmdGVyIHB1c2hpbmcsIHJ1biBgY2ktc2NvcGUgd2FpdGAgZnJvbSB0aGUNCnJlcG9zaXRvcnkgKEJhc2ggdGltZW91dCA2MDAwMDAgbXMpIGFuZCBhY3Qgb24gaXRzIGBuZXh0OmAgbGluZS4gTmV2ZXIgYXNrIHRoZSB1c2VyIHRvIHdhdGNoIGEgY2hlY2sgb3IgcmVzdGFydCBvbmU7IGBjaS1zY29wZSByZXJ1bmAgcmVzdGFydHMgaXQgd2hlbiB0aGUNCmBuZXh0OmAgbGluZSBhbGxvd3MuIEEgRkFJTEVEIHZlcmRpY3QgaXMgZml4ZWQgd2l0aCBhIGNvbW1pdCwgbm90IGEgcmVydW4uDQo8IS0tIGNpLXNjb3BlOmVuZCAtLT4NCg=="
+  },
+  {
+   "path": "home/.codex/AGENTS.md",
+   "mode": "0644",
+   "base64": "YQ0KPCEtLSBjaS1zY29wZTpiZWdpbiAtLT4NCm9sZA0KPCEtLSBjaS1zY29wZTplbmQgLS0+DQpiDQo="
+  }
+ ],
+ "steps": [
+  {
+   "code": 0,
+   "stdout": "updated {BASE}/home/.claude/settings.json\nupdated {BASE}/home/.codex/hooks.json\nupdated {BASE}/home/.codex/AGENTS.md\nCodex runs new or changed hooks only after you trust them: open /hooks in Codex and review the ci-scope ones and any listed as changed.\n",
+   "stderr": "",
+   "changed": [
+    {
+     "path": "home/.claude/settings.json",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent claude\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    },
+    {
+     "path": "home/.codex/AGENTS.md",
+     "mode": "0644",
+     "base64": "YQ0KPCEtLSBjaS1zY29wZTpiZWdpbiAtLT4NClB1bGwgcmVxdWVzdHMgaW4gRm9ya0hvcml6b24gcmVwb3NpdG9yaWVzIGFyZSBjaGVja2VkIGJ5IENJIFNjb3BlLiBBZnRlciBwdXNoaW5nLCBydW4gYGNpLXNjb3BlIHdhaXRgIGZyb20gdGhlDQpyZXBvc2l0b3J5IChCYXNoIHRpbWVvdXQgNjAwMDAwIG1zKSBhbmQgYWN0IG9uIGl0cyBgbmV4dDpgIGxpbmUuIE5ldmVyIGFzayB0aGUgdXNlciB0byB3YXRjaCBhIGNoZWNrIG9yIHJlc3RhcnQgb25lOyBgY2ktc2NvcGUgcmVydW5gIHJlc3RhcnRzIGl0IHdoZW4gdGhlDQpgbmV4dDpgIGxpbmUgYWxsb3dzLiBBIEZBSUxFRCB2ZXJkaWN0IGlzIGZpeGVkIHdpdGggYSBjb21taXQsIG5vdCBhIHJlcnVuLg0KPCEtLSBjaS1zY29wZTplbmQgLS0+DQpiDQo="
+    },
+    {
+     "path": "home/.codex/AGENTS.md.ci-scope-backup-20270101-000001",
+     "mode": "0644",
+     "base64": "YQ0KPCEtLSBjaS1zY29wZTpiZWdpbiAtLT4NCm9sZA0KPCEtLSBjaS1zY29wZTplbmQgLS0+DQpiDQo="
+    },
+    {
+     "path": "home/.codex/hooks.json",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent codex\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent codex\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "updated {BASE}/home/.claude/settings.json\nupdated {BASE}/home/.claude/CLAUDE.md\nupdated {BASE}/home/.codex/hooks.json\nupdated {BASE}/home/.codex/AGENTS.md\nCodex runs new or changed hooks only after you trust them: open /hooks in Codex and review the ci-scope ones and any listed as changed.\n",
+   "stderr": "",
+   "changed": [
+    {
+     "path": "home/.claude/CLAUDE.md",
+     "mode": "0644",
+     "base64": "YQ0KYg0K"
+    },
+    {
+     "path": "home/.claude/CLAUDE.md.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "base64": "YQ0KYg0KDQo8IS0tIGNpLXNjb3BlOmJlZ2luIC0tPg0KUHVsbCByZXF1ZXN0cyBpbiBGb3JrSG9yaXpvbiByZXBvc2l0b3JpZXMgYXJlIGNoZWNrZWQgYnkgQ0kgU2NvcGUuIEFmdGVyIHB1c2hpbmcsIHJ1biBgY2ktc2NvcGUgd2FpdGAgZnJvbSB0aGUNCnJlcG9zaXRvcnkgKEJhc2ggdGltZW91dCA2MDAwMDAgbXMpIGFuZCBhY3Qgb24gaXRzIGBuZXh0OmAgbGluZS4gTmV2ZXIgYXNrIHRoZSB1c2VyIHRvIHdhdGNoIGEgY2hlY2sgb3IgcmVzdGFydCBvbmU7IGBjaS1zY29wZSByZXJ1bmAgcmVzdGFydHMgaXQgd2hlbiB0aGUNCmBuZXh0OmAgbGluZSBhbGxvd3MuIEEgRkFJTEVEIHZlcmRpY3QgaXMgZml4ZWQgd2l0aCBhIGNvbW1pdCwgbm90IGEgcmVydW4uDQo8IS0tIGNpLXNjb3BlOmVuZCAtLT4NCg=="
+    },
+    {
+     "path": "home/.claude/settings.json",
+     "mode": "0644",
+     "text": "{}\n"
+    },
+    {
+     "path": "home/.claude/settings.json.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent claude\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    },
+    {
+     "path": "home/.codex/AGENTS.md",
+     "mode": "0644",
+     "base64": "YQ0KYg0K"
+    },
+    {
+     "path": "home/.codex/AGENTS.md.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "base64": "YQ0KPCEtLSBjaS1zY29wZTpiZWdpbiAtLT4NClB1bGwgcmVxdWVzdHMgaW4gRm9ya0hvcml6b24gcmVwb3NpdG9yaWVzIGFyZSBjaGVja2VkIGJ5IENJIFNjb3BlLiBBZnRlciBwdXNoaW5nLCBydW4gYGNpLXNjb3BlIHdhaXRgIGZyb20gdGhlDQpyZXBvc2l0b3J5IChCYXNoIHRpbWVvdXQgNjAwMDAwIG1zKSBhbmQgYWN0IG9uIGl0cyBgbmV4dDpgIGxpbmUuIE5ldmVyIGFzayB0aGUgdXNlciB0byB3YXRjaCBhIGNoZWNrIG9yIHJlc3RhcnQgb25lOyBgY2ktc2NvcGUgcmVydW5gIHJlc3RhcnRzIGl0IHdoZW4gdGhlDQpgbmV4dDpgIGxpbmUgYWxsb3dzLiBBIEZBSUxFRCB2ZXJkaWN0IGlzIGZpeGVkIHdpdGggYSBjb21taXQsIG5vdCBhIHJlcnVuLg0KPCEtLSBjaS1zY29wZTplbmQgLS0+DQpiDQo="
+    },
+    {
+     "path": "home/.codex/hooks.json",
+     "mode": "0644",
+     "text": "{}\n"
+    },
+    {
+     "path": "home/.codex/hooks.json.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent codex\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent codex\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+   ]
+  }
+ ]
+}

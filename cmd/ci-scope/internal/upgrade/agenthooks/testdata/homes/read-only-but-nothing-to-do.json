@@ -1,0 +1,41 @@
+{
+ "about": "a read-only file that needs no change",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex/hooks.json",
+   "mode": "0444",
+   "text": "{}"
+  },
+  {
+   "path": "home/.codex/AGENTS.md",
+   "mode": "0444",
+   "text": "mine\n"
+  }
+ ],
+ "steps": [
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  }
+ ]
+}

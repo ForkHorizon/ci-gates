@@ -1,0 +1,125 @@
+{
+ "about": "non-ASCII, U+2028, escapes, half an emoji joined, HTML characters",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/settings.json",
+   "mode": "0644",
+   "text": "{\"\u00e9\u2028\": \"raw \u2028\u2029 \u0085 \ud83d\ude00 <b>&'</b>\", \"escaped\": \"\\u2028\\u00e9\\ud83d\\ude00\\/\\u0007\\b\\f\\n\\r\\t\\\"\\\\\", \"del\": \"\u007f\", \"\": {\"z\": [], \"a\": {}, \"m\": null}}"
+  },
+  {
+   "path": "home/.claude/CLAUDE.md",
+   "mode": "0644",
+   "text": "# \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u2028 \ud83d\ude00\n"
+  }
+ ],
+ "steps": [
+  {
+   "code": 0,
+   "stdout": "updated {BASE}/home/.claude/settings.json\nupdated {BASE}/home/.claude/CLAUDE.md\nupdated {BASE}/home/.codex/hooks.json\nupdated {BASE}/home/.codex/AGENTS.md\nCodex runs new or changed hooks only after you trust them: open /hooks in Codex and review the ci-scope ones and any listed as changed.\n",
+   "stderr": "",
+   "changed": [
+    {
+     "path": "home/.claude/CLAUDE.md",
+     "mode": "0644",
+     "text": "# \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u2028 \ud83d\ude00\n\n<!-- ci-scope:begin -->\nPull requests in ForkHorizon repositories are checked by CI Scope. After pushing, run `ci-scope wait` from the\nrepository (Bash timeout 600000 ms) and act on its `next:` line. Never ask the user to watch a check or restart one; `ci-scope rerun` restarts it when the\n`next:` line allows. A FAILED verdict is fixed with a commit, not a rerun.\n<!-- ci-scope:end -->\n"
+    },
+    {
+     "path": "home/.claude/CLAUDE.md.ci-scope-backup-20270101-000001",
+     "mode": "0644",
+     "text": "# \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u2028 \ud83d\ude00\n"
+    },
+    {
+     "path": "home/.claude/settings.json",
+     "mode": "0644",
+     "text": "{\n  \"\u00e9\u2028\": \"raw \u2028\u2029 \u0085 \ud83d\ude00 <b>&'</b>\",\n  \"escaped\": \"\u2028\u00e9\ud83d\ude00/\\u0007\\b\\f\\n\\r\\t\\\"\\\\\",\n  \"del\": \"\u007f\",\n  \"\": {\n    \"z\": [],\n    \"a\": {},\n    \"m\": null\n  },\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent claude\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    },
+    {
+     "path": "home/.claude/settings.json.ci-scope-backup-20270101-000001",
+     "mode": "0644",
+     "text": "{\"\u00e9\u2028\": \"raw \u2028\u2029 \u0085 \ud83d\ude00 <b>&'</b>\", \"escaped\": \"\\u2028\\u00e9\\ud83d\\ude00\\/\\u0007\\b\\f\\n\\r\\t\\\"\\\\\", \"del\": \"\u007f\", \"\": {\"z\": [], \"a\": {}, \"m\": null}}"
+    },
+    {
+     "path": "home/.codex/AGENTS.md",
+     "mode": "0644",
+     "text": "<!-- ci-scope:begin -->\nPull requests in ForkHorizon repositories are checked by CI Scope. After pushing, run `ci-scope wait` from the\nrepository (Bash timeout 600000 ms) and act on its `next:` line. Never ask the user to watch a check or restart one; `ci-scope rerun` restarts it when the\n`next:` line allows. A FAILED verdict is fixed with a commit, not a rerun.\n<!-- ci-scope:end -->\n"
+    },
+    {
+     "path": "home/.codex/hooks.json",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent codex\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent codex\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "updated {BASE}/home/.claude/settings.json\nupdated {BASE}/home/.claude/CLAUDE.md\nupdated {BASE}/home/.codex/hooks.json\nupdated {BASE}/home/.codex/AGENTS.md\nCodex runs new or changed hooks only after you trust them: open /hooks in Codex and review the ci-scope ones and any listed as changed.\n",
+   "stderr": "",
+   "changed": [
+    {
+     "path": "home/.claude/CLAUDE.md",
+     "mode": "0644",
+     "text": "# \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u2028 \ud83d\ude00\n"
+    },
+    {
+     "path": "home/.claude/CLAUDE.md.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "# \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u2028 \ud83d\ude00\n\n<!-- ci-scope:begin -->\nPull requests in ForkHorizon repositories are checked by CI Scope. After pushing, run `ci-scope wait` from the\nrepository (Bash timeout 600000 ms) and act on its `next:` line. Never ask the user to watch a check or restart one; `ci-scope rerun` restarts it when the\n`next:` line allows. A FAILED verdict is fixed with a commit, not a rerun.\n<!-- ci-scope:end -->\n"
+    },
+    {
+     "path": "home/.claude/settings.json",
+     "mode": "0644",
+     "text": "{\n  \"\u00e9\u2028\": \"raw \u2028\u2029 \u0085 \ud83d\ude00 <b>&'</b>\",\n  \"escaped\": \"\u2028\u00e9\ud83d\ude00/\\u0007\\b\\f\\n\\r\\t\\\"\\\\\",\n  \"del\": \"\u007f\",\n  \"\": {\n    \"z\": [],\n    \"a\": {},\n    \"m\": null\n  }\n}\n"
+    },
+    {
+     "path": "home/.claude/settings.json.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "{\n  \"\u00e9\u2028\": \"raw \u2028\u2029 \u0085 \ud83d\ude00 <b>&'</b>\",\n  \"escaped\": \"\u2028\u00e9\ud83d\ude00/\\u0007\\b\\f\\n\\r\\t\\\"\\\\\",\n  \"del\": \"\u007f\",\n  \"\": {\n    \"z\": [],\n    \"a\": {},\n    \"m\": null\n  },\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent claude\",\n            \"asyncRewake\": true,\n            \"timeout\": 3600\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent claude\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    },
+    {
+     "path": "home/.codex/AGENTS.md",
+     "mode": "0644",
+     "text": ""
+    },
+    {
+     "path": "home/.codex/AGENTS.md.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "<!-- ci-scope:begin -->\nPull requests in ForkHorizon repositories are checked by CI Scope. After pushing, run `ci-scope wait` from the\nrepository (Bash timeout 600000 ms) and act on its `next:` line. Never ask the user to watch a check or restart one; `ci-scope rerun` restarts it when the\n`next:` line allows. A FAILED verdict is fixed with a commit, not a rerun.\n<!-- ci-scope:end -->\n"
+    },
+    {
+     "path": "home/.codex/hooks.json",
+     "mode": "0644",
+     "text": "{}\n"
+    },
+    {
+     "path": "home/.codex/hooks.json.ci-scope-backup-20270101-000003",
+     "mode": "0644",
+     "text": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook pushed --agent codex\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"{BASE}/home/.config/ci-scope/hooks/ci-scope hook stop --agent codex\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+   ]
+  }
+ ]
+}

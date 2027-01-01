@@ -1,0 +1,52 @@
+{
+ "about": "a link into a folder that is not there",
+ "home": "home",
+ "env": {},
+ "files": [
+  {
+   "path": "home",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.codex",
+   "mode": "0755",
+   "dir": true
+  },
+  {
+   "path": "home/.claude/CLAUDE.md",
+   "mode": "0644",
+   "text": "n\n"
+  },
+  {
+   "path": "home/.codex/hooks.json",
+   "link": "../gone/hooks.json"
+  }
+ ],
+ "steps": [
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/gone/hooks.json is read-only; not changing anything\n",
+   "changed": []
+  },
+  {
+   "code": 2,
+   "stdout": "",
+   "stderr": "install_hooks: {BASE}/home/gone/hooks.json is read-only; not changing anything\n",
+   "changed": []
+  },
+  {
+   "uninstall": true,
+   "code": 0,
+   "stdout": "nothing to change\n",
+   "stderr": "",
+   "changed": []
+  }
+ ]
+}
