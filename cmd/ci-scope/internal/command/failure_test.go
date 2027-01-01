@@ -74,19 +74,24 @@ func TestACommandThatCannotBeKilledDoesNotHoldTheRun(t *testing.T) {
 	limit.kill = func(group int) error { id = group; return syscall.EPERM }
 	spec := shell("echo started; exec sleep 60")
 	spec.Line = func(string) *Event { stop(); return nil }
-	expect(t, run(ctx, spec, limit), 127, KilledTime, "cannot stop echo started: context canceled")
+	got := run(ctx, spec, limit)
+	expect(t, got, 127, KilledTime, "cannot stop echo started: context canceled")
 	if id == 0 { // never signal group 0: it is this one
 		t.Fatal("nobody tried to kill the command")
 	}
-	if err := kill(id); err != nil {
-		t.Errorf("the command is not there any more: %v", err)
+	stillThere := func() {
+		t.Helper()
+		// os/exec kills it inputDelay after the stop: on a slow machine that may be before this line
+		if err := kill(id); err != nil && time.Since(got.Started) < inputDelay {
+			t.Errorf("the command is not there any more: %v", err)
+		}
 	}
+	stillThere()
 
 	limit.capture = 5
-	expect(t, run(t.Context(), shell("echo started; exec sleep 60"), limit), -9, KilledSize, "cannot stop echo started: the output passed the capture limit")
-	if err := kill(id); err != nil {
-		t.Errorf("the command is not there any more: %v", err)
-	}
+	got = run(t.Context(), shell("echo started; exec sleep 60"), limit)
+	expect(t, got, -9, KilledSize, "cannot stop echo started: the output passed the capture limit")
+	stillThere()
 }
 
 // TestAKillThatMissesTheCommandDoesNotHoldTheRun: it reached another process of the group.

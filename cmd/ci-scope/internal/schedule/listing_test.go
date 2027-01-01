@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -86,7 +87,7 @@ func TestAPlanOfStepsIsPythons(t *testing.T) {
 				delete(event, "check")
 			}
 			got := sent.of(t, row.Check)
-			if got = got[:len(got)-1]; !reflect.DeepEqual(got, row.Events) { // the last one is the check's end
+			if got = newest(got[:len(got)-1]); !reflect.DeepEqual(got, row.Events) { // the last one is the check's end
 				t.Errorf("events:\n got %v\nwant %v", got, row.Events)
 			}
 			for name, want := range row.Left {
@@ -163,9 +164,12 @@ func TestListingsOfChecksRunAtOnce(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
-	entries := fmt.Sprint(r.Activity.(*events).lines)
-	if strings.Count(entries, `"total":2`) != 2 { // a listing that waited in vain gives none
-		t.Error(entries)
+	for _, id := range []string{"a", "b"} {
+		sent := newest(r.Activity.(*events).of(t, id))
+		counted := slices.DeleteFunc(slices.Clone(sent), func(event map[string]any) bool { return event["total"] != 2.0 })
+		if len(counted) != 1 || counted[0]["current"] != 2.0 { // a listing that waited in vain gives no total
+			t.Errorf("%s: %v", id, sent)
+		}
 	}
 }
 
@@ -191,4 +195,27 @@ func TestARedRunRaisesARememberedTotalAndNeverLowersIt(t *testing.T) {
 			t.Errorf("after %q: %v, want %s", row.script, got, row.want)
 		}
 	}
+}
+
+// newest is sent without each count that the next event only raises: a look at the output that comes between two of its
+// lines rightly sends one more.
+func newest(sent []map[string]any) (kept []map[string]any) {
+	for _, event := range sent {
+		if last := len(kept) - 1; last >= 0 && onlyRaises(event, kept[last]) {
+			kept = kept[:last]
+		}
+		kept = append(kept, event)
+	}
+	return kept
+}
+
+func onlyRaises(event, earlier map[string]any) bool {
+	now, counts := event["current"].(float64)
+	before, counted := earlier["current"].(float64)
+	if !counts || !counted || now <= before {
+		return false
+	}
+	raised := maps.Clone(earlier)
+	raised["current"] = now
+	return reflect.DeepEqual(raised, event)
 }
