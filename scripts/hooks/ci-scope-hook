@@ -1,6 +1,6 @@
 #!/bin/sh
 # ci-scope-managed-hook
-# Installed as pre-commit and pre-push by install_hooks.py (global core.hooksPath).
+# Installed as pre-commit and pre-push by install_hooks.py and `ci-scope upgrade` (global core.hooksPath).
 # Runs the CI Scope check for registered repositories, then hands over to the project's own hook.
 set -u
 hook=$(basename "$0")
@@ -21,9 +21,14 @@ case "$hook" in
   *) tier="" ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
-cli="${CI_SCOPE_CLI:-$here/ci-scope-check}"
-if [ -n "$tier" ] && [ -x "$cli" ]; then
-  "$cli" --hook --tier "$tier" || exit $?
+if [ -n "$tier" ]; then
+  if [ -n "${CI_SCOPE_CLI:-}" ]; then
+    if [ -x "$CI_SCOPE_CLI" ]; then
+      "$CI_SCOPE_CLI" --hook --tier "$tier" || exit $?
+    fi
+  elif [ -x "$here/ci-scope" ]; then
+    "$here/ci-scope" check --hook --tier "$tier" || exit $?
+  fi
 fi
 common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
 project_hook="$common/hooks/$hook"

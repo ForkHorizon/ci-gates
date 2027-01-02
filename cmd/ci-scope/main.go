@@ -14,6 +14,7 @@ import (
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/gate/testprotection"
 	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/hook"
 	checkrun "github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/run"
+	"github.com/ForkHorizon/ci-gates/cmd/ci-scope/internal/upgrade"
 )
 
 var installMarker = "ci-scope-managed-hook"
@@ -58,6 +59,9 @@ func run(args []string, out, errOut *os.File) int {
 	}
 	if len(args) > 0 && args[0] == "hook" {
 		return hook.RunHook(args[1:], os.Stdin, out, errOut)
+	}
+	if len(args) > 0 && args[0] == "upgrade" {
+		return upgrade.Main(core.CommandContext, args[1:], out, errOut)
 	}
 	if len(args) > 0 && args[0] == "check" {
 		return checkMain(args[1:], os.Stdin, out, errOut)

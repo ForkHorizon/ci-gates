@@ -109,7 +109,18 @@ only: it never changes the verdict and silently skips if Ollama is unreachable.
 
 `scripts/install_hooks.py` builds the Go CLI into `~/.config/ci-scope/hooks/ci-scope` (and links it from `~/.local/bin` when that
 folder exists and the name is free) beside the existing `ci-scope-check`. Go must be installed when hooks are installed.
-It reads the CI Scope server only, never
+
+To upgrade, check out the wanted commit in `~/.ci-scope/gates` and run `~/.config/ci-scope/hooks/ci-scope upgrade` (the first
+time, in that copy: `go run ./cmd/ci-scope upgrade`). It builds `~/.ci-scope/bin/<commit>/ci-scope`, unless that exists, and makes
+the git hooks, `ci-scope` and `ci-scope-check` use it. `--gates DIR` builds from another copy. It refuses a copy with changes that
+are not committed, and never overwrites a file that CI Scope did not write. Five versions are kept, always with the one in use,
+the one a rollback needs and the one the agent is pinned to.
+
+To roll back, run `ci-scope upgrade --rollback`: it puts the four previous files back exactly as they were, and a second one goes
+forward again. When the installed binary is broken, any `~/.ci-scope/bin/<commit>/ci-scope upgrade --rollback` does the same. An
+upgrade or a rollback that was killed leaves hooks that work; run the command again, or `--rollback`.
+
+`ci-scope` reads the CI Scope server only, never
 GitHub. Common flags: `--root <checkout>` (default: the current directory), `--repository owner/name`, `--head
 <full sha>`, `--json`. The first line is always `CI Scope: <STATE> — <detail>`, the last one `next: <what to do>`.
 
@@ -130,7 +141,8 @@ a project test that wants a version greater than `main`'s can never pass on a re
 | `ci-scope rerun` / `ci-scope cancel` | Restart or cancel the check (needs `agentToken`) | available |
 | `ci-scope doctor [--restart-agent]` | Inspect the Mac agent and optionally restart it if offline; report leftover processes of tests and checks | available |
 | `ci-scope hook stop\|pushed [--agent claude\|codex]` | Hook entry points (installed into the clients by task 07) | available |
-| `ci-scope check` | The run path in Go (see "Go run path layout"); hooks and agent still run `scripts/ci_scope_cli.py` | not yet |
+| `ci-scope check` | The run path in Go (see "Go run path layout"); the git hooks run it, the agent still runs `scripts/ci_scope_cli.py` | available |
+| `ci-scope upgrade [--gates DIR]` / `ci-scope upgrade --rollback` | Install the version checked out in the ci-gates copy; put the previous one back | available |
 | `ci-scope hook premerge` | Refuse a merge until `PASSED` | not yet |
 | `ci-scope bind`, `review --local`, `answer`, `evidence add` | Review engine | not yet |
 | `ci-scope connect` | Ask the owner to connect a repository | not yet |
@@ -252,7 +264,7 @@ others. A push through a variable (`git -C "$R"`, `cd $DIR`) or `bash -c` is not
 | `timings` | timing entries and the local runs file | 256 |
 | `teststep` | test listing and counting | 257, 258 |
 | `machine` | how busy the Mac is (load, memory pressure, swap, display, lock), when that counts as overloaded, and what a report says of it | overload |
-| `upgrade` | `ci-scope upgrade` and its rollback | 266 |
+| `upgrade` | `ci-scope upgrade` and its rollback: the version folders in `~/.ci-scope/bin/`, the four files in the hooks folder; imports `gitfiles` | 266 |
 
 A package may import `core`, `result` and `gate`; `run` imports the others and nothing in `internal/` imports `run`. A gate
 is registered only in `internal/run/gates.go`. A task that needs another package creates its folder with a package comment
@@ -312,7 +324,7 @@ counted nothing), a red run only raises it. The agent shows `tests 120/458 · co
 
 ## An overloaded Mac
 
-This is live only on the Go run path (`ci-scope check`), which the hooks and the agent do not use yet: they still run
+This is live only on the Go run path (`ci-scope check`), which the git hooks use. The agent does not use it yet: it still runs
 `scripts/ci_scope_cli.py`, which reads nothing and runs nothing twice.
 
 `ci-scope check` reads the Mac at its start, when a step fails and at its end: load averages and cores, memory pressure, swap,
