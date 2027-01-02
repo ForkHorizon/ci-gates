@@ -103,9 +103,24 @@ func heavy(check string, argv []string) bool {
 	return false
 }
 
-// script is a gate that is still Python; python3 comes from PATH.
+// python is the interpreter that `ci-scope upgrade` linked beside this binary: a git hook started by an app has the short
+// system PATH, and its python3 is too old for the gates. Without that link it is the python3 on PATH.
+func python() string {
+	own, err := os.Executable()
+	if err == nil {
+		own, err = filepath.EvalSymlinks(own)
+	}
+	if err == nil {
+		if linked, err := exec.LookPath(filepath.Join(filepath.Dir(own), "python3")); err == nil {
+			return linked
+		}
+	}
+	return "python3"
+}
+
+// script is a gate that is still Python.
 func script(run Target, name string) []string {
-	return []string{"python3", filepath.Join(run.Gates, "scripts", name), "--root", run.Root}
+	return []string{python(), filepath.Join(run.Gates, "scripts", name), "--root", run.Root}
 }
 
 // lintMode: a local run (git hook) checks what is being committed, so old code that predates the project cannot block it.
