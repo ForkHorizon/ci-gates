@@ -32,9 +32,9 @@ if [ "$2" = --help ]; then exit 0; fi
 echo "go $(tail -1 "$0"):" "$@" >>"$OUT/ran"
 `
 	pythonWrapper = "#!/bin/sh\n# exec python3 scripts/ci_scope_cli.py\necho python: \"$@\" >>\"$OUT/ran\"\n"
-	// Names itself as linkPython asks; anything else it is asked to run, it writes down.
+	// Names itself when an upgrade asks; anything else it is asked to run, also with -c, it writes down.
 	pythonStub = `#!/bin/sh
-if [ "$1" = -c ]; then echo "${RECENT:-True}"; echo "$HOME/path/python3"; exit; fi
+if [ "$*" = "-c import sys; print(sys.version_info >= (3, 11)); print(sys.executable)" ]; then echo "${RECENT:-True}"; echo "$HOME/path/python3"; exit; fi
 echo "python3 $*" >>"$OUT/ran"
 `
 	// The ci-scope of an old install has no check command.

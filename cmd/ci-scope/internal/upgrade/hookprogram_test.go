@@ -8,6 +8,8 @@ import (
 	"testing"
 )
 
+const cannotRun = "CI Scope: the check cannot run, HOME/hooks/ci-scope is missing or broken. To repair (needs Go): cd ~/.ci-scope/gates && go run ./cmd/ci-scope upgrade\n"
+
 func TestTheHookStartsTheGoCheck(t *testing.T) {
 	const refs = "refs/heads/a 1 refs/heads/a 0\n"
 	for name, test := range map[string]struct {
@@ -15,23 +17,21 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 		change func(w world)
 		ran    string
 		code   int
-		says   string // a part of what the user sees, with HOME for the home folder
+		says   string // all that the user sees, with HOME for the home folder
 	}{
 		"go":                     {ran: "go # one: check --hook --tier push\n"},
 		"without ci-scope-check": {change: func(w world) { w.remove("hooks/ci-scope-check") }, ran: "go # one: check --hook --tier push\n"},
+		"without ci-scope":       {change: func(w world) { w.remove("hooks/ci-scope") }, code: 126, says: cannotRun},
 		"no ci-scope, Python":    {change: func(w world) { w.remove("hooks/ci-scope"); w.write("hooks/ci-scope-check", pythonWrapper) }, ran: "python: --hook --tier push\n"},
 		"no program":             {change: func(w world) { w.remove("hooks/ci-scope", "hooks/ci-scope-check") }, says: "CI Scope: no check ran, HOME/hooks/ci-scope is missing. To repair (needs Go): cd ~/.ci-scope/gates && go run ./cmd/ci-scope upgrade\n"},
-		"version folders gone":   {change: func(w world) { w.remove(".ci-scope/bin") }, code: 126, says: "HOME/hooks/ci-scope: cannot execute: No such file or directory\n"},
+		"version folders gone":   {change: func(w world) { w.remove(".ci-scope/bin") }, code: 126, says: cannotRun},
 		"refused":                {change: func(w world) { w.write("out/binary", "#!/bin/sh\nexit 7\n"); w.copyBinary() }, code: 7},
 		"CI_SCOPE_CLI":           {cli: "cli", ran: "cli --hook --tier push\n"},
 		"CI_SCOPE_CLI refuses":   {cli: "no", code: 3},
 		"CI_SCOPE_CLI missing":   {cli: "missing"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := newHookWorld(t)
-			if test.change != nil {
-				test.change(w)
-			}
+			w := newHookWorld(t, test.change)
 			t.Setenv("CI_SCOPE_CLI", "")
 			if test.cli != "" {
 				t.Setenv("CI_SCOPE_CLI", filepath.Join(w.home, test.cli))
@@ -42,7 +42,7 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 			if code := command.ProcessState.ExitCode(); code != test.code || w.read("out/ran") != test.ran {
 				t.Errorf("exit %d, want %d; the check: %q, want %q\n%s", code, test.code, w.read("out/ran"), test.ran, output)
 			}
-			if said := strings.ReplaceAll(string(output), w.home, "HOME"); !strings.Contains(said, test.says) || test.says == "" && said != "" {
+			if said := strings.ReplaceAll(string(output), w.home, "HOME"); said != test.says {
 				t.Errorf("said %q, want %q", said, test.says)
 			}
 			project := refs
@@ -59,8 +59,8 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 	}
 }
 
-// newHookWorld has an upgrade, two programs for CI_SCOPE_CLI and a hook of the project that keeps what it gets.
-func newHookWorld(t *testing.T) world {
+// newHookWorld has an upgrade, two programs for CI_SCOPE_CLI and a hook of the project that keeps what it gets; then it is changed.
+func newHookWorld(t *testing.T, change func(w world)) world {
 	t.Helper()
 	w := newWorld(t)
 	w.oldInstall()
@@ -68,6 +68,9 @@ func newHookWorld(t *testing.T) world {
 	w.write("cli", "#!/bin/sh\ncat\necho cli \"$@\" >>\"$OUT/ran\"\n")
 	w.write("no", "#!/bin/sh\nexit 3\n")
 	w.write("repo/.git/hooks/pre-push", "#!/bin/sh\necho \"$@\" >\"$OUT/args\"\ncat >\"$OUT/refs\"\n")
+	if change != nil {
+		change(w)
+	}
 	return w
 }
 

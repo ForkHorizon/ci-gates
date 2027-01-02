@@ -25,6 +25,12 @@ When the installed ci-scope is broken, run any ~/.ci-scope/bin/<commit>/ci-scope
 `
 	agentPlist    = "Library/LaunchAgents/com.forkhorizon.ci-scope.agent.plist"
 	goWrapperCall = ` check "$@"`
+	// A missing ci-scope refuses the commit, and a shell's own message would not say what to do about it.
+	goWrapper = "#!/bin/sh\n# " + marker + "\ncli=%s\n" + `if [ ! -x "$cli" ]; then
+  echo "CI Scope: the check cannot run, $cli is missing or broken. To repair (needs Go): cd ~/.ci-scope/gates && go run ./cmd/ci-scope upgrade" >&2
+  exit 126
+fi
+exec "$cli"` + goWrapperCall + "\n"
 )
 
 // Main runs the command and returns its exit code: 0, or 2 when it refused or failed.
@@ -109,11 +115,11 @@ func (s store) upgrade(ctx context.Context, gates, plist string) (string, error)
 	if err := sameCommit(ctx, gates, sha); err != nil { // the hook script is from the copy too
 		return "", err
 	}
-	warning, err := s.linkPython(ctx, sha)
+	warning, err := s.linkPython(ctx, filepath.Dir(s.binary(sha)))
 	if err != nil {
 		return "", err
 	}
-	wrapper := "#!/bin/sh\n# " + marker + "\nexec " + core.ShellQuote(filepath.Join(s.hooks, "ci-scope")) + goWrapperCall + "\n"
+	wrapper := fmt.Sprintf(goWrapper, core.ShellQuote(filepath.Join(s.hooks, "ci-scope")))
 	target := hookSet{
 		"ci-scope":       {link: s.binary(sha)},
 		"ci-scope-check": {data: []byte(wrapper), mode: 0o755},

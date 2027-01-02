@@ -20,7 +20,8 @@ func TestUpgradeAndRollback(t *testing.T) {
 		t.Errorf("go %s", got)
 	}
 	script := entry{data: []byte(w.read(".ci-scope/gates/scripts/hooks/ci-scope-hook")), mode: 0o755}
-	wrapper := "#!/bin/sh\n# ci-scope-managed-hook\nexec " + w.hooks + "/ci-scope check \"$@\"\n"
+	wrapper := "#!/bin/sh\n# ci-scope-managed-hook\ncli=" + w.hooks + "/ci-scope\nif [ ! -x \"$cli\" ]; then\n" +
+		"  echo \"" + strings.TrimSpace(strings.ReplaceAll(cannotRun, "HOME/hooks/ci-scope", "$cli")) + "\" >&2\n  exit 126\nfi\nexec \"$cli\" check \"$@\"\n"
 	first := hookSet{"pre-commit": script, "pre-push": script, "ci-scope": {link: w.bin + "/" + sha + "/ci-scope"}, "ci-scope-check": {data: []byte(wrapper), mode: 0o755}}
 	w.same(first, "after the upgrade")
 	if got := w.must(); got != "CI Scope: hooks are already at "+sha[:7]+"\n" {

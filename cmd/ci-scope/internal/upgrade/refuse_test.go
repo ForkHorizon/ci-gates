@@ -69,6 +69,16 @@ func TestACopyThatMovesDuringTheBuild(t *testing.T) {
 	}
 }
 
+func TestACopyThatMovesAfterTheBuild(t *testing.T) {
+	w := newWorld(t)
+	w.oldInstall()
+	w.write("out/binary", "#!/bin/sh\nif [ -e \"$OUT/late\" ]; then git -C \"$HOME/.ci-scope/gates\" -c core.hooksPath=/dev/null commit -q --allow-empty -m late; fi\n"+binaryStub)
+	w.must()
+	w.must("--rollback")
+	w.write("out/late", "") // the binary is there, so nothing is built: the copy moves while it is asked what it is
+	w.refused("changed during the upgrade; run it again")
+}
+
 func TestAForeignHookWrittenDuringTheBuildIsKept(t *testing.T) {
 	w := newWorld(t)
 	w.oldInstall()
