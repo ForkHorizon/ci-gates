@@ -38,7 +38,7 @@ func TestACutErrorInTheVerdictIsExplainedOnlyForTheSameCommand(t *testing.T) {
 		{"a pass", fieldVerdict, slow, "CI Scope: PASSED", 0},
 	} {
 		got := judge(difference{Check: wholeRun, Field: row.field, Old: []string{row.old}, New: []string{row.now}}, "manual-push", entries)
-		if len(got.by) != row.waiting || got.explained {
+		if len(got.by) != row.waiting || got.explained != (row.waiting > 0) {
 			t.Errorf("%s: explained by %v (approved: %v), want %d entries", row.name, got.by, got.explained, row.waiting)
 		}
 	}

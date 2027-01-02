@@ -4,7 +4,7 @@
     "what": {"fields": []},
     "reason": "A gate that is still Python is started as python3 from PATH, not with the interpreter that runs the checks. The comparison gives both the same python3, so this never shows; what a gate is started with is compared.",
     "task": "254",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "gofmt-without-python",
@@ -16,7 +16,7 @@
     },
     "reason": "The gofmt step of go-quality is a shell line, not python -c, so its label is gofmt.",
     "task": "254",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "gofmt-call-without-python",
@@ -26,7 +26,7 @@
     },
     "reason": "The gofmt step of go-quality is a shell line, not python -c, so there is no such start of python3.",
     "task": "254",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "gates-in-the-run-itself",
@@ -36,7 +36,7 @@
     },
     "reason": "These four gates are part of the Go program, which starts no process for them. Their results are compared.",
     "task": "270",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "test-protection-in-the-run-itself",
@@ -46,7 +46,7 @@
     },
     "reason": "With task 261 the run calls test-protection as a function, with the approvals. Until then it starts the gate without them, and that start stays unexplained.",
     "task": "261",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "gates-in-the-run-itself-have-no-step",
@@ -57,7 +57,7 @@
     },
     "reason": "A step is the name of the command that a check runs now. These four gates are part of the Go program and run none, so the progress line says \"file-roles\" where Python's says \"file-roles · file_roles\". Display only: the start and the end of the check are still told.",
     "task": "270",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "test-protection-in-the-run-itself-has-no-step",
@@ -68,7 +68,7 @@
     },
     "reason": "The same for test-protection, which Python starts as \"env ... go tool ci-scope gate\", so its progress line said \"test-protection · env\". Display only.",
     "task": "261",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "command-not-started-text-cut",
@@ -79,7 +79,7 @@
     },
     "reason": "The same as command-not-started-text in the one-line verdict, which cuts a long path in the middle (so it stands before that entry: the first that fits rewrites the text). The name of the program must be the same; the whole path is in detail, which is compared.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "command-not-started-text-cut-of-go",
@@ -90,7 +90,7 @@
     },
     "reason": "The other half of command-not-started-text-cut: what Go says instead. Both are needed to explain one difference.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "command-not-started-text",
@@ -101,7 +101,7 @@
     },
     "reason": "Go words the error of a command that could not start itself; the program it names must be the same.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "command-not-started-text-of-go",
@@ -112,7 +112,7 @@
     },
     "reason": "The other half of command-not-started-text: what Go says instead. Both are needed to explain one difference.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "command-timed-out-text",
@@ -122,7 +122,7 @@
     },
     "reason": "Go names a command that ran too long by its label, Python by its whole argument list. The label of that list and the limit must be the same; a list that was cut is not explained.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "code-linter-timed-out-text-cut",
@@ -133,7 +133,7 @@
     },
     "reason": "The same as command-timed-out-text for code-linter in the one-line verdict, which cuts Python's long argument list in the middle. Checked here: the check, the end of the list and the limit. Of the uncut list in detail, command-timed-out-text checks only the label, code-linter, and the limit.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "test-chain-timed-out-text-cut",
@@ -144,7 +144,7 @@
     },
     "reason": "The same as command-timed-out-text for the test command of Shardrail_Core in the one-line verdict, which cuts Python's long argument list in the middle. Only this command is meant, so a new long command needs its own entry. Checked here: the beginning and the end of the command and the limit. Of the uncut command in detail, command-timed-out-text checks only the label of its first step, check-version.sh bump, and the limit.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "gates-test-chain-timed-out-text-cut",
@@ -155,104 +155,104 @@
     },
     "reason": "The same as test-chain-timed-out-text-cut for the test command of ci-gates: its beginning, its end and the limit are checked here, and in detail only the label of its first step, compileall, and the limit.",
     "task": "253",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "tier-edit-refused",
     "what": {"fields": []},
     "reason": "--tier edit is refused. No hook and no agent uses it, so no mode here does.",
     "task": "250",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "timings-key",
     "what": {"fields": []},
     "reason": "Only Go's JSON line has the key timings. It is taken out before the comparison: it differs between any two runs.",
     "task": "256",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "machine-readings",
     "what": {"fields": []},
     "reason": "Only Go tells how busy the Mac was: the key machine of the JSON line, a note in the verdict line of an agent run, stderr lines of a local run. They are taken out before the comparison: they differ between any two runs.",
     "task": "overload",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "rerun-under-load",
     "what": {"fields": []},
     "reason": "Only Go runs a test step that failed on an overloaded Mac once more. It does so only with CI_SCOPE_DISPOSABLE_CHECKOUT=1, which the comparison does not set.",
     "task": "overload",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "event-order",
     "what": {"fields": []},
     "reason": "Checks run at the same time, so their events mix. The events of a check are compared as a set.",
     "task": "255",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-address",
     "what": {"fields": []},
     "reason": "Go refuses http://localhost.evil.example; Python accepts it.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-redirects",
     "what": {"fields": []},
     "reason": "Go refuses a redirect of the server; it does not follow it.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-connections",
     "what": {"fields": []},
     "reason": "Go makes three handshakes, not one; HTTP/2 and gzip are off. With HTTP/2 a retry could reuse a connection that had gone silent.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-broken-replies",
     "what": {"fields": []},
     "reason": "A reply cut off or garbled in its body is retried and then ends as Failed. A reply that is not HTTP is \"cannot reach\", where Python crashes. The texts for invalid replies differ from Python's.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-approved-tests-not-json",
     "what": {"fields": []},
     "reason": "A reply about approved test edits that is not valid JSON gives an empty list.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-settings",
     "what": {"fields": []},
     "reason": "Without HOME Go exits 2, where Python asks the system for the home folder. An empty token in device.json is Failed. Proxy settings come only from the environment, not from macOS.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-post-bytes",
     "what": {"fields": []},
     "reason": "The body of a POST is the same JSON, but not the same bytes. It is compared as JSON.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-canonical-text",
     "what": {"fields": []},
     "reason": "In the text the config digest is made of, numbers keep their literal text: 1e-7 stays as the server writes it, where Python writes 1e-07. Keys sort by code point; JavaScript sorts by UTF-16 units, which differs only for keys with characters outside the BMP, and no config has them.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   },
   {
     "id": "server-clock-in-tests",
     "what": {"fields": []},
     "reason": "Tests only: the Go tests use the fake clock of testing/synctest, not an injected function.",
     "task": "252",
-    "approvedByOwner": null
+    "approvedByOwner": "2027-01-02"
   }
 ]

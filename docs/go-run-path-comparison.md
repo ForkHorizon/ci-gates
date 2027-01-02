@@ -5,9 +5,9 @@ comparison replaces this file. Run on 2027-01-01 and 2027-01-02; `main` of ci-ga
 
 **Result.** In 7,016 runs on 1,754 pull requests no difference in a decision was found: the same exit code, and for
 every check the same status. What differs is which processes are started, step labels, and the wording of two kinds of
-error. Each difference fits an entry of `cmd/ci-scope-compare/explained.json`. **No entry is approved yet**, so the
-tool still counts them as unexplained and exits 1. The switch needs the owner's approval of the entries below and a
-repeated run with exit 0.
+error. Each difference fits an entry of `cmd/ci-scope-compare/explained.json`. The owner approved all 29 entries on
+2027-01-02. With them no difference is unexplained, and the comparison of the history ends with exit 0: see "With the
+approved entries".
 
 **What this result does not show:**
 
@@ -45,7 +45,7 @@ PlutoniumMacos, AfterBackend, AfterWeb, WorldScopeCore, FnSwitcher, Games. `.git
 
 ## Checks
 
-Runs on the history: same / differ with an entry that waits for approval. No cell has a difference without an entry or
+Runs on the history: same / differ with an entry. No cell has a difference without an entry or
 an error. `(run)` is what belongs to no single check: here the started programs, which differ in every run, and the
 verdict line, which differs in 57. "–": the check does not run there.
 
@@ -125,10 +125,10 @@ Where a fault was not met:
 - `test-edit-approved`, no compared pull request edits such a file: HeadsetMicGuard, Kopumi, MailsWeb, WebSite,
   ci-scope-canary, finance_ios, finance_web.
 
-## Entries that wait for the owner
+## Entries that the owner approved
 
-All 29 entries have `approvedByOwner: null`. These 14 were met. "Runs" counts the 7,016 runs on the history and all
-572 with a fault, 7,588 together, also those where the fault had no effect. One run may need several entries.
+All 29 entries have `approvedByOwner: "2027-01-02"`. These 14 were met. "Runs" counts the 7,016 runs on the history
+and all 572 with a fault, 7,588 together, also those where the fault had no effect. One run may need several entries.
 
 | Entry | Task | What differs | Runs |
 |---|---|---|---|
@@ -149,6 +149,26 @@ Seven of them are new with this task: the two about a missing step name and the 
 15 entries of the file were not met here, because the comparison does not show what they describe:
 `python3-from-path`, `tier-edit-refused`, `timings-key`, `machine-readings`, `rerun-under-load`, `event-order` and the
 nine `server-…` entries. Their evidence is the tasks named in them.
+
+## With the approved entries
+
+Exit 0 was confirmed in two ways on 2027-01-02, and not by a second full run. That would take about 6 hours and repeat
+the same gaps: the same stand-ins, the same sandbox, the same normal server.
+
+- **All saved differences were judged again.** The tool has no mode for that, so a throwaway Go program called its own
+  `judge` with the approved entries: 17,934 differences, 0 unexplained. The saved runs have no error and none is
+  unfinished. By the tool's rule all 84 pieces of the history (83, and one with the 60-second limit) then end with
+  exit 0.
+- **A sample was really run again**, with the tool of this commit and both sides built from `main` `0f8ffe5`: the
+  smallest piece of each of the 25 repositories, 333 pull requests in 1,332 runs. Each of the 25 ended with exit 0, 0
+  unexplained differences and 0 errors. 2 more pull requests have no base commit, as before. The smallest piece is the
+  last one of a repository's history, so the sample holds its oldest pull requests.
+
+**Exit 0 holds for the history and for the faults that were reached, not for every piece with a fault.** Of the 150
+pieces with a fault, 87 then end with exit 0. The other 63 end with exit 2 whatever is approved, because the tool
+takes no empty comparison for a good one: in 56 no run met the fault (16 for each of the three `tests-*`, 8 for
+`linters-fail`), and in 7 there was nothing to compare (`test-edit-approved`). "Injected faults" names them. The
+faults were not run again.
 
 ## Deliberate breakages that the tests catch
 
