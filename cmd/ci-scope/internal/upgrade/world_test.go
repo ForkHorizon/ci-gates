@@ -18,7 +18,9 @@ const (
 	goStub = `#!/bin/sh
 echo "$*" >>"$OUT/builds"
 if [ -e "$OUT/fail" ]; then echo "no such package" >&2; exit 1; fi
-if [ -e "$OUT/move" ]; then git commit -q --allow-empty -m moved; fi
+if [ -e "$OUT/move" ]; then echo moved >version; git -c core.hooksPath=/dev/null commit -q -a -m moved; fi
+if [ -e "$OUT/edit" ]; then echo edited >version; fi
+if [ -e "$OUT/foreign" ]; then echo "echo mine" >"$HOME/hooks/pre-commit"; fi
 while [ "$1" != -o ]; do shift; done
 if [ -e "$OUT/hang" ]; then echo half >"$2"; echo $$ >"$OUT/pid"; mv "$OUT/pid" "$OUT/building"; exec sleep 100; fi
 { cat "$OUT/binary"; echo "# $(cat version)"; } >"$2"
@@ -30,6 +32,11 @@ if [ "$2" = --help ]; then exit 0; fi
 echo "go $(tail -1 "$0"):" "$@" >>"$OUT/ran"
 `
 	pythonWrapper = "#!/bin/sh\n# exec python3 scripts/ci_scope_cli.py\necho python: \"$@\" >>\"$OUT/ran\"\n"
+	// Names itself as linkPython asks; anything else it is asked to run, it writes down.
+	pythonStub = `#!/bin/sh
+if [ "$1" = -c ]; then echo "${RECENT:-True}"; echo "$HOME/path/python3"; exit; fi
+echo "python3 $*" >>"$OUT/ran"
+`
 	// The ci-scope of an old install has no check command.
 	oldBinary = "#!/bin/sh\n# ci-scope-managed-hook\necho old: \"$@\" >>\"$OUT/ran\"\nexit 2\n"
 )
@@ -77,6 +84,7 @@ func newWorld(t *testing.T) world {
 	t.Setenv("PATH", filepath.Join(home, "path")+":"+strings.TrimSpace(string(real))+":"+os.Getenv("PATH"))
 	w.write(".gitconfig", "[user]\nname = t\nemail = t@t\n[gc]\nauto = 0\n[maintenance]\nauto = false\n[core]\nhooksPath = "+w.hooks+"\n")
 	w.write("path/go", goStub)
+	w.write("path/python3", pythonStub)
 	w.write("out/binary", binaryStub)
 	script, err := os.ReadFile("../../../../scripts/hooks/ci-scope-hook")
 	if err != nil {
@@ -99,12 +107,17 @@ func (w world) oldInstall() hookSet {
 	for name, text := range map[string]string{"pre-commit": string(hook), "pre-push": string(hook), "ci-scope-check": pythonWrapper, "ci-scope": oldBinary} {
 		w.write("hooks/"+name, text)
 	}
+	if err := os.Chmod(filepath.Join(w.hooks, "pre-push"), 0o700); err != nil { // one that a rollback has to put back
+		w.t.Fatal(err)
+	}
 	return w.set()
 }
 
-// version commits a new state of the ci-gates copy and returns the commit.
+// version commits a new state of the ci-gates copy, with a hook script of its own, and returns the commit.
 func (w world) version(name string) string {
 	w.t.Helper()
+	const script = ".ci-scope/gates/scripts/hooks/ci-scope-hook"
+	w.write(script, w.read(script)+"# "+name+"\n")
 	w.write(".ci-scope/gates/version", name)
 	w.git(w.gates, "add", ".")
 	w.git(w.gates, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", name)

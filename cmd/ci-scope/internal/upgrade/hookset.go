@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -120,34 +121,52 @@ func (s hookSet) mixOf(a, b hookSet) bool {
 	return true
 }
 
-// programs are the files the hook scripts of this set need. Until task 266 a hook started ci-scope-check, which was
-// Python and needed no ci-scope.
-func (s hookSet) programs() []string {
+// programs are the files that the hook scripts of this set start when it is in folder. A hook starts ci-scope, or
+// ci-scope-check when there is none; until task 266 it always started ci-scope-check, which was Python.
+func (s hookSet) programs(folder string) []string {
 	var names []string
 	for _, hook := range hookNames {
-		if !bytes.Contains(s[hook].data, []byte("$here/ci-scope-check")) {
+		script := s.text(folder, hook)
+		old := strings.Contains(script, "$here/ci-scope-check") && !strings.Contains(script, `"$here/ci-scope" check`)
+		if !old && (s.runs(folder, "ci-scope") || !s.runs(folder, "ci-scope-check")) {
 			names = append(names, "ci-scope")
 			continue
 		}
 		names = append(names, "ci-scope-check")
-		if bytes.Contains(s["ci-scope-check"].data, []byte(goWrapperCall)) {
+		if strings.Contains(s.text(folder, "ci-scope-check"), goWrapperCall) {
 			names = append(names, "ci-scope")
 		}
 	}
 	return names
 }
 
-// checks says whether hooks of this set in folder run a check: a hook whose program is missing runs none, silently.
-func (s hookSet) checks(folder string) bool {
-	for _, name := range append(s.programs(), hookNames...) {
-		file, exists := s[name]
-		mode := file.mode
-		if file.link != "" {
-			if info, err := os.Stat(absolute(folder, file.link)); err == nil && info.Mode().IsRegular() {
-				mode = info.Mode()
-			}
+// text is what the file says, "" when it cannot be read.
+func (s hookSet) text(folder, name string) string {
+	if link := s[name].link; link != "" {
+		data, err := os.ReadFile(absolute(folder, link))
+		if err != nil {
+			return ""
 		}
-		if !exists || mode&0o100 == 0 {
+		return string(data)
+	}
+	return string(s[name].data)
+}
+
+// runs says whether the file can be started.
+func (s hookSet) runs(folder, name string) bool {
+	file, mode := s[name], s[name].mode
+	if file.link != "" {
+		if info, err := os.Stat(absolute(folder, file.link)); err == nil && info.Mode().IsRegular() {
+			mode = info.Mode()
+		}
+	}
+	return mode&0o100 != 0
+}
+
+// checks says whether hooks of this set in folder run a check: a hook whose program is missing lets everything pass.
+func (s hookSet) checks(folder string) bool {
+	for _, name := range append(s.programs(folder), hookNames...) {
+		if !s.runs(folder, name) {
 			return false
 		}
 	}
@@ -156,11 +175,9 @@ func (s hookSet) checks(folder string) bool {
 
 // order puts a program before the hooks that need it, and a ci-scope that they do not need last: it may be one without
 // `check`, which the hooks that are there until then do need. So a check runs after every single step.
-func (s hookSet) order() []string {
-	for _, name := range s.programs() {
-		if name == "ci-scope" {
-			return fileNames
-		}
+func (s hookSet) order(folder string) []string {
+	if slices.Contains(s.programs(folder), "ci-scope") {
+		return fileNames
 	}
 	return append(append([]string{}, fileNames[1:]...), "ci-scope")
 }

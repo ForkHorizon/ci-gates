@@ -106,8 +106,12 @@ func (s store) upgrade(ctx context.Context, gates, plist string) (string, error)
 	if err := s.build(ctx, gates, sha); err != nil {
 		return "", err
 	}
-	if now, err := headOf(ctx, gates); err != nil || now != sha { // the agent moves this copy to its pin when it starts
-		return "", errors.Join(fmt.Errorf("the ci-gates copy %s changed during the build; run the upgrade again", gates), err)
+	if err := sameCommit(ctx, gates, sha); err != nil { // the hook script is from the copy too
+		return "", err
+	}
+	warning, err := s.linkPython(ctx, sha)
+	if err != nil {
+		return "", err
 	}
 	wrapper := "#!/bin/sh\n# " + marker + "\nexec " + core.ShellQuote(filepath.Join(s.hooks, "ci-scope")) + goWrapperCall + "\n"
 	target := hookSet{
@@ -119,7 +123,10 @@ func (s store) upgrade(ctx context.Context, gates, plist string) (string, error)
 	if !target.checks(s.hooks) {
 		return "", fmt.Errorf("the hooks of %s would run no check", gates)
 	}
-	current, err := s.settle()
+	if err := refuseForeign(s.hooks, s.bin); err != nil { // the build took a while
+		return "", err
+	}
+	current, _, err := s.settle()
 	if err != nil {
 		return "", err
 	}
@@ -133,26 +140,23 @@ func (s store) upgrade(ctx context.Context, gates, plist string) (string, error)
 	if err := s.prune(plist); err != nil {
 		message += "\nold versions were not removed: " + err.Error()
 	}
-	return message, nil
+	return message + warning, nil
 }
 
 func (s store) rollback() (string, error) {
-	current, saved, err := s.sets()
+	current, done, err := s.settle()
+	if err != nil || done != "" {
+		return done, err
+	}
+	saved, err := readSet(filepath.Join(s.bin, rollbackFolder))
 	if err != nil {
 		return "", err
-	}
-	journal, target, err := s.interrupted(current, saved)
-	if err != nil {
-		return "", err
-	}
-	if journal == rollbackJournal {
-		return "finished the rollback that was interrupted", s.place(target)
-	}
-	if journal == upgradeJournal { // what is in place now is a mix; the whole new set is in the journal
-		current = target
 	}
 	if len(saved) == 0 {
 		return "", errors.New("there is nothing to roll back to")
+	}
+	if saved.equal(current) {
+		return "", errors.New("there is nothing to roll back to: the saved hooks are the ones that are installed")
 	}
 	if !saved.checks(s.hooks) {
 		return "", fmt.Errorf("the hooks in %s would run no check; not putting them back", filepath.Join(s.bin, rollbackFolder))

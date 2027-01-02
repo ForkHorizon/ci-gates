@@ -28,6 +28,10 @@ if [ -n "$tier" ]; then
     fi
   elif [ -x "$here/ci-scope" ]; then
     "$here/ci-scope" check --hook --tier "$tier" || exit $?
+  elif [ -x "$here/ci-scope-check" ]; then
+    "$here/ci-scope-check" --hook --tier "$tier" || exit $?
+  else
+    echo "CI Scope: no check ran, $here/ci-scope is missing. To repair (needs Go): cd ~/.ci-scope/gates && go run ./cmd/ci-scope upgrade" >&2
   fi
 fi
 common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0

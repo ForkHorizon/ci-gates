@@ -10,13 +10,13 @@ import (
 	"syscall"
 )
 
-// Folders in bin. The two journals hold the set that is being put in place, from before the first file is replaced until
-// after the last one; rollback then holds the set that was there.
+// Folders in bin. A switch writes a journal with the set it puts in place, and replaced with the set that is there; then it
+// replaces the files. Only when all four are in place, replaced becomes the rollback set and the journal goes.
 const (
-	rollbackFolder   = "rollback"
-	upgradeJournal   = "upgrading"
-	rollbackJournal  = "rolling-back"
-	replacedRollback = "rollback.old"
+	rollbackFolder  = "rollback"
+	replacedFolder  = "replaced"
+	upgradeJournal  = "upgrading"
+	rollbackJournal = "rolling-back"
 )
 
 // reached is called after every change on the disk; a test kills the process there.
@@ -37,23 +37,12 @@ func (s store) lock() (*os.File, error) {
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return nil, errors.Join(fmt.Errorf("another ci-scope upgrade is running: %w", err), file.Close())
 	}
-	return file, s.repair()
+	return file, nil
 }
 
-// repair undoes half a replacement of the rollback folder.
-func (s store) repair() error {
-	old, current := filepath.Join(s.bin, replacedRollback), filepath.Join(s.bin, rollbackFolder)
-	if _, err := os.Lstat(current); errors.Is(err, fs.ErrNotExist) {
-		if err := os.Rename(old, current); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	return os.RemoveAll(old)
-}
-
-// save writes the set into a folder of bin. The folder is never seen half written.
+// save writes the set into a folder of bin that is not there. The folder is never seen half written.
 func (s store) save(name string, set hookSet) error {
-	partial, folder, old := filepath.Join(s.bin, ".set.partial"), filepath.Join(s.bin, name), filepath.Join(s.bin, replacedRollback)
+	partial := filepath.Join(s.bin, ".set.partial")
 	if err := os.RemoveAll(partial); err != nil {
 		return err
 	}
@@ -65,97 +54,118 @@ func (s store) save(name string, set hookSet) error {
 			return err
 		}
 	}
-	if name == rollbackFolder {
-		if err := os.Rename(folder, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		reached()
-	}
-	if err := os.Rename(partial, folder); err != nil {
+	if err := os.Rename(partial, filepath.Join(s.bin, name)); err != nil {
 		return err
 	}
 	reached()
-	return os.RemoveAll(old)
+	return nil
 }
 
-// discard removes a journal; it is gone in one step, as half a journal could be taken for a whole one.
-func (s store) discard(names ...string) error {
-	gone := filepath.Join(s.bin, ".journal.old")
-	for _, name := range names {
-		if err := os.RemoveAll(gone); err != nil {
+// discard removes a folder of bin; it is gone in one step, as half a set could be taken for a whole one.
+func (s store) discard(name string) error {
+	gone := filepath.Join(s.bin, ".discarded")
+	if err := os.RemoveAll(gone); err != nil {
+		return err
+	}
+	if err := os.Rename(filepath.Join(s.bin, name), gone); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	reached()
+	return os.RemoveAll(gone)
+}
+
+// switchTo puts target in place and keeps previous for a rollback. When it fails or is killed, settle ends it.
+func (s store) switchTo(target, previous hookSet, journal string) error {
+	if err := s.discard(replacedFolder); err != nil {
+		return err
+	}
+	if err := s.save(journal, target); err != nil {
+		return err
+	}
+	if err := s.save(replacedFolder, previous); err != nil {
+		return err
+	}
+	return s.finish(target, journal)
+}
+
+func (s store) finish(target hookSet, journal string) error {
+	if err := s.place(target); err != nil {
+		return err
+	}
+	replaced := filepath.Join(s.bin, replacedFolder)
+	if _, err := os.Lstat(replaced); err == nil { // else it is the rollback set already
+		if err := s.discard(rollbackFolder); err != nil {
 			return err
 		}
-		if err := os.Rename(filepath.Join(s.bin, name), gone); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(replaced, filepath.Join(s.bin, rollbackFolder)); err != nil {
 			return err
 		}
 		reached()
 	}
-	return os.RemoveAll(gone)
+	return s.discard(journal)
 }
 
-// switchTo puts target in place and keeps previous for a rollback.
-func (s store) switchTo(target, previous hookSet, journal string) error {
-	if err := s.save(journal, target); err != nil {
-		return err
-	}
-	if err := s.save(rollbackFolder, previous); err != nil {
-		return err
-	}
-	return s.place(target)
-}
-
-// place replaces the files one by one; both journals are done then.
+// place replaces the files one by one.
 func (s store) place(target hookSet) error {
 	if err := os.MkdirAll(s.hooks, 0o755); err != nil {
 		return err
 	}
-	for _, name := range target.order() {
+	for _, name := range target.order(s.hooks) {
 		if err := target.put(s.hooks, name); err != nil {
 			return err
 		}
 		reached()
 	}
-	return s.discard(upgradeJournal, rollbackJournal)
+	return nil
 }
 
-// interrupted finds the switch that was killed, if the hooks are still as it left them: its journal and that set. Any
-// other journal is removed: its switch replaced nothing yet, or somebody installed the hooks anew since.
-func (s store) interrupted(current, saved hookSet) (string, hookSet, error) {
+// unfinished finds the switch that was killed or failed, if the hooks are still as it left them: its journal, the set it
+// puts in place and the one it replaces. Any other journal is removed: its switch replaced nothing yet, or somebody
+// installed the hooks anew since.
+func (s store) unfinished(current hookSet) (journal string, target, previous hookSet, err error) {
 	for _, journal := range []string{rollbackJournal, upgradeJournal} {
-		folder := filepath.Join(s.bin, journal)
-		if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(s.bin, journal)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		target, err := readSet(folder)
+		target, err := readSet(filepath.Join(s.bin, journal))
 		if err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		// A complete upgrade is no longer interrupted; a complete rollback is, or a second one would roll forward again.
-		if current.mixOf(target, saved) && (journal == rollbackJournal || !current.equal(target)) {
-			return journal, target, nil
+		previous, err := readSet(filepath.Join(s.bin, replacedFolder))
+		if err != nil {
+			return "", nil, nil, err
+		}
+		if current.equal(target) || !current.equal(previous) && current.mixOf(target, previous) {
+			return journal, target, previous, nil
 		}
 		if err := s.discard(journal); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
 	}
-	return "", nil, nil
+	return "", nil, nil, nil
 }
 
-// settle ends a killed switch before an upgrade, so that the hooks are one whole set again, and returns that set. A killed
-// rollback is finished. A killed upgrade is taken back: the set from before it is the one to keep for a rollback.
-func (s store) settle() (hookSet, error) {
-	current, saved, err := s.sets()
+// settle ends an unfinished switch, so that the hooks are one whole set again, and returns that set and what it did. A
+// rollback is finished. An upgrade is taken back, as what it replaced is the set to keep for a rollback; only when its
+// files are all in place already, or the ones before it ran no check, it is finished, and there is nothing to tell.
+func (s store) settle() (hookSet, string, error) {
+	current, err := readSet(s.hooks)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	journal, target, err := s.interrupted(current, saved)
-	if err != nil || journal == "" {
-		return current, err
+	journal, target, previous, err := s.unfinished(current)
+	switch {
+	case err != nil || journal == "":
+		return current, "", err
+	case journal == rollbackJournal:
+		return target, "finished the rollback that was interrupted", s.finish(target, journal)
+	case current.equal(target) || !previous.checks(s.hooks):
+		return target, "", s.finish(target, journal)
 	}
-	if journal == upgradeJournal && saved.checks(s.hooks) {
-		target = saved
+	if err := s.place(previous); err != nil {
+		return nil, "", err
 	}
-	return target, s.place(target)
+	return previous, "took back the upgrade that was interrupted", s.discard(journal)
 }
 
 func (s store) sets() (current, saved hookSet, err error) {

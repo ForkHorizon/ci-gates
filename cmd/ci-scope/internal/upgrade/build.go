@@ -39,6 +39,14 @@ func headOf(ctx context.Context, gates string) (string, error) {
 	return head, nil
 }
 
+// sameCommit refuses a copy that is no longer as headOf found it: the agent moves the copy to its pin when it starts.
+func sameCommit(ctx context.Context, gates, sha string) error {
+	if now, err := headOf(ctx, gates); err != nil || now != sha {
+		return errors.Join(fmt.Errorf("the ci-gates copy %s changed during the upgrade; run it again", gates), err)
+	}
+	return nil
+}
+
 func (s store) binary(sha string) string { return filepath.Join(s.bin, sha, "ci-scope") }
 
 // build makes sure the binary of this commit exists. It gets its final name only when it is complete and works.
@@ -75,6 +83,9 @@ func (s store) build(ctx context.Context, gates, sha string) (err error) {
 	}
 	if err := usable(ctx, partial); err != nil {
 		return fmt.Errorf("the ci-scope built from %s does not work: %w", gates, err)
+	}
+	if err := sameCommit(ctx, gates, sha); err != nil { // the name would promise the code of another commit
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.binary(sha)), 0o755); err != nil {
 		return err

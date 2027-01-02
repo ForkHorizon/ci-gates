@@ -114,11 +114,16 @@ To upgrade, check out the wanted commit in `~/.ci-scope/gates` and run `~/.confi
 time, in that copy: `go run ./cmd/ci-scope upgrade`). It builds `~/.ci-scope/bin/<commit>/ci-scope`, unless that exists, and makes
 the git hooks, `ci-scope` and `ci-scope-check` use it. `--gates DIR` builds from another copy. It refuses a copy with changes that
 are not committed, and never overwrites a file that CI Scope did not write. Five versions are kept, always with the one in use,
-the one a rollback needs and the one the agent is pinned to.
+the one a rollback needs and the one the agent is pinned to. The `python3` on PATH at that moment is linked beside the binary for the
+checks that are still Python (they need 3.11), as an app that commits has a shorter PATH.
 
 To roll back, run `ci-scope upgrade --rollback`: it puts the four previous files back exactly as they were, and a second one goes
 forward again. When the installed binary is broken, any `~/.ci-scope/bin/<commit>/ci-scope upgrade --rollback` does the same. An
-upgrade or a rollback that was killed leaves hooks that work; run the command again, or `--rollback`.
+upgrade or a rollback that was killed or failed leaves hooks that work; run the command again, or `--rollback`.
+
+Without a `ci-scope` the hooks run `ci-scope-check`; without either they run no check, say so and let the commit pass. When
+`~/.ci-scope/bin` was deleted, every commit is refused with `.../hooks/ci-scope: No such file or directory`: run the upgrade from the copy
+with `go run` as above.
 
 `ci-scope` reads the CI Scope server only, never
 GitHub. Common flags: `--root <checkout>` (default: the current directory), `--repository owner/name`, `--head

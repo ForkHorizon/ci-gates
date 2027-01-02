@@ -46,8 +46,37 @@ func TestACopyThatIsNotACommitIsRefused(t *testing.T) {
 	if got := w.read("out/builds"); got != "" {
 		t.Errorf("built: %s", got)
 	}
-	w.write("out/move", "")
-	w.refused("changed during the build")
+}
+
+func TestACopyThatMovesDuringTheBuild(t *testing.T) {
+	for _, what := range []string{"move", "edit"} {
+		t.Run(what, func(t *testing.T) {
+			w := newWorld(t)
+			w.oldInstall()
+			sha := w.git(w.gates, "rev-parse", "HEAD")
+			w.write("out/"+what, "")
+			w.refused("changed during the upgrade; run it again")
+			if w.exists(".ci-scope/bin/" + sha) {
+				t.Error("the binary of other code has the name of this commit")
+			}
+			w.remove("out/" + what)
+			w.git(w.gates, "checkout", "-q", "-f", sha)
+			w.must()
+			if got := w.read("hooks/ci-scope"); got != binaryStub+"# one\n" {
+				t.Errorf("installed %q", got)
+			}
+		})
+	}
+}
+
+func TestAForeignHookWrittenDuringTheBuildIsKept(t *testing.T) {
+	w := newWorld(t)
+	w.oldInstall()
+	w.write("out/foreign", "")
+	code, output := w.run()
+	if code != 2 || !strings.Contains(output, "hooks/pre-commit already exists and was not written by CI Scope") || w.read("hooks/pre-commit") != "echo mine\n" {
+		t.Errorf("exit %d, %s; the hook: %q", code, output, w.read("hooks/pre-commit"))
+	}
 }
 
 func TestABuildThatGivesNoWorkingBinaryIsRefused(t *testing.T) {

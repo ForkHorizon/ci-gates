@@ -15,22 +15,20 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 		change func(w world)
 		ran    string
 		code   int
+		says   string // a part of what the user sees, with HOME for the home folder
 	}{
 		"go":                     {ran: "go # one: check --hook --tier push\n"},
 		"without ci-scope-check": {change: func(w world) { w.remove("hooks/ci-scope-check") }, ran: "go # one: check --hook --tier push\n"},
-		"without ci-scope":       {change: func(w world) { w.remove("hooks/ci-scope") }},
+		"no ci-scope, Python":    {change: func(w world) { w.remove("hooks/ci-scope"); w.write("hooks/ci-scope-check", pythonWrapper) }, ran: "python: --hook --tier push\n"},
+		"no program":             {change: func(w world) { w.remove("hooks/ci-scope", "hooks/ci-scope-check") }, says: "CI Scope: no check ran, HOME/hooks/ci-scope is missing. To repair (needs Go): cd ~/.ci-scope/gates && go run ./cmd/ci-scope upgrade\n"},
+		"version folders gone":   {change: func(w world) { w.remove(".ci-scope/bin") }, code: 126, says: "HOME/hooks/ci-scope: cannot execute: No such file or directory\n"},
 		"refused":                {change: func(w world) { w.write("out/binary", "#!/bin/sh\nexit 7\n"); w.copyBinary() }, code: 7},
 		"CI_SCOPE_CLI":           {cli: "cli", ran: "cli --hook --tier push\n"},
 		"CI_SCOPE_CLI refuses":   {cli: "no", code: 3},
 		"CI_SCOPE_CLI missing":   {cli: "missing"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := newWorld(t)
-			w.oldInstall()
-			w.must()
-			w.write("cli", "#!/bin/sh\ncat\necho cli \"$@\" >>\"$OUT/ran\"\n")
-			w.write("no", "#!/bin/sh\nexit 3\n")
-			w.write("repo/.git/hooks/pre-push", "#!/bin/sh\necho \"$@\" >\"$OUT/args\"\ncat >\"$OUT/refs\"\n")
+			w := newHookWorld(t)
 			if test.change != nil {
 				test.change(w)
 			}
@@ -43,6 +41,9 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 			output, _ := command.CombinedOutput()
 			if code := command.ProcessState.ExitCode(); code != test.code || w.read("out/ran") != test.ran {
 				t.Errorf("exit %d, want %d; the check: %q, want %q\n%s", code, test.code, w.read("out/ran"), test.ran, output)
+			}
+			if said := strings.ReplaceAll(string(output), w.home, "HOME"); !strings.Contains(said, test.says) || test.says == "" && said != "" {
+				t.Errorf("said %q, want %q", said, test.says)
 			}
 			project := refs
 			if test.code != 0 {
@@ -58,6 +59,18 @@ func TestTheHookStartsTheGoCheck(t *testing.T) {
 	}
 }
 
+// newHookWorld has an upgrade, two programs for CI_SCOPE_CLI and a hook of the project that keeps what it gets.
+func newHookWorld(t *testing.T) world {
+	t.Helper()
+	w := newWorld(t)
+	w.oldInstall()
+	w.must()
+	w.write("cli", "#!/bin/sh\ncat\necho cli \"$@\" >>\"$OUT/ran\"\n")
+	w.write("no", "#!/bin/sh\nexit 3\n")
+	w.write("repo/.git/hooks/pre-push", "#!/bin/sh\necho \"$@\" >\"$OUT/args\"\ncat >\"$OUT/refs\"\n")
+	return w
+}
+
 // copyBinary makes the installed ci-scope a plain copy of the stub.
 func (w world) copyBinary() {
 	w.t.Helper()
@@ -68,7 +81,6 @@ func (w world) copyBinary() {
 func TestACommitRunsGoAndNoPython(t *testing.T) {
 	w := newWorld(t)
 	w.oldInstall()
-	w.write("path/python3", "#!/bin/sh\necho python3 \"$@\" >>\"$OUT/ran\"\n")
 	repo := filepath.Join(w.home, "repo")
 	w.git(repo, "commit", "-q", "--allow-empty", "-m", "before")
 	w.must()

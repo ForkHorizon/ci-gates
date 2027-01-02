@@ -22,8 +22,8 @@ func (w world) snapshot() func() {
 		if _, err := os.Stat(from); err != nil {
 			return
 		}
-		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
-			w.t.Fatal(err)
+		if output, err := exec.Command("cp", "-RPp", from, to).CombinedOutput(); err != nil {
+			w.t.Fatalf("%v: %s", err, output)
 		}
 	}
 	for name, place := range places {
@@ -64,7 +64,7 @@ func (w world) killedEverywhere(args string, test func()) {
 		restore()
 		output, err := w.process(step, args).CombinedOutput()
 		if err == nil {
-			if step < 8 { // two or three saved sets, four files, two journals
+			if step < 8 { // two sets, four files, the rollback set, the journal
 				w.t.Errorf("only %d steps", step-1)
 			}
 			return
@@ -96,19 +96,25 @@ func TestAnUpgradeKilledAtAnyStep(t *testing.T) {
 			after := w.set()
 			restore()
 			w.killedEverywhere("", func() {
-				killed, changed := w.snapshot(), !w.set().equal(before)
+				killed := w.snapshot()
 				w.must()
 				w.same(after, "upgraded again")
 				w.must("--rollback")
 				w.same(before, "upgraded again and rolled back")
 
 				killed()
-				if code, _ := w.run("--rollback"); code == 0 && (changed || older == nil || !w.set().equal(older)) {
-					w.same(before, "rolled back")
+				start := w.set()
+				switch code, output := w.run("--rollback"); {
+				case !start.equal(before): // some or all files were the new ones
+					w.same(before, "rolled back: "+output)
+				case older != nil: // the upgrade had changed nothing: this is a rollback of the one before
+					w.same(older, "rolled back")
+				case code != 2:
+					t.Errorf("exit %d without a rollback set", code)
+				}
+				if start.equal(after) {
 					w.must("--rollback")
 					w.same(after, "rolled back and forward")
-				} else if changed {
-					t.Error("the rollback is refused")
 				}
 
 				killed()
