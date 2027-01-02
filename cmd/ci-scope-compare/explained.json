@@ -49,6 +49,50 @@
     "approvedByOwner": null
   },
   {
+    "id": "gates-in-the-run-itself-have-no-step",
+    "what": {
+      "side": "old", "fields": ["activity"], "modes": ["pull_request"],
+      "pattern": "^(\\{\"check\":\"agent-docs-stable\",\"state\":\"running\"),\"step\":\"agent_docs_stable\"\\}$|^(\\{\"check\":\"duplicate-blocks\",\"state\":\"running\"),\"step\":\"duplicate_blocks\"\\}$|^(\\{\"check\":\"file-roles\",\"state\":\"running\"),\"step\":\"file_roles\"\\}$|^(\\{\"check\":\"forbidden-constructs\",\"state\":\"running\"),\"step\":\"forbidden_constructs\"\\}$",
+      "with": "$1$2$3$4}"
+    },
+    "reason": "A step is the name of the command that a check runs now. These four gates are part of the Go program and run none, so the progress line says \"file-roles\" where Python's says \"file-roles · file_roles\". Display only: the start and the end of the check are still told.",
+    "task": "270",
+    "approvedByOwner": null
+  },
+  {
+    "id": "test-protection-in-the-run-itself-has-no-step",
+    "what": {
+      "side": "old", "fields": ["activity"], "check": "test-protection", "modes": ["pull_request"],
+      "pattern": "^\\{\"check\":\"(test-protection)\",\"state\":\"running\",\"step\":\"env\"\\}$",
+      "with": "{\"check\":\"$1\",\"state\":\"running\"}"
+    },
+    "reason": "The same for test-protection, which Python starts as \"env ... go tool ci-scope gate\", so its progress line said \"test-protection · env\". Display only.",
+    "task": "261",
+    "approvedByOwner": null
+  },
+  {
+    "id": "command-not-started-text-cut",
+    "what": {
+      "side": "old", "fields": ["verdict"],
+      "pattern": "\\[Errno 2\\] No such file or directory: '[^'\"…;|]*…[^'\"…;|]*/([^/'\"…;|]+)'",
+      "with": "cannot start $1 (cut)"
+    },
+    "reason": "The same as command-not-started-text in the one-line verdict, which cuts a long path in the middle (so it stands before that entry: the first that fits rewrites the text). The name of the program must be the same; the whole path is in detail, which is compared.",
+    "task": "253",
+    "approvedByOwner": null
+  },
+  {
+    "id": "command-not-started-text-cut-of-go",
+    "what": {
+      "side": "new", "fields": ["verdict"],
+      "pattern": "cannot start \"[^'\"…;|]*…[^'\"…;|]*/([^/'\"…;|]+)\": (?:no such file or directory|executable file not found in \\$PATH)",
+      "with": "cannot start $1 (cut)"
+    },
+    "reason": "The other half of command-not-started-text-cut: what Go says instead. Both are needed to explain one difference.",
+    "task": "253",
+    "approvedByOwner": null
+  },
+  {
     "id": "command-not-started-text",
     "what": {
       "side": "old", "fields": ["detail", "excerpt", "verdict"],
@@ -77,6 +121,39 @@
       "rewrite": "python-timeout"
     },
     "reason": "Go names a command that ran too long by its label, Python by its whole argument list. The label of that list and the limit must be the same; a list that was cut is not explained.",
+    "task": "253",
+    "approvedByOwner": null
+  },
+  {
+    "id": "code-linter-timed-out-text-cut",
+    "what": {
+      "side": "old", "fields": ["verdict"],
+      "pattern": "code-linter: Command '\\[[^\"…;|]*…[^\"…;|]*/code-linter\\.json', '--trusted-config'\\]' timed out after (\\d+) seconds",
+      "with": "code-linter: command timed out after $1 seconds: code-linter"
+    },
+    "reason": "The same as command-timed-out-text for code-linter in the one-line verdict, which cuts Python's long argument list in the middle. Checked here: the check, the end of the list and the limit. Of the uncut list in detail, command-timed-out-text checks only the label, code-linter, and the limit.",
+    "task": "253",
+    "approvedByOwner": null
+  },
+  {
+    "id": "test-chain-timed-out-text-cut",
+    "what": {
+      "side": "old", "fields": ["verdict"],
+      "pattern": "project-tests: Command '\\['/bin/sh', '-c', '\\./scripts/ch…[^\"…;|]* && \\./scripts/check-schema-drift\\.sh'\\]' timed out after (\\d+) seconds",
+      "with": "project-tests: command timed out after $1 seconds: check-version.sh bump"
+    },
+    "reason": "The same as command-timed-out-text for the test command of Shardrail_Core in the one-line verdict, which cuts Python's long argument list in the middle. Only this command is meant, so a new long command needs its own entry. Checked here: the beginning and the end of the command and the limit. Of the uncut command in detail, command-timed-out-text checks only the label of its first step, check-version.sh bump, and the limit.",
+    "task": "253",
+    "approvedByOwner": null
+  },
+  {
+    "id": "gates-test-chain-timed-out-text-cut",
+    "what": {
+      "side": "old", "fields": ["verdict"],
+      "pattern": "project-tests: Command '\\['/bin/sh', '-c', \"python3 -m c…[^\"…;|]* && go build \\./\\.\\.\\. && go vet \\./\\.\\.\\. && go test \\./\\.\\.\\.\"\\]' timed out after (\\d+) seconds",
+      "with": "project-tests: command timed out after $1 seconds: compileall"
+    },
+    "reason": "The same as test-chain-timed-out-text-cut for the test command of ci-gates: its beginning, its end and the limit are checked here, and in detail only the label of its first step, compileall, and the limit.",
     "task": "253",
     "approvedByOwner": null
   },
