@@ -12,7 +12,7 @@ type normal struct {
 	paths   *strings.Replacer
 	folder  string      // of the slot
 	inside  [][2]string // paths in it, the longer ones first, and their placeholders
-	randoms []string    // the names of temporary files and folders that this side used
+	randoms []string    // the temporary folders that this side used, each with the name that followed it in a path
 }
 
 func (s *slot) normal(root, server string) normal {
@@ -29,14 +29,16 @@ func (s *slot) normal(root, server string) normal {
 	return n
 }
 
-// random is the part of a temporary name that no two runs share. Only names the two run paths make are listed: anything
-// else that differs is a difference.
+// random is the part of a temporary name that no two runs share. Only names the two run paths make are listed, and those
+// of mktemp on macOS, which ignores TMPDIR when a project's script gives it no folder: anything else that differs is a difference.
 var (
 	random     = regexp.MustCompile(`(<tmp>/ci-scope-(?:config|list|tree|output|cli)-)[A-Za-z0-9_]+`)
-	randomName = regexp.MustCompile(`ci-scope-(?:config|list|tree|output|cli)-[A-Za-z0-9_]+`)
+	mktemp     = regexp.MustCompile(`(/var/folders/[a-z0-9_]+/[a-z0-9_]+/T/tmp\.)[A-Za-z0-9]{10}\b`)
+	randomName = regexp.MustCompile(`(?:ci-scope-(?:config|list|tree|output|cli)-[A-Za-z0-9_]+|\btmp\.[A-Za-z0-9]{10})/[A-Za-z0-9_.-]+`)
 )
 
 // learn collects the temporary names of a side: of a name that was cut only the end is left, which no pattern would know.
+// That end may be one letter, as of any other folder, so the name after it must be the one that was seen there.
 func (n normal) learn(texts ...string) normal {
 	n.randoms = nil
 	for _, text := range texts {
@@ -59,7 +61,7 @@ func (n normal) text(text string) string {
 			parts[at] = n.beginning(parts[at])
 		}
 	}
-	return random.ReplaceAllString(strings.Join(parts, cutMark), "$1<random>")
+	return mktemp.ReplaceAllString(random.ReplaceAllString(strings.Join(parts, cutMark), "$1<random>"), "$1<random>")
 }
 
 // ending is a text whose beginning was cut off: it may start in the middle of this side's own folder or of a temporary name.
@@ -75,11 +77,13 @@ func (n normal) ending(text string) string {
 			}
 		}
 	}
-	for _, name := range n.randoms {
-		word := strings.LastIndexByte(name, '-') + 1
+	for _, path := range n.randoms {
+		name, next, _ := strings.Cut(path, "/")
+		word := strings.LastIndexAny(name, "-.") + 1
 		for at := range len(name) {
-			if after, own := strings.CutPrefix(text, name[at:]+"/"); own {
-				return name[min(at, word):word] + "<random>/" + after
+			after, own := strings.CutPrefix(text, name[at:]+"/"+next)
+			if own && (after == "" || strings.ContainsAny(after[:1], "/'\" :,;)")) {
+				return name[min(at, word):word] + "<random>/" + next + after
 			}
 		}
 	}
